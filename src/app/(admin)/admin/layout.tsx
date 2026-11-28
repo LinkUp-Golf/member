@@ -24,6 +24,7 @@ const NAV_GROUPS = [
   {
     label: 'Community',
     items: [
+      { href: '/admin/communities',      label: 'Communities',        icon: '▪' },
       { href: '/admin/members',          label: 'Members',            icon: '▪' },
       { href: '/admin/matching',         label: 'Matchmaking',        icon: '▪' },
       { href: '/admin/events',           label: 'Member Events',      icon: '▪', badge: true },
