@@ -4,6 +4,12 @@ Why the app works the way it does, where the code alone doesn't say. Most entrie
 
 Each entry gives the date, who decided (**client** means the LinkUp Golf owner; **default** means a developer's call, flagged at the time and never confirmed), and the decision. Newest areas first.
 
+## Communities
+
+- **2026-11-28 · client. Communities with a Captain each.** The business is organised by community (San Diego today; Orange County and others later), each with one Captain and one Captain venue (Greg and Aviara for San Diego). Admins act in every community. A Captain sees and runs "anything to do with members, venues, events and calendars" in their own community, approves its venues, and adds approved hosts to its venues; a Host manages events only at their approved venues. Rules: `src/lib/communities/permissions.ts`.
+- **2026-11-28 · client. A Captain is appointed in the app, not by a GHL tag.** Greg offered either (`captain-oc` style tags, or the app) and chose the app, since the aim is to run everything from it: Admin → Communities, admins only.
+- **2026-11-28 · client. The community filter is built but greyed out.** Members will be able to look at any community by changing the filter on /book and the member directory (whether membership is local or universal isn't decided). With one community it shows San Diego, disabled.
+
 ## Membership and access
 
 - **2026-11-27 · client. Removing the membership tag ends access, after the member's last round.** Before, a member whose `member-active-SD` tag was removed became a guest who could still sign in, and stayed in the member directory until the nightly sync. Now they become a **former member** (`members.membership_status = 'cancelled'`, `src/lib/auth/former-member.ts`): off the directory and every active-members list straight away. While they still have a round ahead (a booking seat or a hosted-round reservation, dated today or later) they keep the app except booking a new round, member chat, Refer a Member and Curated Introductions. After the day of their last round they have no access: sign-in is refused and an open session is signed out. Default: a contact who was never a member (a prospect) still signs in as a guest, as since 2026-10-23, and someone left holding another access or role tag (`member-guest`, `nbd client`, `host`, `referral-partner`) isn't a former member. Default: "last pending booking" counts any seat not cancelled or waitlisted, confirmed or not.
