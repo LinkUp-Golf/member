@@ -9,7 +9,7 @@ import {
   senderName,
   threadingHeaders,
 } from '@/lib/concierge/inbound'
-import { calendarDigest, eventLine, fullDate, type DigestEvent, type DigestRegistration } from '@/lib/concierge/digest'
+import { calendarDigest, eventLine, fullDate, multiFoursomeDayLines, type DigestEvent, type DigestRegistration } from '@/lib/concierge/digest'
 import { conciergeUserMessage, parseDecision } from '@/lib/concierge/prompt'
 import { replyHtml } from '@/lib/concierge/handle'
 
@@ -186,6 +186,43 @@ describe('calendarDigest', () => {
   })
   it('an empty calendar says so', () => {
     expect(calendarDigest({ ...base, askerId: 'sam', events: [], registrations: [] })).toContain('- none posted')
+  })
+})
+
+describe('multiFoursomeDayLines', () => {
+  const regs = new Map<string, DigestRegistration[]>([['a', [reg({ event_id: 'a' })]]])
+  it('groups separate single-foursome tee times on one day at one venue', () => {
+    const lines = multiFoursomeDayLines(
+      [
+        event({ id: 'a', event_date: '2026-12-04', tee_time: '12:00:00' }),
+        event({ id: 'b', event_date: '2026-12-04', tee_time: '12:25:00' }),
+        event({ id: 'c', event_date: '2026-12-05' }),
+      ],
+      regs,
+    )
+    expect(lines).toEqual([
+      '- Friday, December 4, 2026 at Aviara Golf Club: 2 foursomes (tee times 12:00 PM, 12:25 PM), 5 of 8 slots open',
+    ])
+  })
+  it('counts one event with 2 foursomes, and keeps venues apart', () => {
+    const lines = multiFoursomeDayLines(
+      [
+        event({ id: 'x', foursomes: 2, host_member_id: null }),
+        event({ id: 'y', venue: 'Torrey Pines' }),
+        event({ id: 'z', venue: 'Other Club' }),
+      ],
+      new Map(),
+    )
+    expect(lines).toEqual(['- Thursday, December 17, 2026 at Aviara Golf Club: 2 foursomes (tee time 12:08 PM), 8 of 8 slots open'])
+  })
+  it('appears in the digest', () => {
+    const text = calendarDigest({
+      today: '2026-11-29', askerId: 'sam', askerName: 'Sam', names,
+      events: [event({ id: 'a' }), event({ id: 'b', tee_time: '12:17:00' })],
+      registrations: [],
+    })
+    expect(text).toContain('MULTI-FOURSOME GROUP DAYS')
+    expect(text).toContain('2 foursomes (tee times 12:08 PM, 12:17 PM)')
   })
 })
 
