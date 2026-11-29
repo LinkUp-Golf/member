@@ -4,7 +4,7 @@
 // repeating series, edit, confirm with the course (grey → blue, with the
 // actual tee time), and cancel. Release 2 of the community calendar.
 //
-// Admins today. The API (src/app/api/events/manage) already applies the
+// Admins today. The API (src/app/api/calendar/manage) already applies the
 // Captain and Host rules, so the same screen opens to them once the admin
 // module lets Captains in.
 
@@ -69,7 +69,7 @@ export default function AdminCalendarPage() {
     setLoading(true)
     try {
       const to = new Date(Date.parse(`${from}T00:00:00Z`) + 120 * 864e5).toISOString().slice(0, 10)
-      const res = await fetch(`/api/events/manage?from=${from}&to=${to}`)
+      const res = await fetch(`/api/calendar/manage?from=${from}&to=${to}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Could not load the calendar')
       setEvents(json.events)
@@ -99,7 +99,7 @@ export default function AdminCalendarPage() {
     const who = e.slots_taken - (e.host_member_id ? 1 : 0) + e.waitlisted
     const warn = who > 0 ? `\n\n${who} member${who === 1 ? ' is' : 's are'} signed up. They won't be notified automatically yet.` : ''
     if (!window.confirm(`Cancel the ${hhmm(e.actual_tee_time ?? e.tee_time)} event at ${e.venue_name} on ${fmtDate(e.event_date)}?${warn}`)) return
-    const res = await fetch(`/api/events/manage/${e.id}`, { method: 'DELETE' })
+    const res = await fetch(`/api/calendar/manage/${e.id}`, { method: 'DELETE' })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) return notify(json.error ?? 'Could not cancel', false)
     notify('Event cancelled')
@@ -277,7 +277,7 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
       course_id: venue, event_date: date, tee_time: tee, foursomes: Number(foursomes), price, host_member_id: host, notes,
     }
     if (event) Object.assign(body, { actual_tee_time: actual, confirmed_with_course: confirmed })
-    const res = await fetch(event ? `/api/events/manage/${event.id}` : '/api/events/manage', {
+    const res = await fetch(event ? `/api/calendar/manage/${event.id}` : '/api/calendar/manage', {
       method: event ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(event ? body : { kind: 'single', ...body }),
@@ -374,7 +374,7 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
   async function save() {
     if (!window.confirm(`Create up to ${count} events? Dates that already have this event are skipped.`)) return
     setSaving(true)
-    const res = await fetch('/api/events/manage', {
+    const res = await fetch('/api/calendar/manage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

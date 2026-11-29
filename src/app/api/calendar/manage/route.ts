@@ -1,11 +1,11 @@
 export const dynamic = 'force-dynamic'
 
-// GET  /api/events/manage?from=YYYY-MM-DD&to=YYYY-MM-DD
+// GET  /api/calendar/manage?from=YYYY-MM-DD&to=YYYY-MM-DD
 //   The events this member may manage in that range (admins: all; a Captain:
 //   their community's venues; a Host: their approved venues), with slots taken
 //   and waitlist counts, plus the venues they may post at and who may host at
 //   each.
-// POST /api/events/manage
+// POST /api/calendar/manage
 //   { kind: 'single', course_id, event_date, tee_time, foursomes, price, host_member_id, notes }
 //   { kind: 'series', course_id, start_date, end_date, weekdays, tee_time, foursomes, price, host_member_id, confirmed_until }
 //   Creates one event, or one per date of a repeating series (dates already

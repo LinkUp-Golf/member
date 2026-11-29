@@ -1,11 +1,11 @@
 export const dynamic = 'force-dynamic'
 
-// PATCH  /api/events/manage/[id] — edit an event, or confirm it with the course
+// PATCH  /api/calendar/manage/[id] — edit an event, or confirm it with the course
 //   (confirmed_with_course: true, with the actual tee time). A change members
 //   need to hear about (date, tee time, price, venue, host) stamps changed_at,
 //   which lets everyone who joined before it cancel free; the response lists
 //   the changes and warns when the actual tee time is over 30 minutes off.
-// DELETE /api/events/manage/[id] — cancels the event (kept, status
+// DELETE /api/calendar/manage/[id] — cancels the event (kept, status
 //   'cancelled', so members' sign-ups and history stay readable).
 //
 // Telling members about a change or cancellation is the notifications release;

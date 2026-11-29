@@ -1,0 +1,131 @@
+export const dynamic = 'force-dynamic'
+
+// GET /api/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD
+//
+// The members' community calendar: scheduled events in the range, each with
+// its venue, host, price, slots, who's playing (for "search by member"), the
+// caller's own sign-up and what they may do (join, waitlist, claim, cancel and
+// on what terms). Any signed-in member; every community is visible (the
+// community filter is greyed out until there's a second one).
+//
+// Rules: src/lib/events/rules.ts.
+
+import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server'
+import { withAuth } from '@/lib/auth/with-auth'
+import { createAdminClient } from '@/lib/supabase-server'
+import { todayAtVenue } from '@/lib/cancellation/policy'
+import { memberNames } from '@/lib/events/manage'
+import {
+  cancelTerms,
+  canClaimFromWaitlist,
+  guestsAllowed,
+  joinDecision,
+  openSlots,
+  takenSlots,
+  totalSlots,
+  type EventRow,
+  type RegistrationRow,
+} from '@/lib/events/rules'
+import { maxNonMemberGuests } from '@/lib/bookings/guest-policy'
+import { AVIARA_TIMEZONE } from '@/lib/constants'
+import type { AuthContext } from '@/lib/auth/types'
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+  const admin = createAdminClient()
+  const today = todayAtVenue(AVIARA_TIMEZONE)
+  const fromParam = req.nextUrl.searchParams.get('from') ?? ''
+  const toParam = req.nextUrl.searchParams.get('to') ?? ''
+  const from = DATE_RE.test(fromParam) && fromParam >= today ? fromParam : today
+  const to = DATE_RE.test(toParam) ? toParam : new Date(Date.parse(`${from}T00:00:00Z`) + 90 * 864e5).toISOString().slice(0, 10)
+
+  const { data: events, error } = await admin
+    .from('events')
+    .select('*')
+    .eq('status', 'scheduled')
+    .gte('event_date', from)
+    .lte('event_date', to)
+    .order('event_date')
+    .order('tee_time')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  const list = (events ?? []) as (EventRow & { notes: string | null })[]
+
+  const courseIds = [...new Set(list.map(e => e.course_id))]
+  const eventIds = list.map(e => e.id)
+  const [{ data: courses }, { data: regs }] = await Promise.all([
+    courseIds.length
+      ? admin.from('courses').select('id, name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, community_id').in('id', courseIds)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    eventIds.length
+      ? admin.from('event_registrations').select('id, event_id, member_id, guests, status, joined_at').in('event_id', eventIds).neq('status', 'cancelled')
+      : Promise.resolve({ data: [] as RegistrationRow[] }),
+  ])
+
+  const courseById = new Map((courses ?? []).map(c => [c.id as string, c]))
+  const regsByEvent = new Map<string, RegistrationRow[]>()
+  for (const r of (regs ?? []) as RegistrationRow[]) regsByEvent.set(r.event_id, [...(regsByEvent.get(r.event_id) ?? []), r])
+
+  const people = new Set<string>()
+  list.forEach(e => e.host_member_id && people.add(e.host_member_id))
+  ;(regs ?? []).forEach(r => r.status === 'joined' && people.add(r.member_id as string))
+  const names = await memberNames(admin, [...people])
+
+  return NextResponse.json({
+    from,
+    to,
+    events: list.map(e => {
+      const c = courseById.get(e.course_id) as Record<string, unknown> | undefined
+      const timezone = (c?.timezone as string) || AVIARA_TIMEZONE
+      const eventRegs = regsByEvent.get(e.id) ?? []
+      const mine = eventRegs.find(r => r.member_id === ctx.memberId) ?? null
+      const maxGuests = c?.allow_non_member_guests ? maxNonMemberGuests(c as { max_non_member_guests?: number }) : 0
+      const decision = joinDecision({
+        event: e,
+        registrations: eventRegs,
+        memberId: ctx.memberId,
+        guests: 0,
+        today: todayAtVenue(timezone),
+        bookingWindowDays: (c?.booking_window_days as number) ?? 60,
+        maxGuests,
+      })
+      const players = [
+        ...(e.host_member_id ? [{ id: e.host_member_id, name: names.get(e.host_member_id) ?? 'Member', host: true, guests: 0 }] : []),
+        ...eventRegs
+          .filter(r => r.status === 'joined' && r.member_id !== e.host_member_id)
+          .map(r => ({ id: r.member_id, name: names.get(r.member_id) ?? 'Member', host: false, guests: r.guests })),
+      ]
+      return {
+        id: e.id,
+        event_date: e.event_date,
+        tee_time: e.actual_tee_time ?? e.tee_time,
+        posted_tee_time: e.tee_time,
+        confirmed: e.confirmed_with_course,
+        foursomes: e.foursomes,
+        price: e.price,
+        notes: e.notes,
+        venue: { id: e.course_id, name: c?.name ?? '', city: c?.city ?? null, address: c?.address ?? null, community_id: c?.community_id ?? null },
+        host_name: e.host_member_id ? names.get(e.host_member_id) ?? 'Member' : null,
+        slots_total: totalSlots(e),
+        slots_taken: takenSlots(e, eventRegs),
+        slots_open: openSlots(e, eventRegs),
+        waitlisted: eventRegs.filter(r => r.status === 'waitlisted').length,
+        players,
+        guests_allowed: guestsAllowed(e) && maxGuests > 0,
+        max_guests: maxGuests,
+        mine: mine
+          ? {
+              registration_id: mine.id,
+              status: mine.status,
+              guests: mine.guests,
+              cancel_terms: cancelTerms(e, mine),
+              can_claim: mine.status === 'waitlisted' && canClaimFromWaitlist(e, eventRegs, ctx.memberId),
+            }
+          : null,
+        is_host: e.host_member_id === ctx.memberId,
+        join: decision.ok ? { ok: true, status: decision.status } : { ok: false, reason: decision.reason },
+      }
+    }),
+  })
+})

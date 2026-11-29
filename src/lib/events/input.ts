@@ -1,5 +1,5 @@
 // What the event forms send, checked before anything is written. Pure, so it's
-// tested. Used by the event management routes (src/app/api/events/manage).
+// tested. Used by the event management routes (src/app/api/calendar/manage).
 
 import { FOURSOME } from './rules'
 
