@@ -84,14 +84,9 @@ export const PAYOUT_METHOD_LABEL: Record<PayoutMethod, string> = {
 
 // ---- Hosts --------------------------------------------------
 
-// A hosted event's displayed member price is the host's member guest rate plus
-// this markup. Only the guest rate is stored; the host never sets the member
-// price directly, and the earned credit is based on the guest rate.
-//
-// A percentage of the guest rate rather than a flat fee: the fee is a share of
-// the round, so a cheap venue shouldn't carry the same charge as an expensive
-// one. At the standard $150 rate it comes to $7.50.
-export const HOST_MEMBER_PRICE_MARKUP_PERCENT = 5
+// A hosted event's member price is the host's member guest rate, unchanged
+// (memberPrice in src/lib/hosts/events.ts). The 5% markup that used to sit
+// here was dropped on 2026-11-28: members pay the club, not LinkUp.
 
 // Every hosted round is listed on the same terms, so a host proposes a venue and
 // dates and nothing else. Two numbers used to be theirs to type, which meant the
@@ -101,11 +96,6 @@ export const HOST_MEMBER_PRICE_MARKUP_PERCENT = 5
 // verified (award_host_event_credit defaults the award to it), which is why the
 // form can promise a flat figure.
 //
-// Rate + markup used to land exactly on BOOKING_PRICE_USD — 150 + 10 = 160, the
-// standard round price members already pay. The percentage markup breaks that
-// on purpose: 150 + 5% is 157.50. Raising this to 152.38 would restore it, and
-// that's a pricing decision rather than a code one, so it stays at 150 until
-// someone makes it.
 export const HOST_EVENT_GUEST_RATE_USD = 150
 
 // Capacity is deliberately NOT a constant. A round is listed with the spots its

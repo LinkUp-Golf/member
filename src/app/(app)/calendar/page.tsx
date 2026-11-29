@@ -1,0 +1,376 @@
+'use client'
+
+// The members' community calendar (Release 2/3 of the community calendar).
+// Members join posted events: blue = confirmed with the course, grey =
+// tentative but bookable. Search by date, venue, open slots, how many have
+// signed up, and a member's name. Join, bring guests (2+ foursomes), join the
+// waitlist when full, take an open slot from the waitlist, cancel.
+//
+// Not linked from the menu yet: it replaces Book at the switch-over, and
+// until then it's reached at /calendar for testing. Data: GET /api/calendar;
+// actions: POST /api/calendar/[id]/{join,claim,cancel}.
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import Link from 'next/link'
+import AppShell from '@/components/layout/AppShell'
+import { MY_BOOKINGS_PATH } from '@/lib/constants'
+import CommunityFilter from '@/components/communities/CommunityFilter'
+import { formatTeeTime } from '@/lib/utils'
+import { JOIN_REFUSAL_MESSAGES, type JoinRefusal } from '@/lib/events/rules'
+
+interface Player { id: string; name: string; host: boolean; guests: number }
+interface CalendarEvent {
+  id: string
+  event_date: string
+  tee_time: string
+  posted_tee_time: string
+  confirmed: boolean
+  foursomes: number
+  price: number | null
+  notes: string | null
+  venue: { id: string; name: string; city: string | null; address: string | null }
+  host_name: string | null
+  slots_total: number
+  slots_taken: number
+  slots_open: number
+  waitlisted: number
+  players: Player[]
+  guests_allowed: boolean
+  max_guests: number
+  mine: null | {
+    registration_id: string
+    status: 'joined' | 'waitlisted'
+    guests: number
+    cancel_terms: 'free_tentative' | 'free_changed' | 'policy'
+    can_claim: boolean
+  }
+  is_host: boolean
+  join: { ok: true; status: 'joined' | 'waitlisted' } | { ok: false; reason: JoinRefusal }
+}
+
+type SlotsFilter = 'any' | '1' | '2' | '4'
+type SizeFilter = 'any' | 'small' | 'large'
+
+const muted = { color: 'rgba(0,38,105,0.45)' }
+const input = 'w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none'
+
+function fmtDate(date: string): string {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
+}
+
+const POLICY_TEXT = 'The cancellation policy applies: free up to 2 days before, 50% of the price the day before, 100% on the day.'
+
+export default function CalendarPage() {
+  const today = new Date().toISOString().slice(0, 10)
+  const [from, setFrom] = useState(today)
+  const [venue, setVenue] = useState('')
+  const [slots, setSlots] = useState<SlotsFilter>('any')
+  const [size, setSize] = useState<SizeFilter>('any')
+  const [who, setWho] = useState('')
+  const [mineOnly, setMineOnly] = useState(false)
+  const [events, setEvents] = useState<CalendarEvent[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
+  const [joining, setJoining] = useState<CalendarEvent | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/calendar?from=${from}`)
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Could not load the calendar')
+      setEvents(json.events)
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the calendar')
+    } finally {
+      setLoading(false)
+    }
+  }, [from])
+
+  useEffect(() => { setLoading(true); void load() }, [load])
+
+  const venues = useMemo(() => {
+    const map = new Map(events.map(e => [e.venue.id, e.venue.name]))
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [events])
+
+  const shown = useMemo(() => {
+    const q = who.trim().toLowerCase()
+    return events.filter(e => {
+      if (mineOnly && !e.mine && !e.is_host) return false
+      if (venue && e.venue.id !== venue) return false
+      if (slots !== 'any' && e.slots_open < Number(slots)) return false
+      if (size === 'small' && e.slots_taken > 4) return false
+      if (size === 'large' && e.slots_taken < 5) return false
+      if (q && !e.players.some(p => p.name.toLowerCase().includes(q))) return false
+      return true
+    })
+  }, [events, venue, slots, size, who, mineOnly])
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>()
+    shown.forEach(e => map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]))
+    return [...map.entries()]
+  }, [shown])
+
+  async function act(e: CalendarEvent, action: 'join' | 'claim' | 'cancel', body?: unknown) {
+    setBusy(e.id)
+    const res = await fetch(`/api/calendar/${e.id}/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    })
+    const json = await res.json().catch(() => ({}))
+    setBusy(null)
+    if (!res.ok) {
+      setMessage({ text: json.error ?? 'Something went wrong. Please try again.', ok: false })
+    } else if (action === 'join') {
+      const waitlisted = json.registration?.status === 'waitlisted'
+      setMessage({
+        ok: true,
+        text: waitlisted
+          ? 'You’re on the waitlist. If a slot opens, everyone waiting is told at once; the first to take it gets it.'
+          : e.confirmed
+            ? 'You’re in.'
+            : 'You’re in, tentatively. This event isn’t confirmed with the course yet; you’ll hear when it is, and you can cancel free until then.',
+      })
+    } else if (action === 'claim') {
+      setMessage({ ok: true, text: 'The slot is yours.' })
+    } else {
+      setMessage({ ok: true, text: 'Cancelled.' })
+    }
+    setJoining(null)
+    void load()
+  }
+
+  function cancel(e: CalendarEvent) {
+    if (!e.mine) return
+    const terms = e.mine.status === 'waitlisted'
+      ? 'You’ll leave the waitlist.'
+      : e.mine.cancel_terms === 'policy' ? POLICY_TEXT : 'Cancelling is free.'
+    if (window.confirm(`Cancel your place at ${e.venue.name} on ${fmtDate(e.event_date)}?\n\n${terms}`)) void act(e, 'cancel')
+  }
+
+  return (
+    <AppShell title="Calendar" description="Events you can join">
+      <div className="mx-auto w-full max-w-3xl px-5 pb-10">
+        <div className="pt-4"><CommunityFilter layout="inline" /></div>
+
+        {/* All events, or only the ones I'm in (joined, waitlisted or hosting). */}
+        <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Which events">
+          <button type="button" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)} className={`chip ${!mineOnly ? 'active' : ''}`}>All events</button>
+          <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(true)} className={`chip ${mineOnly ? 'active' : ''}`}>My rounds</button>
+          <Link href={MY_BOOKINGS_PATH} className="ml-auto text-xs underline" style={muted}>Rounds booked before the calendar</Link>
+        </div>
+
+        {/* Search */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <label className="col-span-1">
+            <span className="text-xs font-semibold" style={muted}>From</span>
+            <input type="date" min={today} className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={from} onChange={e => setFrom(e.target.value || today)} />
+          </label>
+          <label className="col-span-1">
+            <span className="text-xs font-semibold" style={muted}>Venue</span>
+            <select className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={venue} onChange={e => setVenue(e.target.value)}>
+              <option value="">All venues</option>
+              {venues.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <label className="col-span-1">
+            <span className="text-xs font-semibold" style={muted}>Open slots</span>
+            <select className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={slots} onChange={e => setSlots(e.target.value as SlotsFilter)}>
+              <option value="any">Any</option>
+              <option value="1">At least 1</option>
+              <option value="2">At least 2</option>
+              <option value="4">At least 4</option>
+            </select>
+          </label>
+          <label className="col-span-1">
+            <span className="text-xs font-semibold" style={muted}>Group size</span>
+            <select className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={size} onChange={e => setSize(e.target.value as SizeFilter)}>
+              <option value="any">Any</option>
+              <option value="small">Small (up to 4 signed up)</option>
+              <option value="large">Larger (5 or more)</option>
+            </select>
+          </label>
+        </div>
+        <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border bg-white px-4 py-2.5" style={{ borderColor: 'rgba(0,38,105,0.1)' }}>
+          <Search className="h-4 w-4" style={muted} />
+          <input type="search" placeholder="Find events a member is playing in…" className="flex-1 bg-transparent text-sm outline-none" value={who} onChange={e => setWho(e.target.value)} />
+        </div>
+
+        {message && (
+          <div className={`mt-4 rounded-xl px-4 py-3 text-sm ${message.ok ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-700'}`} role="status">
+            {message.text}
+            <button type="button" className="ml-2 underline" onClick={() => setMessage(null)}>Dismiss</button>
+          </div>
+        )}
+
+        <div className="mt-3 flex gap-4 text-xs" style={muted}>
+          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Confirmed with the course</span>
+          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gray-400" /> Tentative: time may change</span>
+        </div>
+
+        {loading ? (
+          <p className="mt-6 text-sm" style={muted}>Loading…</p>
+        ) : error ? (
+          <p className="mt-6 text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => void load()}>Try again</button></p>
+        ) : byDate.length === 0 ? (
+          <p className="mt-6 text-sm" style={muted}>No events match. Try another date or fewer filters.</p>
+        ) : (
+          <div className="mt-4 space-y-5">
+            {byDate.map(([date, list]) => (
+              <section key={date}>
+                <h2 className="mb-2 text-sm font-semibold" style={muted}>{fmtDate(date)}</h2>
+                <div className="space-y-2.5">
+                  {list.map(e => (
+                    <EventCard
+                      key={e.id}
+                      event={e}
+                      busy={busy === e.id}
+                      onJoin={() => setJoining(e)}
+                      onClaim={() => void act(e, 'claim')}
+                      onCancel={() => cancel(e)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {joining && (
+        <JoinDialog event={joining} busy={busy === joining.id} onClose={() => setJoining(null)} onJoin={names => void act(joining, 'join', { guest_names: names })} />
+      )}
+    </AppShell>
+  )
+}
+
+function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
+  event: CalendarEvent; busy: boolean; onJoin: () => void; onClaim: () => void; onCancel: () => void
+}) {
+  const tone = e.confirmed ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-gray-100'
+  const moved = e.tee_time !== e.posted_tee_time
+  return (
+    <div className={`rounded-2xl border p-4 ${tone}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-lg font-semibold" style={{ color: 'var(--color-green-900)' }}>
+            {formatTeeTime(e.tee_time)}
+            {moved && <span className="ml-2 text-xs font-normal" style={muted}>was {formatTeeTime(e.posted_tee_time)}</span>}
+          </p>
+          <p className="text-sm font-medium" style={{ color: 'var(--color-green-900)' }}>{e.venue.name}</p>
+          <p className="text-xs" style={muted}>
+            {e.host_name ? `Host: ${e.host_name}` : 'No host'}
+            {e.price !== null && ` · $${Number(e.price).toFixed(2).replace(/\.00$/, '')}, paid at the club`}
+          </p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${e.confirmed ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-700'}`}>
+          {e.confirmed ? 'Confirmed' : 'Tentative'}
+        </span>
+      </div>
+
+      <p className="mt-2 text-sm" style={{ color: 'var(--color-green-900)' }}>
+        {e.slots_taken} signed up · {e.slots_open} slot{e.slots_open === 1 ? '' : 's'} open
+        {e.waitlisted > 0 && ` · ${e.waitlisted} waiting`}
+      </p>
+      {e.players.length > 0 && (
+        <p className="mt-1 text-xs" style={muted}>
+          {e.players.map(p => `${p.name}${p.host ? ' (host)' : ''}${p.guests ? ` +${p.guests}` : ''}`).join(', ')}
+        </p>
+      )}
+      {e.notes && <p className="mt-1 text-xs italic" style={muted}>{e.notes}</p>}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {e.is_host ? (
+          <span className="text-sm font-medium text-blue-800">You’re hosting</span>
+        ) : e.mine?.status === 'joined' ? (
+          <>
+            <span className="text-sm font-medium text-green-800">You’re in{e.mine.guests ? ` (+${e.mine.guests} guest${e.mine.guests === 1 ? '' : 's'})` : ''}{!e.confirmed && ', tentatively'}</span>
+            <button type="button" disabled={busy} onClick={onCancel} className="ml-auto rounded-xl px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Cancel</button>
+          </>
+        ) : e.mine?.status === 'waitlisted' ? (
+          <>
+            <span className="text-sm font-medium text-amber-800">On the waitlist</span>
+            {e.mine.can_claim && (
+              <button type="button" disabled={busy} onClick={onClaim} className="rounded-xl bg-green-900 px-3 py-1.5 text-sm font-semibold text-white">Take the open slot</button>
+            )}
+            <button type="button" disabled={busy} onClick={onCancel} className="ml-auto rounded-xl px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Leave waitlist</button>
+          </>
+        ) : e.join.ok ? (
+          <button type="button" disabled={busy} onClick={onJoin} className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white">
+            {e.join.status === 'waitlisted' ? 'Join the waitlist' : 'Join'}
+          </button>
+        ) : (
+          <span className="text-sm" style={muted}>{JOIN_REFUSAL_MESSAGES[e.join.reason]}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function JoinDialog({ event: e, busy, onClose, onJoin }: {
+  event: CalendarEvent; busy: boolean; onClose: () => void; onJoin: (guestNames: string[]) => void
+}) {
+  const [guests, setGuests] = useState<string[]>([])
+  const full = e.join.ok && e.join.status === 'waitlisted'
+  const canAddGuest = e.guests_allowed && guests.length < e.max_guests
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label="Join event" className="relative w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+        <h2 className="text-lg font-semibold" style={{ color: 'var(--color-green-900)' }}>
+          {full ? 'Join the waitlist' : 'Join this event'}
+        </h2>
+        <p className="mt-1 text-sm" style={muted}>{e.venue.name} · {fmtDate(e.event_date)} · {formatTeeTime(e.tee_time)}</p>
+
+        {!e.confirmed && (
+          <div className="mt-3 rounded-xl bg-gray-100 px-3 py-2.5 text-sm text-gray-700">
+            <strong>Tentative.</strong> This event isn’t confirmed with the course yet. The tee time may change, and
+            you can cancel free until it’s confirmed. You’ll be told when it is.
+          </div>
+        )}
+        {full && (
+          <p className="mt-3 text-sm text-amber-800">It’s full. If a slot opens, everyone waiting is told at once, and the first to take it gets it.</p>
+        )}
+        {e.price !== null && <p className="mt-3 text-sm" style={{ color: 'var(--color-green-900)' }}>${Number(e.price).toFixed(2).replace(/\.00$/, '')} per player, paid at the club.</p>}
+
+        {e.guests_allowed && (
+          <div className="mt-3">
+            {guests.map((g, i) => (
+              <input
+                key={i}
+                className={`${input} mt-2`}
+                style={{ borderColor: 'rgba(0,38,105,0.1)' }}
+                placeholder={`Guest ${i + 1} name`}
+                value={g}
+                onChange={ev => setGuests(gs => gs.map((x, j) => (j === i ? ev.target.value : x)))}
+              />
+            ))}
+            {canAddGuest && (
+              <button type="button" className="mt-2 text-sm font-medium text-green-800 underline" onClick={() => setGuests(gs => [...gs, ''])}>
+                + Bring a guest
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm" style={muted}>Not now</button>
+          <button
+            type="button"
+            disabled={busy || guests.some(g => !g.trim())}
+            onClick={() => onJoin(guests.map(g => g.trim()))}
+            className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? 'Joining…' : full ? 'Join the waitlist' : 'Join'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

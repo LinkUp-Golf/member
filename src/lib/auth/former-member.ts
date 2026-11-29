@@ -106,6 +106,8 @@ export function isApiClosedToFormerMember(pathname: string, method: string): boo
   if (/^\/api\/bookings\/(create|availability|check-guests)(\/|$)/.test(pathname)) return true
   if (m === 'POST' && /^\/api\/bookings\/[^/]+\/players\/?$/.test(pathname)) return true
   if (m === 'POST' && /^\/api\/hosted-events\/[^/]+\/register\/?$/.test(pathname)) return true
+  // Joining a community calendar event, or taking a waitlist slot. Cancelling stays open.
+  if (m === 'POST' && /^\/api\/calendar\/[^/]+\/(join|claim)\/?$/.test(pathname)) return true
   return false
 }
 

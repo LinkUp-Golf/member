@@ -632,7 +632,7 @@ export interface HostedEvent {
   created_at: string
   updated_at: string
   // Enriched in API responses
-  /** member_guest_rate plus HOST_MEMBER_PRICE_MARKUP_PERCENT of it. */
+  /** What members pay at the club: member_guest_rate, unchanged (no markup since 2026-11-28). */
   member_price?: number
   filled_spots?: number
   remaining_spots?: number

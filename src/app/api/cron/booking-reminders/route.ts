@@ -56,7 +56,9 @@ function sentFlags(row: Flags): Partial<Record<ReminderKind, boolean>> {
 
 /** One round to remind one member about. */
 interface Round {
-  table: 'bookings' | 'hosted_event_registrations'
+  table: 'bookings' | 'hosted_event_registrations' | 'event_registrations' | 'events'
+  /** 'host_' for an event's host, whose flags are on the event row. */
+  flagPrefix?: string
   rowId: string
   memberId: string
   courseId: string
@@ -89,6 +91,8 @@ export async function GET(request: NextRequest) {
     .from('bookings')
     .select(`id, booking_date, tee_time, member_id, player_member_id, guest_name, course_id, ${FLAG_COLUMNS}`)
     .not('status', 'in', '("cancelled","waitlist")')
+    // A booking moved onto a calendar event is reminded through the event.
+    .is('event_id', null)
     .gte('booking_date', fetchFrom)
     .lte('booking_date', fetchTo)
 
@@ -122,6 +126,8 @@ export async function GET(request: NextRequest) {
     .from('hosted_events')
     .select('id, course_id, event_date, tee_time')
     .eq('status', 'upcoming')
+    // A hosted round copied onto a calendar event is reminded through the event.
+    .is('event_id', null)
     .not('tee_time', 'is', null)
     .gte('event_date', fetchFrom)
     .lte('event_date', fetchTo)
@@ -167,6 +173,54 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // ---- Community calendar events ----------------------------
+  // Everyone joined, and the host (whose flags are on the event row).
+  const { data: calEvents, error: calError } = await admin
+    .from('events')
+    .select('id, course_id, event_date, tee_time, actual_tee_time, host_member_id, host_reminder_7d_sent, host_reminder_3d_sent, host_reminder_evening_sent')
+    .eq('status', 'scheduled')
+    .gte('event_date', fetchFrom)
+    .lte('event_date', fetchTo)
+  if (calError) {
+    logger.error('booking-reminders: failed to fetch calendar events', { action: 'cron.booking_reminders', errorMessage: calError.message })
+  }
+  const calById = new Map((calEvents ?? []).map(e => [e.id as string, e]))
+  for (const e of calEvents ?? []) {
+    if (!e.host_member_id) continue
+    rounds.push({
+      table: 'events',
+      flagPrefix: 'host_',
+      rowId: e.id,
+      memberId: e.host_member_id,
+      courseId: e.course_id,
+      date: e.event_date,
+      teeTime: e.actual_tee_time ?? e.tee_time,
+      sent: { '7d': !!e.host_reminder_7d_sent, '3d': !!e.host_reminder_3d_sent, evening: !!e.host_reminder_evening_sent },
+      url: '/calendar',
+    })
+  }
+  if (calById.size > 0) {
+    const { data: calRegs } = await admin
+      .from('event_registrations')
+      .select(`id, event_id, member_id, ${FLAG_COLUMNS}`)
+      .eq('status', 'joined')
+      .in('event_id', [...calById.keys()])
+    for (const r of calRegs ?? []) {
+      const e = calById.get(r.event_id)
+      if (!e || r.member_id === e.host_member_id) continue
+      rounds.push({
+        table: 'event_registrations',
+        rowId: r.id,
+        memberId: r.member_id,
+        courseId: e.course_id,
+        date: e.event_date,
+        teeTime: e.actual_tee_time ?? e.tee_time,
+        sent: sentFlags(r as unknown as Flags),
+        url: '/calendar',
+      })
+    }
+  }
+
   // ---- Venues ------------------------------------------------
   const courseIds = [...new Set(rounds.map(r => r.courseId))]
   const courseMap = new Map<string, { name: string; timezone: string | null }>()
@@ -206,7 +260,8 @@ export async function GET(request: NextRequest) {
         cta: 'View my round',
       })
 
-      const update = Object.fromEntries(due.map(k => [REMINDER_FLAGS[k], true]))
+      // An event's host has their flags on the event row, prefixed host_.
+      const update = Object.fromEntries(due.map(k => [`${round.flagPrefix ?? ''}${REMINDER_FLAGS[k]}`, true]))
       await admin.from(round.table).update(update).eq('id', round.rowId)
 
       results.sent++

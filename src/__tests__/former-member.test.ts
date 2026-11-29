@@ -94,6 +94,8 @@ describe('what a former member with a round ahead can still reach', () => {
     expect(isApiClosedToFormerMember('/api/bookings/availability', 'GET')).toBe(true)
     expect(isApiClosedToFormerMember('/api/bookings/abc/players', 'POST')).toBe(true)
     expect(isApiClosedToFormerMember('/api/hosted-events/abc/register', 'POST')).toBe(true)
+    expect(isApiClosedToFormerMember('/api/calendar/abc/join', 'POST')).toBe(true)
+    expect(isApiClosedToFormerMember('/api/calendar/abc/claim', 'POST')).toBe(true)
   })
 
   it('lets them see and cancel the rounds they have', () => {
@@ -103,6 +105,8 @@ describe('what a former member with a round ahead can still reach', () => {
     expect(isApiClosedToFormerMember('/api/hosted-events/abc/register', 'DELETE')).toBe(false)
     expect(isApiClosedToFormerMember('/api/members/me', 'GET')).toBe(false)
     expect(isApiClosedToFormerMember('/api/members', 'GET')).toBe(false)
+    expect(isApiClosedToFormerMember('/api/calendar', 'GET')).toBe(false)
+    expect(isApiClosedToFormerMember('/api/calendar/abc/cancel', 'POST')).toBe(false)
   })
 })
 

@@ -1,0 +1,82 @@
+export const dynamic = 'force-dynamic'
+
+// POST /api/calendar/[id]/join    { guest_names?: string[] } — join, or waitlist when full
+// POST /api/calendar/[id]/claim   — a waitlisted member takes an open slot (first wins)
+// POST /api/calendar/[id]/cancel  — cancel my sign-up; returns the terms it was on
+//
+// Rules first (src/lib/events/rules.ts), then the locking SQL functions
+// (src/lib/events/join.ts). Former members can't join or claim
+// (isApiClosedToFormerMember); they can still cancel.
+//
+// Joining (a slot, not the waitlist) and claiming send the tentative or
+// confirmed notice; cancelling a slot tells the waitlist. Not yet: invoicing
+// a late cancellation — cancelling on 'policy' terms is recorded but not
+// invoiced (the policy is off while STRIPE_SECRET_KEY is unset).
+
+import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server'
+import { withAuth } from '@/lib/auth/with-auth'
+import { createAdminClient } from '@/lib/supabase-server'
+import { validateUUID } from '@/lib/validation'
+import {
+  EVENT_ACTION_MESSAGES,
+  cancelEventRegistration,
+  claimEventSlot,
+  joinEvent,
+  loadEventForJoin,
+} from '@/lib/events/join'
+import { cancelTerms } from '@/lib/events/rules'
+import { noticeJoined, noticeSlotOpen } from '@/lib/events/notify'
+import type { AuthContext } from '@/lib/auth/types'
+
+function parts(req: NextRequest): { id: string; action: string } {
+  const segs = req.nextUrl.pathname.split('/').filter(Boolean)
+  return { id: segs.at(-2) ?? '', action: segs.at(-1) ?? '' }
+}
+
+const fail = (error: keyof typeof EVENT_ACTION_MESSAGES, status = 409) =>
+  NextResponse.json({ error: EVENT_ACTION_MESSAGES[error], code: error }, { status })
+
+export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+  const { id, action } = parts(req)
+  if (!validateUUID(id, 'id').valid) return fail('event_not_found', 404)
+  const admin = createAdminClient()
+
+  if (action === 'join') {
+    const body = (await req.json().catch(() => ({}))) as { guest_names?: unknown }
+    const guestNames = Array.isArray(body.guest_names)
+      ? body.guest_names.filter((n): n is string => typeof n === 'string').map(n => n.slice(0, 80))
+      : []
+    const result = await joinEvent(admin, { eventId: id, memberId: ctx.memberId, guestNames })
+    if (!result.ok) return fail(result.error)
+    // A slot (not a waitlist place) gets the tentative or confirmed notice.
+    if (result.value.status === 'joined') {
+      const loaded = await loadEventForJoin(admin, id)
+      if (loaded) void noticeJoined(admin, loaded.event, ctx.memberId)
+    }
+    return NextResponse.json({ registration: result.value })
+  }
+
+  if (action === 'claim') {
+    const result = await claimEventSlot(admin, { eventId: id, memberId: ctx.memberId })
+    if (!result.ok) return fail(result.error)
+    const loaded = await loadEventForJoin(admin, id)
+    if (loaded) void noticeJoined(admin, loaded.event, ctx.memberId)
+    return NextResponse.json({ registration: result.value })
+  }
+
+  if (action === 'cancel') {
+    const loaded = await loadEventForJoin(admin, id)
+    if (!loaded) return fail('event_not_found', 404)
+    const mine = loaded.registrations.find(r => r.member_id === ctx.memberId && r.status !== 'cancelled')
+    if (!mine) return fail('not_joined')
+    const terms = cancelTerms(loaded.event, mine)
+    const result = await cancelEventRegistration(admin, { registrationId: mine.id, cancelledBy: ctx.memberId })
+    if (!result.ok) return fail(result.error)
+    // A freed slot goes to the waitlist, all told at once.
+    if (mine.status === 'joined') void noticeSlotOpen(admin, loaded.event, result.value)
+    return NextResponse.json({ cancelled: true, terms, slots_open: result.value })
+  }
+
+  return NextResponse.json({ error: 'Unknown action' }, { status: 404 })
+})

@@ -82,6 +82,7 @@ import type {
 import { AVIARA_TIMEZONE, MY_BOOKINGS_TAB } from "@/lib/constants";
 import { validateEmail } from "@/lib/validation";
 import CommunityFilter from "@/components/communities/CommunityFilter";
+import { useCalendarLive } from "@/components/providers/CalendarLiveProvider";
 
 // "suggested" is a member too — one the LinkUp team recommended, picked from
 // a short list instead of by name. Everything downstream treats it as a member.
@@ -206,13 +207,24 @@ export default function BookPage() {
   // the shell can tell which tab is open.
   const activeTab: "book" | "myBookings" =
     searchParams?.get("tab") === MY_BOOKINGS_TAB ? "myBookings" : "book";
+  // Once the community calendar is live, it's where members book: the Book
+  // tab (and any old link to it) goes there. My bookings stays, so rounds
+  // booked before the switch can still be seen and cancelled.
+  const calendarLive = useCalendarLive();
   const setActiveTab = (tab: "book" | "myBookings") => {
+    if (calendarLive && tab === "book") {
+      router.push("/calendar");
+      return;
+    }
     const params = new URLSearchParams(searchParams?.toString());
     if (tab === "myBookings") params.set("tab", MY_BOOKINGS_TAB);
     else params.delete("tab");
     const qs = params.toString();
     router.replace(qs ? `/book?${qs}` : "/book", { scroll: false });
   };
+  useEffect(() => {
+    if (calendarLive && activeTab === "book") router.replace("/calendar");
+  }, [calendarLive, activeTab, router]);
   // FIFO payment gate — every one of the member's bookings awaiting payment.
   // Starts loading=true (rather than assuming none) so the tee-time slot
   // list doesn't briefly render as bookable before the check resolves.

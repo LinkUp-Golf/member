@@ -59,6 +59,7 @@ import type { AdditionalPlayer, Course } from '@/types'
 // Total players per booking is capped at 4 (mirrors validateBookingPayload),
 // so at most 3 additional players may accompany the primary booker.
 const MAX_ADDITIONAL_PLAYERS = 3
+import { calendarLive } from '@/lib/calendar/live'
 import {
   NEW_BOOKING_STATUS,
   PAY_AT_CLUB_BOOKING_STATUS,
@@ -178,6 +179,15 @@ export async function POST(request: NextRequest) {
   // A guest has no booking to make — see refuseGuest.
   const guestRefusal = await refuseGuest(supabase, user.id)
   if (guestRefusal) return guestRefusal
+  // Once the community calendar is live, members join events there instead
+  // (src/lib/calendar/live.ts). A Book screen left open from before still
+  // lands here, so it's refused here rather than only hidden.
+  if (await calendarLive()) {
+    return NextResponse.json(
+      { error: 'Booking has moved to the calendar. Open Book to find a round.', code: 'calendar_live' },
+      { status: 409 },
+    )
+  }
 
   let body: unknown
   try {

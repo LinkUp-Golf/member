@@ -40,6 +40,7 @@ const NAV_GROUPS = [
   {
     label: 'Golf',
     items: [
+      { href: '/admin/calendar',         label: 'Calendar',          icon: '▪' },
       { href: '/admin/golf-events',      label: 'Courses',           icon: '▪', badge: true },
       ...(FEATURES.FOCUS_LINKUPS ? [{ href: '/admin/focus-linkups', label: 'Focus LinkUps', icon: '▪' as const }] : []),
     ],
