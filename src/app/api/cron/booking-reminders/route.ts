@@ -204,6 +204,9 @@ export async function GET(request: NextRequest) {
       .from('event_registrations')
       .select(`id, event_id, member_id, ${FLAG_COLUMNS}`)
       .eq('status', 'joined')
+      // A late request nobody has confirmed yet isn't a round to remind
+      // about; it's reminded once confirmed, if a reminder is still ahead.
+      .eq('awaiting_confirmation', false)
       .in('event_id', [...calById.keys()])
     for (const r of calRegs ?? []) {
       const e = calById.get(r.event_id)

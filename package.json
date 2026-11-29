@@ -19,6 +19,7 @@
     "docs:map": "node scripts/generate-code-map.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@gohighlevel/api-client": "^3.0.0",
     "@supabase/ssr": "^0.3.0",
     "@supabase/supabase-js": "^2.43.0",

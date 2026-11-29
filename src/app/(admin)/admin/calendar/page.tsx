@@ -34,6 +34,7 @@ interface ManagedEvent {
   slots_total: number
   slots_taken: number
   waitlisted: number
+  to_confirm: number
 }
 interface Venue { id: string; name: string; max_players_per_day: number }
 interface Person { id: string; name: string }
@@ -274,6 +275,11 @@ function EventRowCard({ event: e, onEdit, onCancel }: { event: ManagedEvent; onE
       <div className="text-sm text-gray-700">
         {e.slots_taken}/{e.slots_total} slots
         {e.waitlisted > 0 && <span className="ml-1 text-xs text-amber-700">· {e.waitlisted} waiting</span>}
+        {e.to_confirm > 0 && (
+          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+            {e.to_confirm} late booking{e.to_confirm === 1 ? '' : 's'} to confirm
+          </span>
+        )}
       </div>
       <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${cancelled ? 'bg-gray-200 text-gray-600' : confirmed ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-700'}`}>
         {cancelled ? 'Cancelled' : confirmed ? 'Confirmed' : 'Tentative'}

@@ -5,11 +5,14 @@
 // Re-validates on every authenticated API request.
 // Cache hit: no GHL network call needed.
 // Cache miss / expired: call GHL, cache result.
-// GHL unavailable: use stale cache if available, else deny.
+// GHL unavailable: deny this request, flagged `unavailable` — withAuth
+// answers 503 and the member stays signed in.
 //
 // FAILURE RULES (per spec):
 //  - GHL unavailable + cached entry still valid  → allow
-//  - GHL unavailable + no cache                  → deny (fail-secure)
+//  - GHL unavailable + no cache                  → deny this request (fail-
+//                                                   secure), unavailable: true;
+//                                                   not a sign-out (2026-11-29)
 //  - Cache unavailable                            → fall through to GHL
 //  - Contact deleted in GHL                       → deny + destroy session
 //  - Contact present, any tags                    → allow (no membership = guest)
@@ -80,6 +83,7 @@ export async function validateGHLMembership(params: {
       // Fail-secure: deny if we have no cache evidence of valid membership
       return {
         authorized: false,
+        unavailable: true,
         tags: [],
         reason: 'GHL unavailable and no cached authorization found',
         fromCache: false,

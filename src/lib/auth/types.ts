@@ -23,6 +23,11 @@ export interface GHLAuthorizationResult {
   authorized: boolean
   /** GHL tags at the time of validation */
   tags: string[]
+  /**
+   * Denied only because GHL couldn't be reached (no cached answer). Not a
+   * verdict on the membership: withAuth answers 503 and keeps the session.
+   */
+  unavailable?: boolean
   /** Human-readable reason for denial (server-only, not sent to client) */
   reason?: string
   /** True if result was served from cache */

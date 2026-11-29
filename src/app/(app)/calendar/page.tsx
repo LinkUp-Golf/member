@@ -5,6 +5,9 @@
 // tentative but bookable. Search by date, venue, open slots, how many have
 // signed up, and a member's name. Join, bring guests (2+ foursomes), join the
 // waitlist when full, take an open slot from the waitlist, cancel.
+// Less than 72 hours before the tee time, taking a slot is a late request:
+// held, shown as awaiting confirmation, and confirmed or cancelled by an admin
+// after checking with the club (LATE_REQUEST_MESSAGE is Greg's wording).
 //
 // Not linked from the menu yet: it replaces Book at the switch-over, and
 // until then it's reached at /calendar for testing. Data: GET /api/calendar;
@@ -17,9 +20,9 @@ import AppShell from '@/components/layout/AppShell'
 import { MY_BOOKINGS_PATH } from '@/lib/constants'
 import CommunityFilter from '@/components/communities/CommunityFilter'
 import { formatTeeTime } from '@/lib/utils'
-import { JOIN_REFUSAL_MESSAGES, type JoinRefusal } from '@/lib/events/rules'
+import { JOIN_REFUSAL_MESSAGES, LATE_REQUEST_MESSAGE, type JoinRefusal } from '@/lib/events/rules'
 
-interface Player { id: string; name: string; host: boolean; guests: number }
+interface Player { id: string; name: string; host: boolean; guests: number; tentative?: boolean }
 interface CalendarEvent {
   id: string
   event_date: string
@@ -42,10 +45,12 @@ interface CalendarEvent {
     registration_id: string
     status: 'joined' | 'waitlisted'
     guests: number
+    awaiting_confirmation: boolean
     cancel_terms: 'free_tentative' | 'free_changed' | 'policy'
     can_claim: boolean
   }
   is_host: boolean
+  late_request: boolean
   join: { ok: true; status: 'joined' | 'waitlisted' } | { ok: false; reason: JoinRefusal }
 }
 
@@ -127,6 +132,8 @@ export default function CalendarPage() {
     setBusy(null)
     if (!res.ok) {
       setMessage({ text: json.error ?? 'Something went wrong. Please try again.', ok: false })
+    } else if (json.registration?.awaiting_confirmation) {
+      setMessage({ ok: true, text: LATE_REQUEST_MESSAGE })
     } else if (action === 'join') {
       const waitlisted = json.registration?.status === 'waitlisted'
       setMessage({
@@ -280,7 +287,7 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
       </p>
       {e.players.length > 0 && (
         <p className="mt-1 text-xs" style={muted}>
-          {e.players.map(p => `${p.name}${p.host ? ' (host)' : ''}${p.guests ? ` +${p.guests}` : ''}`).join(', ')}
+          {e.players.map(p => `${p.name}${p.host ? ' (host)' : ''}${p.guests ? ` +${p.guests}` : ''}${p.tentative ? ' (tentative)' : ''}`).join(', ')}
         </p>
       )}
       {e.notes && <p className="mt-1 text-xs italic" style={muted}>{e.notes}</p>}
@@ -288,6 +295,12 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {e.is_host ? (
           <span className="text-sm font-medium text-blue-800">You’re hosting</span>
+        ) : e.mine?.status === 'joined' && e.mine.awaiting_confirmation ? (
+          <>
+            <span className="text-sm font-medium text-amber-800">Tentative: awaiting confirmation with the club</span>
+            <button type="button" disabled={busy} onClick={onCancel} className="ml-auto rounded-xl px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Cancel</button>
+            <p className="w-full text-xs" style={muted}>{LATE_REQUEST_MESSAGE}</p>
+          </>
         ) : e.mine?.status === 'joined' ? (
           <>
             <span className="text-sm font-medium text-green-800">You’re in{e.mine.guests ? ` (+${e.mine.guests} guest${e.mine.guests === 1 ? '' : 's'})` : ''}{!e.confirmed && ', tentatively'}</span>
@@ -296,6 +309,9 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
         ) : e.mine?.status === 'waitlisted' ? (
           <>
             <span className="text-sm font-medium text-amber-800">On the waitlist</span>
+            {e.mine.can_claim && e.late_request && (
+              <p className="w-full text-xs" style={muted}>{LATE_REQUEST_MESSAGE}</p>
+            )}
             {e.mine.can_claim && (
               <button type="button" disabled={busy} onClick={onClaim} className="rounded-xl bg-green-900 px-3 py-1.5 text-sm font-semibold text-white">Take the open slot</button>
             )}
@@ -328,7 +344,12 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
         </h2>
         <p className="mt-1 text-sm" style={muted}>{e.venue.name} · {fmtDate(e.event_date)} · {formatTeeTime(e.tee_time)}</p>
 
-        {!e.confirmed && (
+        {e.late_request && !full && (
+          <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+            <strong>Tentative.</strong> {LATE_REQUEST_MESSAGE}
+          </div>
+        )}
+        {!e.confirmed && !(e.late_request && !full) && (
           <div className="mt-3 rounded-xl bg-gray-100 px-3 py-2.5 text-sm text-gray-700">
             <strong>Tentative.</strong> This event isn’t confirmed with the course yet. The tee time may change, and
             you can cancel free until it’s confirmed. You’ll be told when it is.
@@ -367,7 +388,7 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
             onClick={() => onJoin(guests.map(g => g.trim()))}
             className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {busy ? 'Joining…' : full ? 'Join the waitlist' : 'Join'}
+            {busy ? 'Joining…' : full ? 'Join the waitlist' : e.late_request ? 'Request this slot' : 'Join'}
           </button>
         </div>
       </div>

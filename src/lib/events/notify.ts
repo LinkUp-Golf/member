@@ -3,12 +3,12 @@
 // cancel or edit that produced it.
 
 import type { createAdminClient } from '@/lib/supabase-server'
-import { notifyMember, notifyMembers } from '@/lib/notify'
+import { notifyAdmins, notifyMember, notifyMembers } from '@/lib/notify'
 import { NotificationTemplates } from '@/lib/push'
 import { logger } from '@/lib/logger'
 import { changeLines, noticeDate, noticeTime } from './notices'
 import { memberNames } from './manage'
-import { effectiveTeeTime, type EventChange, type EventRow } from './rules'
+import { effectiveTeeTime, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -40,6 +40,39 @@ export async function noticeJoined(admin: AdminClient, event: EventRow, memberId
     const d = await describe(admin, event)
     await notifyMember(memberId, NotificationTemplates.eventJoined(d.venue, d.date, d.time, event.confirmed_with_course))
   } catch (err) { logFailure('joined', event.id, err) }
+}
+
+/**
+ * A late request (less than 72 hours out): the member is told it's tentative
+ * in Greg's words, and the admins that there's one to confirm.
+ */
+export async function noticeLateRequest(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
+  try {
+    const d = await describe(admin, event)
+    const names = await memberNames(admin, [memberId])
+    await Promise.all([
+      notifyMember(memberId, NotificationTemplates.eventLateRequest(d.venue, d.date, d.time, LATE_REQUEST_MESSAGE)),
+      notifyAdmins(NotificationTemplates.eventLateRequestForAdmins(names.get(memberId) ?? 'A member', d.venue, d.date, d.time)),
+    ])
+  } catch (err) { logFailure('late_request', event.id, err) }
+}
+
+/** The admin's answer to a late request, to the member who made it. */
+export async function noticeRequestAnswered(
+  admin: AdminClient,
+  event: EventRow,
+  memberId: string,
+  decision: 'confirm' | 'decline',
+): Promise<void> {
+  try {
+    const d = await describe(admin, event)
+    await notifyMember(
+      memberId,
+      decision === 'confirm'
+        ? NotificationTemplates.eventRequestConfirmed(d.venue, d.date, d.time)
+        : NotificationTemplates.eventRequestDeclined(d.venue, d.date, d.time),
+    )
+  } catch (err) { logFailure(`request_${decision}`, event.id, err) }
 }
 
 /** To everyone waiting, at once, when slots open. */

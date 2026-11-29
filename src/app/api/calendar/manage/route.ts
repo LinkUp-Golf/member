@@ -53,11 +53,11 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
   const ids = (events ?? []).map(e => e.id as string)
   const { data: regs } = ids.length
-    ? await admin.from('event_registrations').select('event_id, member_id, guests, status').in('event_id', ids)
-    : { data: [] as Pick<RegistrationRow, 'member_id' | 'guests' | 'status'>[] & { event_id: string }[] }
+    ? await admin.from('event_registrations').select('event_id, member_id, guests, status, awaiting_confirmation').in('event_id', ids)
+    : { data: [] as Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'>[] & { event_id: string }[] }
 
-  const regsByEvent = new Map<string, Pick<RegistrationRow, 'member_id' | 'guests' | 'status'>[]>()
-  for (const r of (regs ?? []) as (Pick<RegistrationRow, 'member_id' | 'guests' | 'status'> & { event_id: string })[]) {
+  const regsByEvent = new Map<string, Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'>[]>()
+  for (const r of (regs ?? []) as (Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'> & { event_id: string })[]) {
     const list = regsByEvent.get(r.event_id) ?? []
     list.push(r)
     regsByEvent.set(r.event_id, list)
@@ -80,6 +80,8 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         slots_total: totalSlots(e as EventRow),
         slots_taken: takenSlots(e as EventRow, list),
         waitlisted: list.filter(r => r.status === 'waitlisted').length,
+        // Late requests (under 72 hours out) waiting on an admin's answer.
+        to_confirm: list.filter(r => r.status === 'joined' && r.awaiting_confirmation).length,
       }
     }),
     venues: venues.map(v => ({ id: v.id, name: v.name, max_players_per_day: v.max_players_per_day })),

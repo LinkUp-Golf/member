@@ -100,6 +100,15 @@ describe('validateGHLMembership — GHL unavailable (fail-secure)', () => {
     )
     const result = await validateGHLMembership(PARAMS)
     expect(result.authorized).toBe(false)
+    // Flagged, so withAuth answers 503 and keeps the session.
+    expect(result.unavailable).toBe(true)
+  })
+
+  it('does not flag a missing contact as an outage', async () => {
+    mockGetContactById.mockResolvedValue(null)
+    const result = await validateGHLMembership(PARAMS)
+    expect(result.authorized).toBe(false)
+    expect(result.unavailable).toBeFalsy()
   })
 })
 

@@ -40,6 +40,7 @@ import { MEMBER_ROW_NS, MEMBER_ROW_TTL_MS, memberRowKey } from '@/lib/cache/keys
 import { isGuestOnly } from '@/lib/ghl/tags'
 import { getContactByIdStrict } from '@/lib/ghl/client'
 import { syncMember } from '@/lib/sync'
+import { repairContactId } from '@/lib/sync/contact-repair'
 import {
   formerMemberAccessUntil,
   isApiClosedToFormerMember,
@@ -166,11 +167,34 @@ export function withAuth(
     let tags = member.ghl_tags
     if (!options.skipGHLCheck) {
       try {
-        const ghlResult = await validateGHLMembership({
+        let ghlResult = await validateGHLMembership({
           userId,
           ghlContactId: member.ghl_contact_id,
           requestId,
         })
+
+        // GHL couldn't be reached: refuse this request, but it says nothing
+        // about the membership, so don't sign them out (2026-11-29: rotating
+        // the GHL key signed out everyone who was using the app).
+        if (!ghlResult.authorized && ghlResult.unavailable) {
+          authLog.warn('GHL unavailable: request refused, session kept', { action: 'ghl_auth_check' })
+          return errorResponse(503, ErrorCode.GHL_UNAVAILABLE, 'Please try again in a minute', requestId)
+        }
+
+        // The contact id on the row is gone (merged or re-added in GHL): find
+        // them again by email before calling the membership over.
+        if (!ghlResult.authorized) {
+          const repaired = await repairContactId(createAdminClient(), userId, member.ghl_contact_id)
+          if (repaired) {
+            await invalidateMembershipCache(userId)
+            await getCache(MEMBER_ROW_NS).delete(memberRowKey(userId)).catch(() => {})
+            member = { ...member, ghl_contact_id: repaired.id }
+            ghlResult = await validateGHLMembership({ userId, ghlContactId: repaired.id, requestId })
+            if (!ghlResult.authorized && ghlResult.unavailable) {
+              return errorResponse(503, ErrorCode.GHL_UNAVAILABLE, 'Please try again in a minute', requestId)
+            }
+          }
+        }
 
         if (!ghlResult.authorized) {
           authLog.warn('GHL membership invalid', {
