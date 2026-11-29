@@ -87,6 +87,44 @@ export interface NoticeTeeTime {
   hostMemberId: string | null
   /** The earliest booker at this tee time — the fallback for the host's name. */
   firstBookerId: string
+  /** Slots the club holds at this tee time; unset = one foursome. */
+  slots?: number
+}
+
+/** As much of a calendar event as the notice needs. */
+export interface NoticeEvent {
+  event_date: string
+  tee_time: string
+  actual_tee_time: string | null
+  foursomes: number
+  host_member_id: string | null
+  /** Slots taken: host + members joined + their guests (takenSlots). */
+  taken: number
+}
+
+/**
+ * Community calendar events as notice tee times. Once a date has events
+ * (the Aviara CSV import puts them there), the events are the club's record
+ * for that day and the old bookings and calendar slots aren't read for it —
+ * a cancellation in the calendar has to reach the count.
+ */
+export function withEventTeeTimes(fromBookings: readonly NoticeTeeTime[], events: readonly NoticeEvent[]): NoticeTeeTime[] {
+  const eventDates = new Set(events.map(e => e.event_date))
+  const fromEvents: NoticeTeeTime[] = events.map(e => ({
+    date: e.event_date,
+    teeTime: normaliseTeeTime(e.actual_tee_time ?? e.tee_time),
+    players: e.taken,
+    hostMemberId: e.host_member_id,
+    firstBookerId: e.host_member_id ?? '',
+    slots: e.foursomes * FOURSOME,
+  }))
+  return [...fromBookings.filter(g => !eventDates.has(g.date)), ...fromEvents]
+    .sort((a, b) => `${a.date} ${a.teeTime}`.localeCompare(`${b.date} ${b.teeTime}`))
+}
+
+/** Whether a tee time is short: fewer players than the slots held (or the venue's threshold for one foursome). */
+export function isShort(group: Pick<NoticeTeeTime, 'players' | 'slots'>, minPlayers: number): boolean {
+  return group.players < (group.slots ?? minPlayers)
 }
 
 /** 'HH:MM' and 'HH:MM:SS' read as the same tee time. */
@@ -222,11 +260,13 @@ export interface NoticeValues {
   date: string
   teeTime: string
   players: number
+  /** Slots the club holds at the tee time; unset = one foursome. */
+  slots?: number
 }
 
-/** Slots left in the foursome. */
-export function openSlots(players: number): number {
-  return Math.max(0, FOURSOME - players)
+/** Slots left: of one foursome, or of the slots held when given. */
+export function openSlots(players: number, slots: number = FOURSOME): number {
+  return Math.max(0, slots - players)
 }
 
 /** The body with its placeholders filled. Placeholders match in any case. */
@@ -237,13 +277,13 @@ export function fillNoticeBody(template: string | null | undefined, v: NoticeVal
     'event date': formatNoticeDate(v.date),
     'tee time': formatNoticeTime(v.teeTime),
     'number of confirmed players': String(v.players),
-    'open slots': String(openSlots(v.players)),
+    'open slots': String(openSlots(v.players, v.slots)),
   }
   return body.replace(/\[([^\]]+)\]/g, (whole, name: string) => values[name.trim().toLowerCase()] ?? whole)
 }
 
 export function noticeSubject(venueName: string, v: NoticeValues): string {
-  const open = openSlots(v.players)
+  const open = openSlots(v.players, v.slots)
   const slots = `${open} ${open === 1 ? 'slot' : 'slots'} open`
   return `LinkUp Golf at ${venueName}: ${formatNoticeDate(v.date)} at ${formatNoticeTime(v.teeTime)}, ${slots}`
 }

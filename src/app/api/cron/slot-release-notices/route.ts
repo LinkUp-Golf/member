@@ -47,10 +47,14 @@ import {
   noticeSubject,
   parseEmailList,
   heldTeeTimes,
+  isShort,
+  withEventTeeTimes,
+  type NoticeEvent,
   maxTeeTimesForCap,
   type NoticeSeatRow,
 } from '@/lib/venues/slot-release-notice'
 import { slotsForDate } from '@/lib/bookings/availability'
+import { takenSlots } from '@/lib/events/rules'
 import type { Course } from '@/types'
 import { nameOrEmail } from '@/lib/utils'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
@@ -124,6 +128,8 @@ export async function GET(request: NextRequest) {
       .from('bookings')
       .select('booking_date, tee_time, member_id, player_member_id, guest_name, playing_host, created_at')
       .eq('course_id', venue.id)
+      // A booking moved onto a calendar event is counted through the event.
+      .is('event_id', null)
       .not('status', 'in', '("cancelled","waitlist")')
       .gte('booking_date', fetchFrom)
       .lte('booking_date', fetchTo)
@@ -159,11 +165,33 @@ export async function GET(request: NextRequest) {
     const maxPlayers = (venue as unknown as Course).max_players_per_day ?? DEFAULT_MAX_PLAYERS_PER_DAY
     const held = heldTeeTimes(booked, offered, venue.playing_host_member_id, maxTeeTimesForCap(maxPlayers))
 
-    const due = [...booked, ...held].filter(g => isNoticeDue(g.date, g.teeTime, timezone, hours, now))
+    // Community calendar events: on a date that has them they are the club's
+    // record (the Aviara CSV import), and a cancellation there reaches the count.
+    const { data: eventRows } = await admin
+      .from('events')
+      .select('id, event_date, tee_time, actual_tee_time, foursomes, host_member_id')
+      .eq('course_id', venue.id)
+      .eq('status', 'scheduled')
+      .gte('event_date', fetchFrom)
+      .lte('event_date', fetchTo)
+    const eventIds = (eventRows ?? []).map(e => e.id as string)
+    const { data: regRows } = eventIds.length
+      ? await admin.from('event_registrations').select('event_id, member_id, guests, status').in('event_id', eventIds)
+      : { data: [] }
+    const noticeEvents: NoticeEvent[] = (eventRows ?? []).map(e => ({
+      event_date: e.event_date,
+      tee_time: e.tee_time,
+      actual_tee_time: e.actual_tee_time,
+      foursomes: e.foursomes,
+      host_member_id: e.host_member_id,
+      taken: takenSlots(e, (regRows ?? []).filter(r => r.event_id === e.id)),
+    }))
+
+    const due = withEventTeeTimes([...booked, ...held], noticeEvents).filter(g => isNoticeDue(g.date, g.teeTime, timezone, hours, now))
     results.checked += due.length
 
     for (const group of due) {
-      if (group.players >= minPlayers) {
+      if (!isShort(group, minPlayers)) {
         results.skipped++
         continue
       }
@@ -177,7 +205,7 @@ export async function GET(request: NextRequest) {
       const hostName =
         nameOrEmail(host ? `${host.first_name ?? ''} ${host.last_name ?? ''}` : '', host?.email) || 'LinkUp Golf'
 
-      const values = { hostName, date: group.date, teeTime: group.teeTime, players: group.players }
+      const values = { hostName, date: group.date, teeTime: group.teeTime, players: group.players, slots: group.slots }
       const recipients = noticeRecipients(to, cc, production)
       if (recipients.to.length === 0) {
         // A test deployment with no copy address: nobody to show it to.

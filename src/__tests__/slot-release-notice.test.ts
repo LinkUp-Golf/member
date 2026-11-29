@@ -14,6 +14,8 @@ import {
   parseNoticeNumber,
   heldTeeTimes,
   maxTeeTimesForCap,
+  withEventTeeTimes,
+  isShort,
   type NoticeSeatRow,
 } from '@/lib/venues/slot-release-notice'
 
@@ -217,5 +219,31 @@ describe('parseNoticeNumber', () => {
     expect(parseNoticeNumber(0, 1, 100)).toBeNull()
     expect(parseNoticeNumber(2.5, 1, 100)).toBeNull()
     expect(parseNoticeNumber('', 1, 100)).toBeNull()
+  })
+})
+
+describe('withEventTeeTimes', () => {
+  const bookedGroup = (date: string, teeTime: string, players: number) =>
+    ({ date, teeTime, players, hostMemberId: null, firstBookerId: 'b' })
+  const ev = (event_date: string, tee_time: string, taken: number, foursomes = 1) =>
+    ({ event_date, tee_time, actual_tee_time: null, foursomes, host_member_id: 'greg', taken })
+
+  it('uses the events on a date that has them, and the bookings elsewhere', () => {
+    const merged = withEventTeeTimes(
+      [bookedGroup('2027-01-20', '12:10:00', 3), bookedGroup('2027-01-21', '12:10:00', 2)],
+      [ev('2027-01-20', '12:08:00', 2)],
+    )
+    expect(merged.map(g => [g.date, g.teeTime, g.players, g.slots])).toEqual([
+      ['2027-01-20', '12:08:00', 2, 4],
+      ['2027-01-21', '12:10:00', 2, undefined],
+    ])
+  })
+
+  it('counts a multi-foursome event against all its slots', () => {
+    const [g] = withEventTeeTimes([], [ev('2027-01-20', '12:08:00', 6, 2)])
+    expect(isShort(g!, 4)).toBe(true) // 6 of 8
+    expect(fillNoticeBody('[open slots]', { hostName: 'x', date: g!.date, teeTime: g!.teeTime, players: 6, slots: g!.slots })).toBe('2')
+    expect(isShort({ players: 8, slots: 8 }, 4)).toBe(false)
+    expect(isShort({ players: 3 }, 4)).toBe(true)
   })
 })
