@@ -1,0 +1,57 @@
+import { describe, it, expect } from 'vitest'
+import { exceedsDailyCap, parseEventInput, parseEventPatch, parseTime } from '@/lib/events/input'
+
+const VENUE = '6640add3-7ac2-4f90-a34c-14f3c4924336'
+const HOST = '81d39e02-4549-4fe6-b79c-20d8879c43bc'
+
+describe('parseEventInput', () => {
+  const good = { course_id: VENUE, event_date: '2027-01-20', tee_time: '12:08', foursomes: 1, price: '150', host_member_id: HOST }
+
+  it('accepts a complete event, normalising time and price', () => {
+    expect(parseEventInput(good)).toEqual({
+      ok: true,
+      value: { course_id: VENUE, event_date: '2027-01-20', tee_time: '12:08:00', foursomes: 1, price: 150, host_member_id: HOST, notes: null },
+    })
+  })
+
+  it('allows no price and no host (a public course)', () => {
+    const r = parseEventInput({ ...good, price: '', host_member_id: '' })
+    expect(r.ok && r.value.price).toBeNull()
+    expect(r.ok && r.value.host_member_id).toBeNull()
+  })
+
+  it('names what is wrong', () => {
+    expect(parseEventInput({ ...good, course_id: 'x' })).toEqual({ ok: false, error: 'Pick a venue.' })
+    expect(parseEventInput({ ...good, event_date: '2027-13-40' })).toMatchObject({ ok: false })
+    expect(parseEventInput({ ...good, tee_time: '1:30 PM' })).toEqual({ ok: false, error: 'Enter a tee time.' })
+    expect(parseEventInput({ ...good, foursomes: 0 })).toMatchObject({ ok: false })
+    expect(parseEventInput({ ...good, price: '-5' })).toMatchObject({ ok: false })
+    expect(parseEventInput({ ...good, host_member_id: 'nobody' })).toEqual({ ok: false, error: 'Pick the host from the list.' })
+  })
+})
+
+describe('parseEventPatch', () => {
+  it('changes only what is sent', () => {
+    expect(parseEventPatch({ price: 175 })).toEqual({ ok: true, value: { price: 175 } })
+    expect(parseEventPatch({ confirmed_with_course: true, actual_tee_time: '12:30' })).toEqual({
+      ok: true, value: { confirmed_with_course: true, actual_tee_time: '12:30:00' },
+    })
+    expect(parseEventPatch({ actual_tee_time: '' })).toEqual({ ok: true, value: { actual_tee_time: null } })
+  })
+})
+
+describe('parseTime', () => {
+  it('reads 24-hour times only', () => {
+    expect(parseTime('13:30')).toBe('13:30:00')
+    expect(parseTime('09:05:00')).toBe('09:05:00')
+    expect(parseTime('24:00')).toBeNull()
+  })
+})
+
+describe('exceedsDailyCap', () => {
+  it('compares the day’s slots with the venue cap', () => {
+    expect(exceedsDailyCap(0, 3, 15)).toBe(false) // 12
+    expect(exceedsDailyCap(12, 1, 15)).toBe(true) // 16
+    expect(exceedsDailyCap(8, 1, 12)).toBe(false) // 12
+  })
+})
