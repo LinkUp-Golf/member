@@ -1,0 +1,128 @@
+export const dynamic = 'force-dynamic'
+
+// An admin's (or the event's manager's) own hand on who plays (Greg,
+// 2026-11-29): putting a member onto an event, moving someone across from an
+// old booking, swapping one member for another.
+//
+// GET    /api/calendar/manage/[id]/members
+//   → { players: [...signed up, waitlisted], members: [...active members to pick from] }
+// POST   /api/calendar/manage/[id]/members  { member_id, guest_names? }
+//   Signs the member up — straight in, past the booking window, the join-only
+//   window and a full event (the person adding them has decided). The member
+//   gets the usual "You're in" notice. Nobody on the waitlist is told.
+// DELETE /api/calendar/manage/[id]/members?member_id=
+//   Takes the member off. No fee, and nobody is notified — not the member (the
+//   admin tells them) and not the waitlist (so a swap doesn't set off a race
+//   for the slot, as Greg asked).
+//
+// Who may: canManageEventsAt (admins; the Captain in their community; the
+// venue's hosts).
+
+import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server'
+import { withAuth } from '@/lib/auth/with-auth'
+import { createAdminClient } from '@/lib/supabase-server'
+import { loadActor } from '@/lib/communities/actor'
+import { canManageEventsAt } from '@/lib/communities/permissions'
+import { validateUUID } from '@/lib/validation'
+import { nameOrEmail } from '@/lib/utils'
+import { noticeJoined } from '@/lib/events/notify'
+import type { EventRow } from '@/lib/events/rules'
+import type { AuthContext } from '@/lib/auth/types'
+
+type Admin = ReturnType<typeof createAdminClient>
+
+function eventIdFrom(req: NextRequest): string {
+  const segs = req.nextUrl.pathname.split('/').filter(Boolean)
+  return segs.at(-2) ?? ''
+}
+
+async function authorise(admin: Admin, ctx: AuthContext, eventId: string) {
+  if (!validateUUID(eventId, 'id').valid) return { ok: false as const, res: NextResponse.json({ error: 'Unknown event' }, { status: 404 }) }
+  const { data: event } = await admin.from('events').select('*').eq('id', eventId).maybeSingle()
+  if (!event) return { ok: false as const, res: NextResponse.json({ error: 'That event no longer exists.' }, { status: 404 }) }
+  const { data: venue } = await admin.from('courses').select('id, community_id').eq('id', event.course_id).maybeSingle()
+  const actor = await loadActor(admin, ctx.memberId, ctx.isAdmin)
+  if (!venue || !canManageEventsAt(actor, venue)) {
+    return { ok: false as const, res: NextResponse.json({ error: 'You can’t manage this event.' }, { status: 403 }) }
+  }
+  return { ok: true as const, event: event as EventRow }
+}
+
+const label = (m: { first_name?: string | null; last_name?: string | null; email?: string | null }) =>
+  nameOrEmail(`${m.first_name ?? ''} ${m.last_name ?? ''}`, m.email) || 'Member'
+
+export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+  const admin = createAdminClient()
+  const auth = await authorise(admin, ctx, eventIdFrom(req))
+  if (!auth.ok) return auth.res
+
+  const [{ data: regs }, { data: members }] = await Promise.all([
+    admin
+      .from('event_registrations')
+      .select('member_id, guests, guest_names, status, joined_at, member:members(first_name, last_name, email)')
+      .eq('event_id', auth.event.id)
+      .neq('status', 'cancelled')
+      .order('joined_at'),
+    admin.from('members').select('id, first_name, last_name, email').eq('membership_status', 'active').order('first_name'),
+  ])
+
+  return NextResponse.json({
+    players: ((regs ?? []) as unknown as { member_id: string; guests: number; guest_names: string[]; status: string; member: { first_name: string | null; last_name: string | null; email: string | null } | null }[])
+      .map(r => ({ member_id: r.member_id, name: r.member ? label(r.member) : 'Member', guests: r.guests, guest_names: r.guest_names, status: r.status })),
+    members: (members ?? []).map(m => ({ id: m.id as string, name: label(m) })).sort((a, b) => a.name.localeCompare(b.name)),
+  })
+})
+
+export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+  const admin = createAdminClient()
+  const auth = await authorise(admin, ctx, eventIdFrom(req))
+  if (!auth.ok) return auth.res
+  if (auth.event.status !== 'scheduled') return NextResponse.json({ error: 'This event was cancelled.' }, { status: 409 })
+
+  const body = (await req.json().catch(() => ({}))) as { member_id?: unknown; guest_names?: unknown }
+  const memberId = typeof body.member_id === 'string' ? body.member_id : ''
+  if (!validateUUID(memberId, 'member_id').valid) return NextResponse.json({ error: 'Pick a member.' }, { status: 400 })
+  if (memberId === auth.event.host_member_id) return NextResponse.json({ error: 'That member is hosting this event.' }, { status: 409 })
+  const guestNames = Array.isArray(body.guest_names)
+    ? body.guest_names.filter((n): n is string => typeof n === 'string' && !!n.trim()).map(n => n.trim().slice(0, 80))
+    : []
+
+  const { data: existing } = await admin
+    .from('event_registrations')
+    .select('id, status')
+    .eq('event_id', auth.event.id)
+    .eq('member_id', memberId)
+    .neq('status', 'cancelled')
+    .maybeSingle()
+
+  if (existing?.status === 'joined') return NextResponse.json({ error: 'That member is already signed up.' }, { status: 409 })
+  const { error } = existing
+    // Off the waitlist and in.
+    ? await admin.from('event_registrations').update({ status: 'joined', joined_at: new Date().toISOString(), guests: guestNames.length, guest_names: guestNames }).eq('id', existing.id)
+    : await admin.from('event_registrations').insert({ event_id: auth.event.id, member_id: memberId, guests: guestNames.length, guest_names: guestNames, status: 'joined' })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  void noticeJoined(admin, auth.event, memberId)
+  return NextResponse.json({ added: true })
+})
+
+export const DELETE = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+  const admin = createAdminClient()
+  const auth = await authorise(admin, ctx, eventIdFrom(req))
+  if (!auth.ok) return auth.res
+
+  const memberId = req.nextUrl.searchParams.get('member_id') ?? ''
+  if (!validateUUID(memberId, 'member_id').valid) return NextResponse.json({ error: 'Pick a member.' }, { status: 400 })
+
+  const { data, error } = await admin
+    .from('event_registrations')
+    .update({ status: 'cancelled', cancelled_at: new Date().toISOString(), cancelled_by: ctx.memberId })
+    .eq('event_id', auth.event.id)
+    .eq('member_id', memberId)
+    .neq('status', 'cancelled')
+    .select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data?.length) return NextResponse.json({ error: 'That member isn’t signed up.' }, { status: 404 })
+  return NextResponse.json({ removed: true })
+})

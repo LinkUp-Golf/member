@@ -15,6 +15,7 @@ import { parseClock } from '@/lib/events/import'
 import CalendarImportDialog from '@/components/admin/CalendarImportDialog'
 import CalendarLiveSwitch from '@/components/admin/CalendarLiveSwitch'
 import CalendarCopyDialog from '@/components/admin/CalendarCopyDialog'
+import EventPlayersPanel from '@/components/admin/EventPlayersPanel'
 
 interface ManagedEvent {
   id: string
@@ -398,6 +399,8 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
             <p className="mt-1 text-xs text-amber-700">That’s {shift} minutes from the posted time. Members can cancel free if it doesn’t work for them.</p>
           )}
         </div>
+
+        {event && <EventPlayersPanel eventId={event.id} onError={onError} />}
 
         <label className="block"><span className={labelText}>Notes</span>
           <textarea rows={2} className={field} value={notes} onChange={e => setNotes(e.target.value)} /></label>
