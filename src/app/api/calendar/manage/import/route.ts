@@ -46,6 +46,9 @@ interface SeatRow {
   player_member_id: string | null
   guest_name: string | null
   playing_host: boolean | null
+  reminder_7d_sent: boolean | null
+  reminder_3d_sent: boolean | null
+  reminder_evening_sent: boolean | null
   created_at: string
 }
 
@@ -82,7 +85,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     admin.from('events').select('id, event_date, tee_time').eq('course_id', venue.id).eq('status', 'scheduled').gte('event_date', first).lte('event_date', last),
     admin
       .from('bookings')
-      .select('id, booking_date, tee_time, member_id, player_member_id, guest_name, playing_host, created_at')
+      .select('id, booking_date, tee_time, member_id, player_member_id, guest_name, playing_host, created_at, reminder_7d_sent, reminder_3d_sent, reminder_evening_sent')
       .eq('course_id', venue.id)
       .is('event_id', null)
       .not('status', 'in', '("cancelled","waitlist")')
@@ -170,13 +173,17 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     if (!eventId || !group) continue
 
     // One sign-up per member; a non-member guest rides on their booker's.
-    const signups = new Map<string, { guests: string[]; joinedAt: string }>()
+    // Reminders a seat already had carry over, so none is sent twice.
+    const signups = new Map<string, { guests: string[]; joinedAt: string; r7: boolean; r3: boolean; rEve: boolean }>()
     let hostId: string | null = null
     for (const s of group.seats) {
       const player = playingMemberId(s)
       if (s.playing_host) { hostId = player ?? s.member_id; continue }
       const owner = player ?? s.member_id
-      const entry = signups.get(owner) ?? { guests: [], joinedAt: s.created_at }
+      const entry = signups.get(owner) ?? { guests: [], joinedAt: s.created_at, r7: false, r3: false, rEve: false }
+      entry.r7 ||= !!s.reminder_7d_sent
+      entry.r3 ||= !!s.reminder_3d_sent
+      entry.rEve ||= !!s.reminder_evening_sent
       if (!player && s.guest_name) entry.guests.push(s.guest_name)
       if (s.created_at < entry.joinedAt) entry.joinedAt = s.created_at
       signups.set(owner, entry)
@@ -202,6 +209,9 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         guest_names: v.guests,
         status: 'joined',
         joined_at: v.joinedAt,
+        reminder_7d_sent: v.r7,
+        reminder_3d_sent: v.r3,
+        reminder_evening_sent: v.rEve,
       }))
     if (records.length) {
       const { error } = await admin.from('event_registrations').insert(records)
