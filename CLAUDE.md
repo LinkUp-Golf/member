@@ -281,7 +281,9 @@ in `docs/decisions.md`; the outside setup is in `docs/concierge-setup.md`.
   `CONCIERGE_ROUTING_SECRET` is set, more than `DAILY_REPLY_LIMIT` (15) a day.
 - **What it knows**: the calendar from today for 120 days
   (`calendar.ts` loads, `digest.ts` writes it as lines — pure, tested) and the
-  sender's own rounds. One Claude call (`answer.ts`, `claude-opus-5-5`,
+  sender's own rounds, plus the multi-foursome group days (Greg: 2+ foursomes
+  at one venue on one day, separate tee times included — `multiFoursomeDayLines`).
+  One Claude call (`answer.ts`, `claude-opus-5-5`,
   structured output, server-side refusal fallback); no tools.
 - **What it decides** (`prompt.ts`): `answer`; `handoff` (anything to be done
   — join, cancel, guests — or not on the calendar: the member is told the team

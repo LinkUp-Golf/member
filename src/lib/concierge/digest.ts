@@ -97,6 +97,37 @@ export function myRoundLines(
   return out
 }
 
+/**
+ * Days with a multi-foursome group: two or more foursomes at one venue on one
+ * day, whether posted as one event or as separate tee times (Greg,
+ * 2026-11-29 — Aviara's group days are back-to-back single-foursome events).
+ * Worked out here rather than left to the concierge, which read "foursomes"
+ * per event and said there were none.
+ */
+export function multiFoursomeDayLines(
+  sorted: readonly DigestEvent[],
+  registrationsByEvent: ReadonlyMap<string, readonly DigestRegistration[]>,
+): string[] {
+  const days = new Map<string, DigestEvent[]>()
+  for (const e of sorted) {
+    const key = `${e.event_date}|${e.venue}`
+    days.set(key, [...(days.get(key) ?? []), e])
+  }
+  const out: string[] = []
+  for (const events of days.values()) {
+    const foursomes = events.reduce((n, e) => n + e.foursomes, 0)
+    if (foursomes < 2) continue
+    const first = events[0] as DigestEvent
+    const open = events.reduce((n, e) => n + openSlots(e, registrationsByEvent.get(e.id) ?? []), 0)
+    const total = events.reduce((n, e) => n + totalSlots(e), 0)
+    const times = events.map(e => noticeTime(effectiveTeeTime(e))).join(', ')
+    out.push(
+      `- ${fullDate(first.event_date)} at ${first.venue}: ${foursomes} foursomes (tee time${events.length === 1 ? '' : 's'} ${times}), ${open} of ${total} slots open`,
+    )
+  }
+  return out
+}
+
 export interface Digest {
   today: string
   askerId: string
@@ -119,6 +150,7 @@ export function calendarDigest(d: Digest): string {
       : a.event_date.localeCompare(b.event_date),
   )
   const mine = myRoundLines(d.askerId, sorted, byEvent)
+  const groups = multiFoursomeDayLines(sorted, byEvent)
 
   return [
     `Today is ${fullDate(d.today)} (Pacific time). All times are the course's local time.`,
@@ -127,6 +159,9 @@ export function calendarDigest(d: Digest): string {
     '',
     `THEIR ROUNDS FROM TODAY ON:`,
     ...(mine.length ? mine : ['- none']),
+    '',
+    `MULTI-FOURSOME GROUP DAYS (2 or more foursomes at one venue on one day):`,
+    ...(groups.length ? groups : ['- none']),
     '',
     `EVERY EVENT ON THE CALENDAR FROM TODAY ON (${sorted.length}):`,
     ...(sorted.length ? sorted.map(e => eventLine(e, byEvent.get(e.id) ?? [], d.names)) : ['- none posted']),
