@@ -53,6 +53,13 @@ export interface EmailMessage {
   cc?: string[]
   /** Overrides EMAIL_REPLY_TO for this message. */
   replyTo?: string[]
+  /**
+   * Copied blind, on a message to one recipient. The concierge's review copy
+   * to Greg: the member sees an answer addressed to them alone.
+   */
+  bcc?: string[]
+  /** Overrides EMAIL_FROM for this message (the concierge answers as info@). */
+  from?: string
 }
 
 export interface EmailSendResult {
@@ -146,13 +153,16 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
   const startedAt = Date.now()
 
   try {
+    const sender = message.from || from()
     const { data, error } = await client.emails.send({
-      from: from(),
+      from: sender,
       // One recipient goes in `to` so the member sees their own address; a
       // group goes to the sender with everyone bcc'd, which is what keeps one
       // member's email off another's screen.
-      to: single ? recipients : [from()],
-      ...(single ? {} : { bcc: recipients }),
+      to: single ? recipients : [sender],
+      ...(single
+        ? message.bcc?.length ? { bcc: message.bcc } : {}
+        : { bcc: recipients }),
       ...(message.cc?.length ? { cc: message.cc } : {}),
       ...(message.replyTo?.length
         ? { replyTo: message.replyTo }
@@ -209,6 +219,35 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
     })
     return { sent: 0, failed: recipients.length, skipped: false }
   }
+}
+
+/**
+ * An email Resend received for us (the concierge's inbound copy), in full:
+ * the webhook carries only its envelope, not the body or headers.
+ */
+export async function getReceivedEmail(id: string): Promise<
+  | {
+      from: string
+      subject: string
+      text: string | null
+      html: string | null
+      headers: Record<string, string> | null
+      message_id: string
+    }
+  | null
+> {
+  const client = getClient()
+  if (!client) return null
+  const { data, error } = await client.emails.receiving.get(id)
+  if (error || !data) {
+    logger.error('Received email could not be fetched from Resend', {
+      action: 'email.receiving_failed',
+      errorMessage: error?.message ?? 'no data',
+      metadata: { id },
+    })
+    return null
+  }
+  return data
 }
 
 /**

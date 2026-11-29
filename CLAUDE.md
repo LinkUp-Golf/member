@@ -262,6 +262,37 @@ out to both: `notifyMember()`, `notifyMembers()`, `notifyAdmins()`.
   nothing fails. Neither channel can fail its caller — `notify*` never throws
   and every call site `void`s it.
 
+### Email Concierge (2026-11-29)
+
+Members who would rather not use the app email **info@linkup.golf** with a
+question and get an answer by email. Code in `src/lib/concierge/`; the why is
+in `docs/decisions.md`; the outside setup is in `docs/concierge-setup.md`.
+
+- **Path**: Google Workspace keeps the email in the info@ inbox and a routing
+  rule delivers a copy to Resend's receiving address → Resend posts
+  `email.received` to `POST /api/webhooks/resend` (same Svix check) →
+  `handleReceivedEmail` (`handle.ts`) → `getReceivedEmail` fetches the body and
+  headers → reply sent from `CONCIERGE_FROM`, threaded (`In-Reply-To`), staff
+  in bcc.
+- **Who is answered** (`inbound.ts`, pure): members only, matched on the From
+  address; the answer goes only to that address, never a Reply-To. Never
+  answered: our own sending addresses, mailer-daemons/no-reply senders,
+  `Auto-Submitted`, bulk/list mail, mail without `X-LinkUp-Concierge` when
+  `CONCIERGE_ROUTING_SECRET` is set, more than `DAILY_REPLY_LIMIT` (15) a day.
+- **What it knows**: the calendar from today for 120 days
+  (`calendar.ts` loads, `digest.ts` writes it as lines — pure, tested) and the
+  sender's own rounds. One Claude call (`answer.ts`, `claude-opus-5-5`,
+  structured output, server-side refusal fallback); no tools.
+- **What it decides** (`prompt.ts`): `answer`; `handoff` (anything to be done
+  — join, cancel, guests — or not on the calendar: the member is told the team
+  will take care of it, staff are emailed the note); `no_reply` (a thank-you).
+  It never changes anything.
+- **Record**: `concierge_messages` (`20261129000002`, RLS on, no policies) —
+  unique on Resend's email id, written before anything is sent, so a retried
+  webhook can't answer twice; holds the question, the reply and the status.
+- **No key, no concierge**: `ANTHROPIC_API_KEY` unset records the email as
+  failed and sends nothing.
+
 ### Cancellation Policy (Stripe invoices)
 
 A seat given up late costs a share of its own price: **free** up to 2 days
@@ -535,6 +566,12 @@ EMAIL_FROM=LinkUp Golf <notifications@linkup.golf>
 EMAIL_REPLY_TO=hello@linkup.golf   (optional)
 RESEND_WEBHOOK_SECRET=whsec_...    (bounce/complaint webhook; unset = nothing is learned)
 EMAIL_UNSUBSCRIBE_SECRET=...       (optional; falls back to the service-role key)
+
+# Email concierge — unset key = off
+ANTHROPIC_API_KEY=sk-ant-...
+CONCIERGE_FROM=LinkUp Golf <info@linkup.golf>
+CONCIERGE_STAFF_EMAILS=...         (comma-separated; bcc on answers, told of handoffs/failures)
+CONCIERGE_ROUTING_SECRET=...       (optional; X-LinkUp-Concierge header from the Workspace rule)
 
 # Stripe — cancellation policy (late-cancel invoices); unset = policy off
 STRIPE_SECRET_KEY=sk_...

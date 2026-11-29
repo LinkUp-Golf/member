@@ -14,6 +14,9 @@ export const dynamic = 'force-dynamic'
 //                      that Gmail starts throttling, and the only fix is to
 //                      stop mailing whoever complained.
 //
+// Also email.received: mail to info@linkup.golf, answered by the email
+// concierge (src/lib/concierge/handle.ts).
+//
 // Both write to email_suppressions, which every send now reads (see
 // @/lib/email/suppression). Without this route the table only ever gets
 // unsubscribes, and the two problems that actually damage deliverability stay
@@ -36,6 +39,10 @@ import {
   type ResendWebhookEvent,
 } from '@/lib/email/webhook'
 import { logger } from '@/lib/logger'
+import { handleReceivedEmail } from '@/lib/concierge/handle'
+
+// The concierge reads the calendar and asks Claude before answering.
+export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
   const requestId = randomUUID()
@@ -70,6 +77,24 @@ export async function POST(req: NextRequest) {
   }
 
   const type = event.type ?? 'unknown'
+
+  // Mail to info@linkup.golf, copied here by Google Workspace: the email
+  // concierge (src/lib/concierge/handle.ts). A failure to answer is recorded
+  // and staff told inside; only a failure to record the email at all throws,
+  // and then a 500 makes Resend retry.
+  if (type === 'email.received') {
+    const data = event.data as { email_id?: string; from?: string; subject?: string; message_id?: string } | undefined
+    if (!data?.email_id) return NextResponse.json({ received: true, concierge: 'no email id' })
+    try {
+      const outcome = await handleReceivedEmail({ ...data, email_id: data.email_id })
+      log.info('Concierge handled an email', { metadata: { outcome } })
+      return NextResponse.json({ received: true, concierge: outcome })
+    } catch (err) {
+      log.error('Concierge failed', { errorMessage: err instanceof Error ? err.message : String(err) })
+      return NextResponse.json({ error: 'Concierge failed' }, { status: 500 })
+    }
+  }
+
   const addresses = eventAddresses(event)
 
   if (addresses.length === 0) {
