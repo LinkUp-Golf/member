@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminPageHeader, AdminButton } from '@/components/admin/AdminUI'
 import { formatTeeTime } from '@/lib/utils'
 import CalendarImportDialog from '@/components/admin/CalendarImportDialog'
+import CalendarLiveSwitch from '@/components/admin/CalendarLiveSwitch'
 
 interface ManagedEvent {
   id: string
@@ -117,6 +118,8 @@ export default function AdminCalendarPage() {
           {toast.msg}
         </div>
       )}
+
+      <CalendarLiveSwitch onError={msg => notify(msg, false)} />
 
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <label className="block">

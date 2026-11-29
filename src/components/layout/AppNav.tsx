@@ -14,6 +14,7 @@ import { getMoreItems } from "@/lib/nav/moreItems";
 import { useMemberRoles } from "@/hooks/useMemberRoles";
 import { hasPartnerTag, hasHostTag } from "@/lib/ghl/tags";
 import GuestRedirect from "@/components/layout/GuestRedirect";
+import { useCalendarLive } from "@/components/providers/CalendarLiveProvider";
 import SidebarSignOut from "@/components/layout/SidebarSignOut";
 
 // Extracted + memoized so a pathname change (i.e. every navigation) only
@@ -111,6 +112,12 @@ const DISMISSED_KEY = "linkup-notif-prompt-dismissed";
 export default function AppNav({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  // Once the community calendar is live, the Book tab opens it (the old Book
+  // screens keep only My bookings). src/lib/calendar/live.ts.
+  const calendarLive = useCalendarLive();
+  const navHref = (href: string) => (calendarLive && href === "/book" ? "/calendar" : href);
+  const navActive = (href: string) =>
+    pathname.startsWith(href) || (href === "/book" && pathname.startsWith("/calendar"));
   const { permission, isSubscribed, subscribe } = usePushNotifications();
   const { profile, loading } = useProfile();
   const roles = useMemberRoles();
@@ -218,10 +225,10 @@ export default function AppNav({ children }: { children: React.ReactNode }) {
           {SIDEBAR_TOP_ITEMS.map((item) => (
             <SidebarNavLink
               key={item.href}
-              href={item.href}
+              href={navHref(item.href)}
               iconName={item.icon}
               label={item.label}
-              active={pathname.startsWith(item.href)}
+              active={navActive(item.href)}
             />
           ))}
 
@@ -313,10 +320,10 @@ export default function AppNav({ children }: { children: React.ReactNode }) {
             {BOTTOM_NAV_ITEMS.map((item) => (
               <BottomNavLink
                 key={item.href}
-                href={item.href}
+                href={navHref(item.href)}
                 iconName={item.icon}
                 label={item.label}
-                active={pathname.startsWith(item.href)}
+                active={navActive(item.href)}
               />
             ))}
           </div>

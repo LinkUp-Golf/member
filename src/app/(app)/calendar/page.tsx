@@ -12,7 +12,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
+import Link from 'next/link'
 import AppShell from '@/components/layout/AppShell'
+import { MY_BOOKINGS_PATH } from '@/lib/constants'
 import CommunityFilter from '@/components/communities/CommunityFilter'
 import { formatTeeTime } from '@/lib/utils'
 import { JOIN_REFUSAL_MESSAGES, type JoinRefusal } from '@/lib/events/rules'
@@ -66,6 +68,7 @@ export default function CalendarPage() {
   const [slots, setSlots] = useState<SlotsFilter>('any')
   const [size, setSize] = useState<SizeFilter>('any')
   const [who, setWho] = useState('')
+  const [mineOnly, setMineOnly] = useState(false)
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +100,7 @@ export default function CalendarPage() {
   const shown = useMemo(() => {
     const q = who.trim().toLowerCase()
     return events.filter(e => {
+      if (mineOnly && !e.mine && !e.is_host) return false
       if (venue && e.venue.id !== venue) return false
       if (slots !== 'any' && e.slots_open < Number(slots)) return false
       if (size === 'small' && e.slots_taken > 4) return false
@@ -104,7 +108,7 @@ export default function CalendarPage() {
       if (q && !e.players.some(p => p.name.toLowerCase().includes(q))) return false
       return true
     })
-  }, [events, venue, slots, size, who])
+  }, [events, venue, slots, size, who, mineOnly])
 
   const byDate = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>()
@@ -154,6 +158,13 @@ export default function CalendarPage() {
     <AppShell title="Calendar" description="Events you can join">
       <div className="mx-auto w-full max-w-3xl px-5 pb-10">
         <div className="pt-4"><CommunityFilter layout="inline" /></div>
+
+        {/* All events, or only the ones I'm in (joined, waitlisted or hosting). */}
+        <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Which events">
+          <button type="button" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)} className={`chip ${!mineOnly ? 'active' : ''}`}>All events</button>
+          <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(true)} className={`chip ${mineOnly ? 'active' : ''}`}>My rounds</button>
+          <Link href={MY_BOOKINGS_PATH} className="ml-auto text-xs underline" style={muted}>Rounds booked before the calendar</Link>
+        </div>
 
         {/* Search */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
