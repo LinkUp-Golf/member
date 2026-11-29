@@ -11,6 +11,7 @@ import {
   courseMembersKey,
 } from '@/lib/cache/keys'
 import type { AuthContext } from '@/lib/auth/types'
+import { hasName } from '@/lib/members/directory'
 
 // GET /api/members
 // ?limit=n         — max results (default: all)
@@ -62,10 +63,15 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
       const { data, error } = await query
       if (error) throw new Error(error.message)
-      return data ?? []
+      // A member with no name at all (their GHL contact has none) is left out
+      // of the directory: it sorted to the top as a blank row (Greg,
+      // 2026-11-29). They're still members everywhere else; a name added in
+      // GHL brings them back at the next sync.
+      return (data ?? []).filter(hasName)
     },
     COURSE_MEMBERS_TTL_MS
   )
 
   return NextResponse.json(data)
 })
+

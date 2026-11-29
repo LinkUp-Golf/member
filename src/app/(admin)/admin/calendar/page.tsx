@@ -11,9 +11,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminPageHeader, AdminButton } from '@/components/admin/AdminUI'
 import { formatTeeTime } from '@/lib/utils'
+import { parseClock } from '@/lib/events/import'
 import CalendarImportDialog from '@/components/admin/CalendarImportDialog'
 import CalendarLiveSwitch from '@/components/admin/CalendarLiveSwitch'
 import CalendarCopyDialog from '@/components/admin/CalendarCopyDialog'
+import EventPlayersPanel from '@/components/admin/EventPlayersPanel'
 
 interface ManagedEvent {
   id: string
@@ -49,11 +51,41 @@ function fmtDate(date: string): string {
 }
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '')
 
+/** "12:08 PM" for a stored 'HH:MM:SS', '' for none. */
+const showTime = (t: string | null) => (t ? formatTeeTime(t).toUpperCase() : '')
+
+/**
+ * A tee time typed as text — "12:08 PM", "1:30pm", "13:30" — instead of the
+ * browser's time dial, which Greg found a pain and which silently dropped a
+ * half-typed time. Read with parseClock; tidied to "12:08 PM" on leaving.
+ */
+function TimeInput({ id, value, onChange, placeholder = "e.g. 12:08 PM" }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const parsed = value.trim() ? parseClock(value) : null
+  const bad = value.trim() !== '' && !parsed
+  return (
+    <>
+      <input
+        id={id}
+        type="text"
+        inputMode="text"
+        autoComplete="off"
+        className={field}
+        value={value}
+        placeholder={placeholder}
+        onChange={e => onChange(e.target.value)}
+        onBlur={() => { if (parsed) onChange(showTime(parsed)) }}
+      />
+      {bad && <span className="mt-1 block text-xs text-red-600">Type a time like 12:08 PM or 13:30</span>}
+    </>
+  )
+}
+
 export default function AdminCalendarPage() {
   const today = new Date().toISOString().slice(0, 10)
   const [from, setFrom] = useState(today)
   const [venueFilter, setVenueFilter] = useState('')
   const [showCancelled, setShowCancelled] = useState(false)
+  const [newestFirst, setNewestFirst] = useState(false)
   const [events, setEvents] = useState<ManagedEvent[]>([])
   const [venues, setVenues] = useState<Venue[]>([])
   const [hostOptions, setHostOptions] = useState<Record<string, Person[]>>({})
@@ -97,8 +129,10 @@ export default function AdminCalendarPage() {
   const byDate = useMemo(() => {
     const map = new Map<string, ManagedEvent[]>()
     shown.forEach(e => map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]))
-    return [...map.entries()]
-  }, [shown])
+    const days = [...map.entries()]
+    // Latest first reverses both the days and the tee times within each.
+    return newestFirst ? days.reverse().map(([d, list]) => [d, [...list].reverse()] as [string, ManagedEvent[]]) : days
+  }, [shown, newestFirst])
 
   async function cancelEvent(e: ManagedEvent) {
     const who = e.slots_taken - (e.host_member_id ? 1 : 0) + e.waitlisted
@@ -133,6 +167,13 @@ export default function AdminCalendarPage() {
           <select className={field} value={venueFilter} onChange={e => setVenueFilter(e.target.value)}>
             <option value="">All venues</option>
             {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelText}>Order</span>
+          <select className={field} value={newestFirst ? 'desc' : 'asc'} onChange={e => setNewestFirst(e.target.value === 'desc')}>
+            <option value="asc">Earliest first</option>
+            <option value="desc">Latest first</option>
           </select>
         </label>
         <label className="flex items-center gap-2 pb-2.5 text-sm text-gray-600">
@@ -288,8 +329,10 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
 }) {
   const [venue, setVenue] = useState(event?.course_id ?? venues[0]?.id ?? '')
   const [date, setDate] = useState(event?.event_date ?? '')
-  const [tee, setTee] = useState(hhmm(event?.tee_time ?? ''))
-  const [actual, setActual] = useState(hhmm(event?.actual_tee_time ?? ''))
+  const [tee, setTee] = useState(showTime(event?.tee_time ?? null))
+  const [actual, setActual] = useState(showTime(event?.actual_tee_time ?? null))
+  const teeTime = parseClock(tee)
+  const actualTime = actual.trim() ? parseClock(actual) : null
   const [foursomes, setFoursomes] = useState(String(event?.foursomes ?? 1))
   const [price, setPrice] = useState(event?.price === null || event?.price === undefined ? '' : String(event.price))
   const [host, setHost] = useState(event?.host_member_id ?? (hostOptions[venue]?.[0]?.id ?? ''))
@@ -297,14 +340,14 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
   const [confirmed, setConfirmed] = useState(event?.confirmed_with_course ?? false)
   const [saving, setSaving] = useState(false)
 
-  const shift = actual && tee ? Math.abs((Number(actual.slice(0, 2)) * 60 + Number(actual.slice(3))) - (Number(tee.slice(0, 2)) * 60 + Number(tee.slice(3)))) : 0
+  const shift = actualTime && teeTime ? Math.abs((Number(actualTime.slice(0, 2)) * 60 + Number(actualTime.slice(3, 5))) - (Number(teeTime.slice(0, 2)) * 60 + Number(teeTime.slice(3, 5)))) : 0
 
   async function save() {
     setSaving(true)
     const body: Record<string, unknown> = {
-      course_id: venue, event_date: date, tee_time: tee, foursomes: Number(foursomes), price, host_member_id: host, notes,
+      course_id: venue, event_date: date, tee_time: teeTime, foursomes: Number(foursomes), price, host_member_id: host, notes,
     }
-    if (event) Object.assign(body, { actual_tee_time: actual, confirmed_with_course: confirmed })
+    Object.assign(body, { actual_tee_time: actualTime ?? '', confirmed_with_course: confirmed })
     const res = await fetch(event ? `/api/calendar/manage/${event.id}` : '/api/calendar/manage', {
       method: event ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -335,8 +378,8 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className={labelText}>Date</span>
             <input type="date" className={field} value={date} onChange={e => setDate(e.target.value)} /></label>
-          <label className="block"><span className={labelText}>Posted tee time</span>
-            <input type="time" className={field} value={tee} onChange={e => setTee(e.target.value)} /></label>
+          <div className="block"><label htmlFor="event-tee-time" className={labelText}>Posted tee time</label>
+            <TimeInput id="event-tee-time" value={tee} onChange={setTee} /></div>
           <label className="block"><span className={labelText}>Foursomes</span>
             <input type="number" min={1} max={20} className={field} value={foursomes} onChange={e => setFoursomes(e.target.value)} /></label>
           <label className="block"><span className={labelText}>Price per member ($)</span>
@@ -344,26 +387,27 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
         </div>
         <HostSelect venueId={venue} hostOptions={hostOptions} value={host} onChange={setHost} />
 
-        {event && (
-          <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3">
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
-              <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-              Confirmed with course
-            </label>
-            <label className="mt-2 block"><span className={labelText}>Actual tee time</span>
-              <input type="time" className={field} value={actual} onChange={e => setActual(e.target.value)} /></label>
-            {shift > 30 && (
-              <p className="mt-1 text-xs text-amber-700">That’s {shift} minutes from the posted time. Members can cancel free if it doesn’t work for them.</p>
-            )}
-          </div>
-        )}
+        {/* On the new-event form too: an event can be posted already confirmed (Greg). */}
+        <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+            <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+            Confirmed with course
+          </label>
+          <div className="mt-2 block"><label htmlFor="event-actual-tee-time" className={labelText}>Actual tee time</label>
+            <TimeInput id="event-actual-tee-time" value={actual} onChange={setActual} placeholder="Same as posted" /></div>
+          {shift > 30 && (
+            <p className="mt-1 text-xs text-amber-700">That’s {shift} minutes from the posted time. Members can cancel free if it doesn’t work for them.</p>
+          )}
+        </div>
+
+        {event && <EventPlayersPanel eventId={event.id} onError={onError} />}
 
         <label className="block"><span className={labelText}>Notes</span>
           <textarea rows={2} className={field} value={notes} onChange={e => setNotes(e.target.value)} /></label>
 
         <div className="flex justify-end gap-2 pt-1">
           <AdminButton label="Close" variant="ghost" onClick={onClose} />
-          <AdminButton label={saving ? 'Saving…' : event ? 'Save' : 'Add event'} disabled={saving || !venue || !date || !tee} onClick={() => void save()} />
+          <AdminButton label={saving ? 'Saving…' : event ? 'Save' : 'Add event'} disabled={saving || !venue || !date || !teeTime || (actual.trim() !== '' && !actualTime)} onClick={() => void save()} />
         </div>
       </div>
     </Modal>
@@ -382,6 +426,7 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
   const [end, setEnd] = useState('')
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6, 7])
   const [tee, setTee] = useState('')
+  const teeTime = parseClock(tee)
   const [foursomes, setFoursomes] = useState('1')
   const [price, setPrice] = useState('')
   const [host, setHost] = useState(hostOptions[venues[0]?.id ?? '']?.[0]?.id ?? '')
@@ -407,7 +452,7 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         kind: 'series', course_id: venue, start_date: start, end_date: end, weekdays: days,
-        tee_time: tee, foursomes: Number(foursomes), price, host_member_id: host, confirmed_until: confirmedUntil,
+        tee_time: teeTime, foursomes: Number(foursomes), price, host_member_id: host, confirmed_until: confirmedUntil,
       }),
     })
     const json = await res.json().catch(() => ({}))
@@ -450,8 +495,8 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <label className="block"><span className={labelText}>Tee time</span>
-            <input type="time" className={field} value={tee} onChange={e => setTee(e.target.value)} /></label>
+          <div className="block"><label htmlFor="series-tee-time" className={labelText}>Tee time</label>
+            <TimeInput id="series-tee-time" value={tee} onChange={setTee} /></div>
           <label className="block"><span className={labelText}>Foursomes</span>
             <input type="number" min={1} max={20} className={field} value={foursomes} onChange={e => setFoursomes(e.target.value)} /></label>
           <label className="block"><span className={labelText}>Price per member ($)</span>
@@ -463,7 +508,7 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
         <p className="text-sm text-gray-700">{count} date{count === 1 ? '' : 's'} in this range.</p>
         <div className="flex justify-end gap-2 pt-1">
           <AdminButton label="Close" variant="ghost" onClick={onClose} />
-          <AdminButton label={saving ? 'Creating…' : 'Create events'} disabled={saving || !count || !tee || count > 731} onClick={() => void save()} />
+          <AdminButton label={saving ? 'Creating…' : 'Create events'} disabled={saving || !count || !teeTime || count > 731} onClick={() => void save()} />
         </div>
       </div>
     </Modal>
