@@ -133,6 +133,10 @@ export default function AdminCalendarPage() {
           Show cancelled
         </label>
         <div className="ml-auto flex gap-2">
+          {/* The members' calendar isn't in the member menu until the switch-over from Book. */}
+          <a href="/calendar" target="_blank" rel="noreferrer" className="self-center px-2 text-sm font-medium text-green-800 underline">
+            Members’ view
+          </a>
           <AdminButton label="Repeating series" variant="ghost" onClick={() => setSeriesOpen(true)} disabled={venues.length === 0} />
           <AdminButton label="+ New event" onClick={() => setEditing('new')} disabled={venues.length === 0} />
         </div>
