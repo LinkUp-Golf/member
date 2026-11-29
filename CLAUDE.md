@@ -104,7 +104,7 @@ src/app/
 
 - **Magic link flow**: Email validation → GHL contact lookup → tag check → send link → callback validation → `syncMemberByContactId()`
 - **Session management**: Supabase Auth (cookies), surfaced to the client via React Context (`SessionProvider` / `AuthContext` / `ProfileContext`)
-- **API route gate**: `withAuth()` / `withAdminAuth()` HOC (`src/lib/auth/with-auth.ts`) wraps authenticated routes — session → rate limit → member row (cached) → admin check → live GHL membership re-validation (fail-secure)
+- **API route gate**: `withAuth()` / `withAdminAuth()` HOC (`src/lib/auth/with-auth.ts`) wraps authenticated routes — session → rate limit → member row (cached) → admin check → live GHL membership re-validation (fail-secure). **GHL unreachable is not a sign-out** (2026-11-29): the request gets 503 `GHL_UNAVAILABLE` and the session stays; only a contact that's really gone, or a lost membership, answers 403 `MEMBERSHIP_REVOKED`. **A missing contact id is re-found by email first** (`repairContactId`, `src/lib/sync/contact-repair.ts`, also used by the members sync): GHL gives merged or re-added contacts a new id, and answers the old one with 400 "Contact not found" — `isContactNotFoundError` in `src/lib/ghl/client.ts` reads that, which checking for 404 alone never did
 - **Middleware** (`src/middleware.ts`):
   - Refreshes Supabase session on every request
   - Redirects unauthenticated users to `/login` (except public routes)

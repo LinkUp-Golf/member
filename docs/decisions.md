@@ -113,6 +113,9 @@ Each entry gives the date, who decided (**client** means the LinkUp Golf owner; 
 
 ## Architecture
 
+- **2026-11-29 · client. A GHL outage no longer signs members out.** Rotating the GHL Private Integration (removing a former developer's access) left Vercel on the old token, and every signed-in member was signed out and shown "Membership Required", because `withAuth` answered "couldn't reach GHL" with the same 403 `MEMBERSHIP_REVOKED` as "membership ended". Now it answers 503 and keeps the session; the trade-off Greg accepted is that someone whose membership ends during an outage keeps the app until GHL answers again. Sign-in itself still refuses during an outage (`getContactByEmail` can't tell "not found" from "unreachable").
+- **2026-11-29 · found. A member's GHL contact id can go stale; re-find them by email.** GHL gives a new id when contacts are merged or re-added, and answers the old id with 400 "Contact not found" — which the app read as an outage (it only knew 404), and either way signed the member out on every visit. Three members on staging had a stale id. `withAuth` and the members sync now look the member up by email before calling a membership over, and store the id GHL has now (`repairContactId`).
+
 - **GHL is the source of truth for membership.** Supabase mirrors it at sign-in, on the GHL contact webhook, and in the nightly reconcile.
 - **GHL also owns tee times and payment.** A venue's tee times and seats come from its GHL calendar; the app keeps no tee-time table, only its own limits on top. A round becomes confirmed or paid only when a GHL pipeline workflow says so through `/api/webhooks/ghl/bookings`. Rounds are paid on a GHL checkout page, so the app never sees the payment itself. Hosted-round seats are the exception: they live in the app. The full split is in `docs/HANDOVER.md` §3.1.
 - **Auth state lives in React Context**, not Zustand. `zustand` is still a dependency but unused.

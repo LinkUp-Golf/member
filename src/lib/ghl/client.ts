@@ -99,14 +99,35 @@ export async function getContactById(contactId: string): Promise<GHLContact | nu
 // deleted" (fail closed, wipe cache). A raw fetch/network error here would
 // otherwise be indistinguishable from a real 404 and treated as a revoked
 // membership on every transient GHL outage.
+/** The HTTP status on an error from the GHL SDK (top-level `statusCode`) or axios (`response.status`). */
+export function ghlErrorStatus(err: unknown): number | undefined {
+  const e = err as { statusCode?: unknown; response?: { status?: unknown; statusCode?: unknown } } | null
+  const status = e?.statusCode ?? e?.response?.status ?? e?.response?.statusCode
+  return typeof status === 'number' ? status : undefined
+}
+
+/**
+ * Whether GHL said the contact doesn't exist. It answers a deleted or merged
+ * contact with 400 "Contact not found for id:…", not 404 — so checking for
+ * 404 alone read every missing contact as GHL being down.
+ */
+export function isContactNotFoundError(err: unknown): boolean {
+  const status = ghlErrorStatus(err)
+  if (status === 404) return true
+  if (status !== 400) return false
+  const e = err as { message?: unknown; response?: { message?: unknown; error?: unknown } } | null
+  const text = [e?.message, e?.response?.message, e?.response?.error].filter(v => typeof v === 'string').join(' ')
+  return /not found/i.test(text)
+}
+
 export async function getContactByIdStrict(contactId: string): Promise<GHLContact | null> {
   try {
     const res = await getClient().contacts.getContact({ contactId })
     const contact = (res as { contact?: GHLContact })?.contact
     return contact ?? null
   } catch (err) {
-    const status = (err as { response?: { status?: number } })?.response?.status
-    if (status === 404) return null
+    if (isContactNotFoundError(err)) return null
+    const status = ghlErrorStatus(err)
     logger.warn('getContactByIdStrict failed', { action: 'ghl_contact_lookup', errorMessage: String(err) })
     throw new GHLError('GHL contact lookup failed', ErrorCode.GHL_UNAVAILABLE, { contactId, statusCode: status })
   }

@@ -11,6 +11,7 @@
 import { logger } from '@/lib/logger'
 import { COURSE_TAG_MAP, courseTagsHeld, hasCourseAccessTag, hasHostTag, hasPartnerTag } from '@/lib/ghl/tags'
 import { getContactByIdStrict } from '@/lib/ghl/client'
+import { repairContactId } from './contact-repair'
 import { upsertMember, deactivateMember, stampMembershipLifecycle } from './member.sync'
 import { syncCourseMemberships } from './membership.sync'
 import { ensureHostRow, ensurePartnerRow } from './roles.sync'
@@ -117,7 +118,11 @@ export async function syncMemberByContactId(params: {
 // apart from a transient outage:
 //   - contact present              → full sync (active member, or non_member
 //                                    with no home course when the tag's gone)
-//   - contact deleted (404)        → deactivate + clear tags (can't sign in)
+//   - contact not found            → look them up by email first
+//                                    (repairContactId: merged or re-added
+//                                    contacts get a new id); only if GHL has
+//                                    no contact for the email either,
+//                                    deactivate + clear tags (can't sign in)
 //   - outage / network (throws)    → leave tags as-is, count as failed
 // The failed/refreshed split lets the payment flow fail closed on a total
 // outage instead of paying on stale membership tags.
@@ -142,7 +147,8 @@ export async function refreshMembersFromGhl(
   for (const m of members) {
     if (!m.ghl_contact_id) { failed++; continue }
     try {
-      const contact = await getContactByIdStrict(m.ghl_contact_id)
+      const contact = (await getContactByIdStrict(m.ghl_contact_id))
+        ?? (await repairContactId(ctx.supabase, m.id, m.ghl_contact_id))
 
       if (!contact) {
         // Genuinely deleted in GHL — no longer a member; clear the stale tags
