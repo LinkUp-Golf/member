@@ -12,6 +12,7 @@
 // Cached for 30 seconds per server instance. A read that fails counts as off:
 // the old Book keeps working rather than members finding nowhere to book.
 
+import { unstable_noStore as noStore } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 
@@ -21,6 +22,13 @@ const TTL_MS = 30_000
 let cache: { value: boolean; at: number } | null = null
 
 export async function calendarLive(): Promise<boolean> {
+  // Never from Next's data cache. In Next 14.2 `dynamic = 'force-dynamic'`
+  // on the (app) layout doesn't stop its fetches being cached, and Supabase
+  // reads are fetches: the layout kept reading the switch as it was at its
+  // first render (off) and members stayed on the old Book page after Greg
+  // made the calendar live (2026-11-29), while Admin → Calendar, a route
+  // handler, read it fresh and said live.
+  noStore()
   if (cache && Date.now() - cache.at < TTL_MS) return cache.value
   try {
     const { data, error } = await createAdminClient()

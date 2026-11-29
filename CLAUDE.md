@@ -661,6 +661,7 @@ export default function Component() {
 4. **VAPID keys are public/private pair**: Public key is `NEXT_PUBLIC_*`; private key is server-only
 5. **GHL webhook secret must match**: Verifying webhook authenticity prevents unauthorized updates
 6. **Service Worker caching**: If API changes structure, cached responses may be stale; consider cache-busting strategies
+7. **Next's data cache keeps Supabase reads in server components** (Next 14.2.3): `export const dynamic = 'force-dynamic'` on a layout or page does *not* stop its `fetch`es being cached, and every Supabase query is a fetch. A server component that reads through `createAdminClient()` (no `cookies()` call first) gets the first answer forever, across deployments. Call `unstable_noStore()` from `next/cache` before the read, as `calendarLive()` does. Route handlers aren't affected
 
 ## Useful File Locations
 
