@@ -142,6 +142,73 @@ export function parseClock(value: string): string | null {
   return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`
 }
 
+export interface ReadRows {
+  teeTimes: ImportedTeeTime[]
+  /** Rows that couldn't be read, with their line number (1 = the heading row). */
+  unreadable: { line: number; text: string }[]
+  /** Venue names the file mentions, for a sanity check against the venue picked. */
+  venues: string[]
+}
+
+/**
+ * Aviara's booking table, as exported (Greg, 2026-11-28):
+ *
+ *   "Day, date and time",Venue,Players
+ *   "Wed, Jan 20, 2027 - 12:08 PM",Aviara Golf Club,4
+ *
+ * One row per foursome held. Also reads separate Date and Time columns, so a
+ * reshuffled export still works. Players becomes foursomes (4 a foursome,
+ * rounded up). Two rows at the same date and time are one event with their
+ * foursomes added.
+ */
+export function readTeeTimeRows(rows: readonly string[][]): ReadRows {
+  const [header = [], ...body] = rows
+  const col = (re: RegExp) => header.findIndex(h => re.test(h.trim()))
+  const dateCol = col(/date/i)
+  const timeCol = header.findIndex((h, i) => i !== dateCol && /^\s*(tee\s*)?time\s*$/i.test(h))
+  const venueCol = col(/venue|course|club/i)
+  const playersCol = col(/players|golfers|size|count/i)
+
+  const merged = new Map<string, ImportedTeeTime>()
+  const unreadable: ReadRows['unreadable'] = []
+  const venues = new Set<string>()
+
+  body.forEach((row, i) => {
+    const line = i + 2
+    const dateText = dateCol >= 0 ? row[dateCol] ?? '' : row[0] ?? ''
+    let date: string | null
+    let time: string | null
+    if (timeCol >= 0) {
+      date = parseDateCell(dateText)
+      time = parseClock(row[timeCol] ?? '')
+    } else {
+      // Date and time in one cell: the time is whatever follows the last " - ",
+      // or the trailing h:mm [AM|PM].
+      const split = /^(.*?)(?:\s+-\s+|\s+)(\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)\s*$/i.exec(dateText.trim())
+      date = split ? parseDateCell(split[1]!) : null
+      time = split ? parseClock(split[2]!) : null
+    }
+    if (!date || !time) {
+      unreadable.push({ line, text: row.join(', ') })
+      return
+    }
+    const players = playersCol >= 0 ? Number(row[playersCol]) : FOURSOME
+    const foursomes = Number.isFinite(players) && players > 0 ? Math.ceil(players / FOURSOME) : 1
+    if (venueCol >= 0 && row[venueCol]?.trim()) venues.add(row[venueCol]!.trim())
+
+    const key = `${date} ${time}`
+    const existing = merged.get(key)
+    if (existing) existing.foursomes += foursomes
+    else merged.set(key, { date, teeTime: time, foursomes })
+  })
+
+  return {
+    teeTimes: [...merged.values()].sort((a, b) => `${a.date} ${a.teeTime}`.localeCompare(`${b.date} ${b.teeTime}`)),
+    unreadable,
+    venues: [...venues],
+  }
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 /**

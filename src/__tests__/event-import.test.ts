@@ -5,6 +5,7 @@ import {
   parseClock,
   parseCsv,
   parseDateCell,
+  readTeeTimeRows,
   type BookedTeeTime,
   type ImportedTeeTime,
 } from '@/lib/events/import'
@@ -53,6 +54,36 @@ describe('parseCsv', () => {
       ['Date', 'Time', 'Note'],
       ['Jan 20, 2027', '12:08 PM', 'Greg "host"'],
       ['1/21/2027', '1:30 PM', ''],
+    ])
+  })
+})
+
+describe('readTeeTimeRows', () => {
+  it('reads Aviara’s export: date and time in one cell, one row per foursome', () => {
+    const csv = [
+      '"Day, date and time",Venue,Players',
+      '"Wed, Jan 20, 2027 - 12:08 PM",Aviara Golf Club,4',
+      '"Fri, Jan 15, 2027 - 12:25 PM",Aviara Golf Club,4',
+      '"Fri, Jan 15, 2027 - 12:17 PM",Aviara Golf Club,4',
+      '"Sat, Jan 09, 2027 - 12:08 PM",Aviara Golf Club,4',
+      'not a booking,,',
+    ].join('\n')
+    const read = readTeeTimeRows(parseCsv(csv))
+    expect(read.teeTimes).toEqual([
+      { date: '2027-01-09', teeTime: '12:08:00', foursomes: 1 },
+      { date: '2027-01-15', teeTime: '12:17:00', foursomes: 1 },
+      { date: '2027-01-15', teeTime: '12:25:00', foursomes: 1 },
+      { date: '2027-01-20', teeTime: '12:08:00', foursomes: 1 },
+    ])
+    expect(read.unreadable).toEqual([{ line: 6, text: 'not a booking, , ' }])
+    expect(read.venues).toEqual(['Aviara Golf Club'])
+  })
+
+  it('reads separate Date and Time columns, and adds up repeated rows', () => {
+    const csv = 'Date,Time,Players\n1/20/2027,12:08 PM,4\n1/20/2027,12:08 PM,4\n1/21/2027,1:30 PM,6'
+    expect(readTeeTimeRows(parseCsv(csv)).teeTimes).toEqual([
+      { date: '2027-01-20', teeTime: '12:08:00', foursomes: 2 },
+      { date: '2027-01-21', teeTime: '13:30:00', foursomes: 2 },
     ])
   })
 })
