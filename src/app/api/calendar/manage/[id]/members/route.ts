@@ -62,15 +62,20 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const auth = await authorise(admin, ctx, eventIdFrom(req))
   if (!auth.ok) return auth.res
 
-  const [{ data: regs }, { data: members }] = await Promise.all([
+  // The member who signed up, named by its foreign key: event_registrations
+  // also points at members through cancelled_by, and an unnamed embed is
+  // refused as ambiguous — which read as "nobody signed up".
+  const [{ data: regs, error: regsError }, { data: members }] = await Promise.all([
     admin
       .from('event_registrations')
-      .select('member_id, guests, guest_names, status, joined_at, awaiting_confirmation, member:members(first_name, last_name, email)')
+      .select('member_id, guests, guest_names, status, joined_at, awaiting_confirmation, member:members!event_registrations_member_id_fkey(first_name, last_name, email)')
       .eq('event_id', auth.event.id)
       .neq('status', 'cancelled')
       .order('joined_at'),
     admin.from('members').select('id, first_name, last_name, email').eq('membership_status', 'active').order('first_name'),
   ])
+
+  if (regsError) return NextResponse.json({ error: 'Could not load the players' }, { status: 500 })
 
   return NextResponse.json({
     players: ((regs ?? []) as unknown as { member_id: string; guests: number; guest_names: string[]; status: string; awaiting_confirmation: boolean; member: { first_name: string | null; last_name: string | null; email: string | null } | null }[])
