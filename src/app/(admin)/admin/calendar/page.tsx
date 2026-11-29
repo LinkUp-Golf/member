@@ -13,6 +13,7 @@ import { AdminPageHeader, AdminButton } from '@/components/admin/AdminUI'
 import { formatTeeTime } from '@/lib/utils'
 import CalendarImportDialog from '@/components/admin/CalendarImportDialog'
 import CalendarLiveSwitch from '@/components/admin/CalendarLiveSwitch'
+import CalendarCopyDialog from '@/components/admin/CalendarCopyDialog'
 
 interface ManagedEvent {
   id: string
@@ -62,6 +63,7 @@ export default function AdminCalendarPage() {
   const [editing, setEditing] = useState<ManagedEvent | 'new' | null>(null)
   const [seriesOpen, setSeriesOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
 
   const notify = (msg: string, ok = true) => {
     setToast({ msg, ok })
@@ -142,6 +144,7 @@ export default function AdminCalendarPage() {
           <a href="/calendar" target="_blank" rel="noreferrer" className="self-center px-2 text-sm font-medium text-green-800 underline">
             Members’ view
           </a>
+          <AdminButton label="Copy other rounds" variant="ghost" onClick={() => setCopyOpen(true)} disabled={venues.length === 0} />
           <AdminButton label="Import CSV" variant="ghost" onClick={() => setImportOpen(true)} disabled={venues.length === 0} />
           <AdminButton label="Repeating series" variant="ghost" onClick={() => setSeriesOpen(true)} disabled={venues.length === 0} />
           <AdminButton label="+ New event" onClick={() => setEditing('new')} disabled={venues.length === 0} />
@@ -176,6 +179,13 @@ export default function AdminCalendarPage() {
           hostOptions={hostOptions}
           onClose={() => setEditing(null)}
           onSaved={msg => { setEditing(null); notify(msg); void load() }}
+          onError={msg => notify(msg, false)}
+        />
+      )}
+      {copyOpen && (
+        <CalendarCopyDialog
+          onClose={() => setCopyOpen(false)}
+          onSaved={msg => { setCopyOpen(false); notify(msg); void load() }}
           onError={msg => notify(msg, false)}
         />
       )}

@@ -126,6 +126,8 @@ export async function GET(request: NextRequest) {
     .from('hosted_events')
     .select('id, course_id, event_date, tee_time')
     .eq('status', 'upcoming')
+    // A hosted round copied onto a calendar event is reminded through the event.
+    .is('event_id', null)
     .not('tee_time', 'is', null)
     .gte('event_date', fetchFrom)
     .lte('event_date', fetchTo)

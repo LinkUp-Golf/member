@@ -24,7 +24,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canManageEventsAt } from '@/lib/communities/permissions'
 import { todayAtVenue } from '@/lib/cancellation/policy'
-import { playingMemberId } from '@/lib/bookings/players'
+import { moveSeatsOntoEvent, SEAT_COLUMNS, type SeatRow } from '@/lib/events/move-seats'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import {
   matchBookings,
@@ -38,19 +38,6 @@ import { FOURSOME } from '@/lib/events/rules'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 
-interface SeatRow {
-  id: string
-  booking_date: string
-  tee_time: string | null
-  member_id: string
-  player_member_id: string | null
-  guest_name: string | null
-  playing_host: boolean | null
-  reminder_7d_sent: boolean | null
-  reminder_3d_sent: boolean | null
-  reminder_evening_sent: boolean | null
-  created_at: string
-}
 
 const hhmmss = (t: string) => (t.length === 5 ? `${t}:00` : t.slice(0, 8))
 
@@ -85,7 +72,9 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     admin.from('events').select('id, event_date, tee_time').eq('course_id', venue.id).eq('status', 'scheduled').gte('event_date', first).lte('event_date', last),
     admin
       .from('bookings')
-      .select('id, booking_date, tee_time, member_id, player_member_id, guest_name, playing_host, created_at, reminder_7d_sent, reminder_3d_sent, reminder_evening_sent')
+      .select(SEAT_COLUMNS)
+      // An invitation nobody answered isn't a sign-up (Greg, 2026-11-28).
+      .or('invite_status.is.null,invite_status.neq.pending')
       .eq('course_id', venue.id)
       .is('event_id', null)
       .not('status', 'in', '("cancelled","waitlist")')
@@ -172,55 +161,8 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const group = groups.get(m.booked.key)
     if (!eventId || !group) continue
 
-    // One sign-up per member; a non-member guest rides on their booker's.
-    // Reminders a seat already had carry over, so none is sent twice.
-    const signups = new Map<string, { guests: string[]; joinedAt: string; r7: boolean; r3: boolean; rEve: boolean }>()
-    let hostId: string | null = null
-    for (const s of group.seats) {
-      const player = playingMemberId(s)
-      if (s.playing_host) { hostId = player ?? s.member_id; continue }
-      const owner = player ?? s.member_id
-      const entry = signups.get(owner) ?? { guests: [], joinedAt: s.created_at, r7: false, r3: false, rEve: false }
-      entry.r7 ||= !!s.reminder_7d_sent
-      entry.r3 ||= !!s.reminder_3d_sent
-      entry.rEve ||= !!s.reminder_evening_sent
-      if (!player && s.guest_name) entry.guests.push(s.guest_name)
-      if (s.created_at < entry.joinedAt) entry.joinedAt = s.created_at
-      signups.set(owner, entry)
-    }
-    if (hostId) await admin.from('events').update({ host_member_id: hostId }).eq('id', eventId)
-    const { data: hostRow } = await admin.from('events').select('host_member_id').eq('id', eventId).maybeSingle()
-    const eventHost = (hostRow?.host_member_id as string | null) ?? null
-
-    // Members already signed up (an earlier upload) keep their sign-up.
-    const { data: already } = await admin
-      .from('event_registrations')
-      .select('member_id')
-      .eq('event_id', eventId)
-      .neq('status', 'cancelled')
-    const signedUp = new Set((already ?? []).map(r => r.member_id as string))
-
-    const records = [...signups.entries()]
-      .filter(([memberId]) => memberId !== eventHost && !signedUp.has(memberId))
-      .map(([memberId, v]) => ({
-        event_id: eventId,
-        member_id: memberId,
-        guests: v.guests.length,
-        guest_names: v.guests,
-        status: 'joined',
-        joined_at: v.joinedAt,
-        reminder_7d_sent: v.r7,
-        reminder_3d_sent: v.r3,
-        reminder_evening_sent: v.rEve,
-      }))
-    if (records.length) {
-      const { error } = await admin.from('event_registrations').insert(records)
-      if (error) {
-        logger.error('calendar import: sign-ups failed', { action: 'calendar.import', metadata: { event_id: eventId }, errorMessage: error.message })
-        continue
-      }
-    }
-    await admin.from('bookings').update({ event_id: eventId }).in('id', group.seats.map(s => s.id))
+    const count = await moveSeatsOntoEvent(admin, eventId, group.seats)
+    if (count === 0) continue
     moved += group.booked.players
   }
 
