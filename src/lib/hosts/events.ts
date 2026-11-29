@@ -7,26 +7,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { normaliseTeeTime } from '@/lib/hosts/tee-time'
 import { PLAYING_STATUSES, playingMemberId } from '@/lib/bookings/players'
-import { HOST_MEMBER_PRICE_MARKUP_PERCENT } from '@/lib/constants'
 import type { EventPlayer, HostedEvent, HostStats } from '@/types'
 import { loadCreditSummary } from '@/lib/credits'
 
 type AdminClient = SupabaseClient
 
 /**
- * LinkUp's cut of a hosted round: a percentage of the host's guest rate,
- * rounded to the cent.
- *
- * Rounded here rather than only at the end, so the fee is a figure that can be
- * quoted on its own and still add up to the price beside it.
+ * The price a member pays: the host's guest rate, as it is. Members pay the
+ * club, so LinkUp adds nothing. A 5% markup was added here while members paid
+ * for rounds in the app; Greg dropped it on 2026-11-28 (docs/decisions.md).
  */
-export function hostMarkup(memberGuestRate: number): number {
-  return Math.round(memberGuestRate * HOST_MEMBER_PRICE_MARKUP_PERCENT) / 100
-}
-
-/** The price a member pays: the host's guest rate plus the markup on it. */
 export function memberPrice(memberGuestRate: number): number {
-  return Math.round((memberGuestRate + hostMarkup(memberGuestRate)) * 100) / 100
+  return Math.round(memberGuestRate * 100) / 100
 }
 
 /**

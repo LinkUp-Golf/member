@@ -89,6 +89,8 @@ Each entry gives the date, who decided (**client** means the LinkUp Golf owner; 
 
 ## Hosts
 
+- **2026-11-28 · client. No markup on hosted rounds.** A hosted round's member price used to be the host's guest rate plus 5%, left over from when members paid for rounds in the app. Members now pay the club, so the price members see (and the credit-coupon and cancellation-fee amounts built on it) is the guest rate as entered: $150, not $157.50. `HOST_MEMBER_PRICE_MARKUP_PERCENT` and `hostMarkup` are gone.
+
 - **2026-08-14 · decided. Hosted-round seats live in `hosted_event_registrations`, never in `bookings`.** The two capacity systems count separately. If both owned the seats, the same spots would be sold twice.
 - **2026-08-19 · client. A member who books the venue on the day a host runs a round is at that round.** They're shown on the host's roster. They're deliberately *not* counted against the round's capacity, because the database enforces capacity on registrations alone.
 - **2026-08-14. There are no recurring events.** One hosted round is one dated row. Recurring rounds would be new work, not a restore.
