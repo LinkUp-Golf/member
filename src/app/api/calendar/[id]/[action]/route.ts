@@ -8,9 +8,9 @@ export const dynamic = 'force-dynamic'
 // (src/lib/events/join.ts). Former members can't join or claim
 // (isApiClosedToFormerMember); they can still cancel.
 //
-// Not yet: the tentative-booking email/push on joining a grey event, telling
-// the waitlist a slot opened, and invoicing a late cancellation — the
-// notifications release. Cancelling on 'policy' terms is recorded but not
+// Joining (a slot, not the waitlist) and claiming send the tentative or
+// confirmed notice; cancelling a slot tells the waitlist. Not yet: invoicing
+// a late cancellation — cancelling on 'policy' terms is recorded but not
 // invoiced (the policy is off while STRIPE_SECRET_KEY is unset).
 
 import type { NextRequest } from 'next/server'
@@ -26,6 +26,7 @@ import {
   loadEventForJoin,
 } from '@/lib/events/join'
 import { cancelTerms } from '@/lib/events/rules'
+import { noticeJoined, noticeSlotOpen } from '@/lib/events/notify'
 import type { AuthContext } from '@/lib/auth/types'
 
 function parts(req: NextRequest): { id: string; action: string } {
@@ -48,12 +49,19 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       : []
     const result = await joinEvent(admin, { eventId: id, memberId: ctx.memberId, guestNames })
     if (!result.ok) return fail(result.error)
+    // A slot (not a waitlist place) gets the tentative or confirmed notice.
+    if (result.value.status === 'joined') {
+      const loaded = await loadEventForJoin(admin, id)
+      if (loaded) void noticeJoined(admin, loaded.event, ctx.memberId)
+    }
     return NextResponse.json({ registration: result.value })
   }
 
   if (action === 'claim') {
     const result = await claimEventSlot(admin, { eventId: id, memberId: ctx.memberId })
     if (!result.ok) return fail(result.error)
+    const loaded = await loadEventForJoin(admin, id)
+    if (loaded) void noticeJoined(admin, loaded.event, ctx.memberId)
     return NextResponse.json({ registration: result.value })
   }
 
@@ -65,6 +73,8 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const terms = cancelTerms(loaded.event, mine)
     const result = await cancelEventRegistration(admin, { registrationId: mine.id, cancelledBy: ctx.memberId })
     if (!result.ok) return fail(result.error)
+    // A freed slot goes to the waitlist, all told at once.
+    if (mine.status === 'joined') void noticeSlotOpen(admin, loaded.event, result.value)
     return NextResponse.json({ cancelled: true, terms, slots_open: result.value })
   }
 

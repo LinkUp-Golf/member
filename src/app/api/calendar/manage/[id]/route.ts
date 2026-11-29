@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic'
 // DELETE /api/calendar/manage/[id] — cancels the event (kept, status
 //   'cancelled', so members' sign-ups and history stay readable).
 //
-// Telling members about a change or cancellation is the notifications release;
-// until then the response says how many are signed up so the screen can say so.
+// Members signed up are told (src/lib/events/notify.ts): the confirmation with
+// any changes called out, a change notice, or the cancellation; more foursomes
+// tell the waitlist.
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
@@ -19,7 +20,9 @@ import { loadActor } from '@/lib/communities/actor'
 import { canManageEventsAt } from '@/lib/communities/permissions'
 import { exceedsDailyCap, parseEventPatch } from '@/lib/events/input'
 import { postedSlotsByDate } from '@/lib/events/manage'
-import { eventChanges, isMaterialChange, teeTimeShiftNeedsWarning, type EventRow } from '@/lib/events/rules'
+import { eventChanges, isMaterialChange, openSlots, teeTimeShiftNeedsWarning, type EventRow } from '@/lib/events/rules'
+import { loadEventForJoin } from '@/lib/events/join'
+import { noticeCancelled, noticeEdited, noticeSlotOpen } from '@/lib/events/notify'
 import type { AuthContext } from '@/lib/auth/types'
 
 function idFrom(req: NextRequest): string {
@@ -96,6 +99,15 @@ export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     .eq('event_id', event.id)
     .neq('status', 'cancelled')
 
+  // Tell members: the confirmation (with changes called out), or the change.
+  const justConfirmed = patch.confirmed_with_course === true && !event.confirmed_with_course
+  void noticeEdited(admin, data as EventRow, changes, justConfirmed)
+  // More foursomes can open slots for the waitlist.
+  if (after.foursomes > event.foursomes) {
+    const reloaded = await loadEventForJoin(admin, event.id)
+    if (reloaded) void noticeSlotOpen(admin, reloaded.event, openSlots(reloaded.event, reloaded.registrations))
+  }
+
   return NextResponse.json({
     event: data,
     changes,
@@ -121,5 +133,6 @@ export const DELETE = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     .select('id', { count: 'exact', head: true })
     .eq('event_id', loaded.event.id)
     .neq('status', 'cancelled')
+  void noticeCancelled(admin, loaded.event)
   return NextResponse.json({ cancelled: true, signed_up: count ?? 0 })
 })

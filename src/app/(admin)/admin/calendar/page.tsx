@@ -97,7 +97,7 @@ export default function AdminCalendarPage() {
 
   async function cancelEvent(e: ManagedEvent) {
     const who = e.slots_taken - (e.host_member_id ? 1 : 0) + e.waitlisted
-    const warn = who > 0 ? `\n\n${who} member${who === 1 ? ' is' : 's are'} signed up. They won't be notified automatically yet.` : ''
+    const warn = who > 0 ? `\n\n${who} member${who === 1 ? ' is' : 's are'} signed up. They'll each get an email and a push saying it's cancelled.` : ''
     if (!window.confirm(`Cancel the ${hhmm(e.actual_tee_time ?? e.tee_time)} event at ${e.venue_name} on ${fmtDate(e.event_date)}?${warn}`)) return
     const res = await fetch(`/api/calendar/manage/${e.id}`, { method: 'DELETE' })
     const json = await res.json().catch(() => ({}))
@@ -294,7 +294,7 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
     const signed = json.signed_up ?? 0
     onSaved(
       changed && signed
-        ? `Saved. ${signed} signed-up member${signed === 1 ? '' : 's'} may now cancel free; they aren't notified automatically yet.`
+        ? `Saved. ${signed} signed-up member${signed === 1 ? '' : 's'} have been told what changed and may cancel free.`
         : 'Saved',
     )
   }

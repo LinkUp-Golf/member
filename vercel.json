@@ -31,6 +31,10 @@
     {
       "path": "/api/cron/slot-release-notices",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/event-unconfirmed-warnings",
+      "schedule": "0 16 * * *"
     }
   ]
 }

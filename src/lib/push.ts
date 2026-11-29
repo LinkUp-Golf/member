@@ -397,6 +397,79 @@ export const NotificationTemplates = {
   // this from the calendar appointment, and its template arrived with the
   // venue, date and tee time blank. Here they come from the booking itself, so
   // they can't. `players` is everyone on the tee time, booker first.
+  // ---- Community calendar events (src/lib/events/*) -----------------------
+  // Greg (2026-11-28): a member joining a grey event is told, by email and
+  // push, that it's tentative and free to cancel; they hear again when it's
+  // confirmed, with any change to date, time or price called out.
+
+  eventJoined: (courseName: string, date: string, time: string, confirmed: boolean): PushPayload => ({
+    title: confirmed ? "You're in" : "You're in, tentatively",
+    body: confirmed
+      ? `You're playing at ${courseName} on ${date} at ${time}. You'll pay at the club on the day.`
+      : `You've joined the event at ${courseName} on ${date} at ${time}. It isn't confirmed with the course yet, so it's tentative: the tee time may change, and you can cancel free until it's confirmed. We'll tell you when it is.`,
+    url: '/calendar',
+    tag: 'event-joined',
+    subject: confirmed
+      ? `You're in: ${courseName}, ${date} at ${time}`
+      : `Tentative: ${courseName}, ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
+  eventConfirmed: (courseName: string, date: string, time: string, changes: string[]): PushPayload => ({
+    title: 'Your round is confirmed',
+    body: [
+      `${courseName} has confirmed your round on ${date} at ${time}.`,
+      ...changes,
+      changes.length ? "If this doesn't work for you, you can cancel free in the calendar." : '',
+      "You'll pay at the club on the day.",
+    ].filter(Boolean).join(' '),
+    url: '/calendar',
+    tag: 'event-confirmed',
+    subject: `Confirmed: ${courseName}, ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
+  eventChanged: (courseName: string, date: string, time: string, changes: string[]): PushPayload => ({
+    title: 'Your round has changed',
+    body: [
+      `Your round at ${courseName} has changed.`,
+      ...changes,
+      `It's now ${date} at ${time}.`,
+      "If this doesn't work for you, you can cancel free in the calendar.",
+    ].join(' '),
+    url: '/calendar',
+    tag: 'event-changed',
+    subject: `Changed: ${courseName}, now ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
+  eventCancelled: (courseName: string, date: string, time: string): PushPayload => ({
+    title: 'Round cancelled',
+    body: `The round at ${courseName} on ${date} at ${time} has been cancelled. Nothing is owed. Have a look at the calendar for another one.`,
+    url: '/calendar',
+    tag: 'event-cancelled',
+    subject: `Cancelled: ${courseName}, ${date} at ${time}`,
+    cta: 'Find another round',
+  }),
+
+  eventSlotOpen: (courseName: string, date: string, time: string, open: number): PushPayload => ({
+    title: open === 1 ? 'A slot opened up' : `${open} slots opened up`,
+    body: `A place opened in the round you're waiting for at ${courseName} on ${date} at ${time}. Everyone on the waitlist has been told at once; the first to take it gets it.`,
+    url: '/calendar',
+    tag: 'event-slot-open',
+    subject: `A slot opened: ${courseName}, ${date} at ${time}`,
+    cta: 'Take the slot',
+  }),
+
+  eventUnconfirmed: (courseName: string, date: string, time: string, daysAway: number, signedUp: number): PushPayload => ({
+    title: 'Round not confirmed yet',
+    body: `Your event at ${courseName} on ${date} at ${time} is ${daysAway === 0 ? 'today' : `${daysAway} day${daysAway === 1 ? '' : 's'} away`} and still isn't confirmed with the course. ${signedUp} signed up. Confirm it with the course, then tick Confirmed with course in the calendar.`,
+    url: '/admin/calendar',
+    tag: 'event-unconfirmed',
+    subject: `Not confirmed yet: ${courseName}, ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
   bookingConfirmed: (
     courseName: string,
     date: string,
