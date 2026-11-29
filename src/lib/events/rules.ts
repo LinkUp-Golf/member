@@ -11,20 +11,34 @@
 //   * Guests only in events with 2 or more foursomes.
 //   * Full → waitlist. When a slot opens, everyone waiting is told at once and
 //     the first to claim it gets it.
-//   * Members may join up to the venue's booking window ahead (Aviara 60 days).
-//     Inside the 3-day join-only window an event nobody has joined is closed.
-//   * Cancelling is free while the event is tentative, and free for anyone who
-//     joined before its last change; otherwise the cancellation policy applies.
+//   * Members may join from today up to the venue's booking window ahead
+//     (Aviara 60 days). (Until 2026-11-29 an event nobody had joined closed 3
+//     days out; Greg replaced that with late requests, below.)
+//   * A slot taken less than 72 hours before the tee time is a late request
+//     (isLateRequest): the club has already been told how many to hold, so the
+//     slot is held but awaits an admin's confirm or decline.
+//   * Cancelling is free while the event is tentative, while a late request
+//     awaits confirmation, and for anyone who joined before its last change;
+//     otherwise the cancellation policy applies.
 //   * A change to date, time or price is called out in the notice members get.
 //
 // Schema: events, event_registrations (20261128000004).
 
-import { daysUntil, JOIN_ONLY_WINDOW_DAYS } from '@/lib/bookings/lead-time'
+import { daysUntil } from '@/lib/bookings/lead-time'
+import { venueInstant } from '@/lib/bookings/reminders'
 
 export const FOURSOME = 4
 
 /** A shift between posted and actual tee time beyond this is warned about. */
 export const TEE_TIME_SHIFT_WARNING_MINUTES = 30
+
+/**
+ * A slot taken less than this many hours before the tee time is a late
+ * request, held until an admin confirms it. The same 72 hours as the club's
+ * slot-release email (DEFAULT_NOTICE_HOURS): after it the club may have let
+ * the open slots go.
+ */
+export const LATE_REQUEST_HOURS = 72
 
 export type EventStatus = 'scheduled' | 'cancelled' | 'completed'
 export type RegistrationStatus = 'joined' | 'waitlisted' | 'cancelled'
@@ -50,6 +64,8 @@ export interface RegistrationRow {
   guests: number
   status: RegistrationStatus
   joined_at: string
+  /** A late request not yet confirmed or declined (20261129000001). */
+  awaiting_confirmation?: boolean
 }
 
 // ---- Slots ------------------------------------------------------------------
@@ -116,7 +132,6 @@ export type JoinRefusal =
   | 'not_scheduled'
   | 'past'
   | 'not_open_yet'
-  | 'closed'
   | 'is_host'
   | 'already_joined'
   | 'guests_not_allowed'
@@ -130,7 +145,6 @@ export const JOIN_REFUSAL_MESSAGES: Record<JoinRefusal, string> = {
   not_scheduled: 'This event is no longer running.',
   past: 'This event has already happened.',
   not_open_yet: 'This event isn’t open for sign-ups yet.',
-  closed: 'This event has closed for sign-ups.',
   is_host: 'You’re hosting this event, so your slot is already held.',
   already_joined: 'You’re already signed up for this event.',
   guests_not_allowed: 'Guests can join only events with more than one foursome.',
@@ -150,12 +164,22 @@ export function joinDecision(input: {
   bookingWindowDays: number
   /** The venue's per-member guest limit (courses.max_non_member_guests). */
   maxGuests: number
+  /**
+   * With both, a tee time earlier today counts as past. Joining is open on
+   * the day itself now, so this is what stops a sign-up after the round.
+   */
+  timezone?: string
+  now?: Date
 }): JoinDecision {
   const { event, registrations, memberId, guests, today } = input
   if (event.status !== 'scheduled') return { ok: false, reason: 'not_scheduled' }
 
   const days = daysUntil(event.event_date, today)
   if (days < 0) return { ok: false, reason: 'past' }
+  if (input.timezone && input.now) {
+    const tee = venueInstant(event.event_date, effectiveTeeTime(event), input.timezone)
+    if (tee.getTime() <= input.now.getTime()) return { ok: false, reason: 'past' }
+  }
   if (days > input.bookingWindowDays) return { ok: false, reason: 'not_open_yet' }
 
   if (event.host_member_id === memberId) return { ok: false, reason: 'is_host' }
@@ -168,14 +192,26 @@ export function joinDecision(input: {
     if (guests > input.maxGuests) return { ok: false, reason: 'too_many_guests' }
   }
 
-  // Inside the join-only window an event nobody has joined is closed — the
-  // venue may already have released it.
-  const anyoneJoined = registrations.some(r => r.status === 'joined' && r.member_id !== event.host_member_id)
-  if (days < JOIN_ONLY_WINDOW_DAYS && !anyoneJoined) return { ok: false, reason: 'closed' }
-
   const fits = openSlots(event, registrations) >= 1 + guests
   return { ok: true, status: fits ? 'joined' : 'waitlisted' }
 }
+
+/**
+ * Whether taking a slot now is a late request: less than LATE_REQUEST_HOURS
+ * before the tee time members see, at the venue.
+ */
+export function isLateRequest(
+  event: Pick<EventRow, 'event_date' | 'tee_time' | 'actual_tee_time'>,
+  timezone: string,
+  now: Date = new Date(),
+): boolean {
+  const tee = venueInstant(event.event_date, effectiveTeeTime(event), timezone)
+  return tee.getTime() - now.getTime() < LATE_REQUEST_HOURS * 3_600_000
+}
+
+/** What a member is told when their late request is in (Greg's wording). */
+export const LATE_REQUEST_MESSAGE =
+  'Member bookings made less than 72 hours in advance are tentative. We will change the status of this booking to either confirmed or cancelled after confirming availability with the club. You will receive an automated email notification when confirmed.'
 
 // ---- Waitlist ---------------------------------------------------------------
 
@@ -213,9 +249,10 @@ export type CancelTerms = 'free_tentative' | 'free_changed' | 'policy'
  */
 export function cancelTerms(
   event: Pick<EventRow, 'confirmed_with_course' | 'changed_at'>,
-  registration: Pick<RegistrationRow, 'joined_at' | 'status'>,
+  registration: Pick<RegistrationRow, 'joined_at' | 'status' | 'awaiting_confirmation'>,
 ): CancelTerms {
   if (registration.status === 'waitlisted') return 'free_tentative'
+  if (registration.awaiting_confirmation) return 'free_tentative'
   if (!event.confirmed_with_course) return 'free_tentative'
   if (event.changed_at && Date.parse(registration.joined_at) < Date.parse(event.changed_at)) return 'free_changed'
   return 'policy'

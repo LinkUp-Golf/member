@@ -11,6 +11,7 @@ import { maxNonMemberGuests } from '@/lib/bookings/guest-policy'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import {
   JOIN_REFUSAL_MESSAGES,
+  isLateRequest,
   joinDecision,
   type EventRow,
   type JoinRefusal,
@@ -25,6 +26,7 @@ export type EventActionError =
   | 'not_waitlisted'
   | 'slot_taken'
   | 'not_joined'
+  | 'not_awaiting'
   | 'failed'
 
 export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
@@ -33,6 +35,7 @@ export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
   not_waitlisted: 'You’re not on the waitlist for this event.',
   slot_taken: 'Someone else took that slot first.',
   not_joined: 'You’re not signed up for this event.',
+  not_awaiting: 'That request has already been answered.',
   failed: 'Something went wrong. Please try again.',
 }
 
@@ -72,7 +75,7 @@ export async function loadEventForJoin(admin: AdminClient, eventId: string): Pro
       .maybeSingle(),
     admin
       .from('event_registrations')
-      .select('id, event_id, member_id, guests, status, joined_at')
+      .select('id, event_id, member_id, guests, status, joined_at, awaiting_confirmation')
       .eq('event_id', eventId),
   ])
 
@@ -106,6 +109,8 @@ export async function joinEvent(
     bookingWindowDays: loaded.venue.booking_window_days,
     // A venue that takes no non-member guests takes none at an event either.
     maxGuests: loaded.venue.allow_non_member_guests ? loaded.venue.max_non_member_guests : 0,
+    timezone: loaded.venue.timezone,
+    now: input.now ?? new Date(),
   })
   if (!decision.ok) return { ok: false, error: decision.reason }
 
@@ -116,20 +121,76 @@ export async function joinEvent(
     p_guest_names: guestNames,
   })
   if (error) return { ok: false, error: errorFromSql(error.message) }
-  return { ok: true, value: data as RegistrationRow }
+  return markIfLate(admin, data as RegistrationRow, loaded, input.memberId, input.now)
 }
 
 /** A waitlisted member takes an open slot; first to claim wins. */
 export async function claimEventSlot(
   admin: AdminClient,
-  input: { eventId: string; memberId: string },
+  input: { eventId: string; memberId: string; now?: Date },
 ): Promise<EventActionResult<RegistrationRow>> {
+  const loaded = await loadEventForJoin(admin, input.eventId)
+  if (!loaded) return { ok: false, error: 'event_not_found' }
   const { data, error } = await admin.rpc('claim_event_slot', {
     p_event_id: input.eventId,
     p_member_id: input.memberId,
   })
   if (error) return { ok: false, error: errorFromSql(error.message) }
-  return { ok: true, value: data as RegistrationRow }
+  return markIfLate(admin, data as RegistrationRow, loaded, input.memberId, input.now)
+}
+
+/**
+ * A slot taken less than 72 hours out is a late request: held, but awaiting an
+ * admin's confirm or decline (isLateRequest). A waitlist place isn't marked —
+ * it becomes a request only if they claim a slot. If the mark can't be written
+ * the slot is given back rather than left looking like an ordinary sign-up.
+ */
+async function markIfLate(
+  admin: AdminClient,
+  row: RegistrationRow,
+  loaded: LoadedEvent,
+  memberId: string,
+  now?: Date,
+): Promise<EventActionResult<RegistrationRow>> {
+  if (row.status !== 'joined' || !isLateRequest(loaded.event, loaded.venue.timezone, now)) {
+    return { ok: true, value: { ...row, awaiting_confirmation: false } }
+  }
+  const { error } = await admin.from('event_registrations').update({ awaiting_confirmation: true }).eq('id', row.id)
+  if (error) {
+    await admin.rpc('cancel_event_registration', { p_registration_id: row.id, p_cancelled_by: memberId })
+    return { ok: false, error: 'failed' }
+  }
+  return { ok: true, value: { ...row, awaiting_confirmation: true } }
+}
+
+/**
+ * An admin's answer to a late request. Confirm clears the flag; decline
+ * cancels the registration (free — they were never confirmed). The caller
+ * notifies the member. Nobody on the waitlist is told on a decline: the slot
+ * is open, but taking it would be another late request for the same check.
+ */
+export async function answerLateRequest(
+  admin: AdminClient,
+  input: { eventId: string; memberId: string; decision: 'confirm' | 'decline'; answeredBy: string },
+): Promise<EventActionResult<RegistrationRow>> {
+  const { data: reg } = await admin
+    .from('event_registrations')
+    .select('id, event_id, member_id, guests, status, joined_at, awaiting_confirmation')
+    .eq('event_id', input.eventId)
+    .eq('member_id', input.memberId)
+    .eq('status', 'joined')
+    .maybeSingle()
+  if (!reg || !reg.awaiting_confirmation) return { ok: false, error: 'not_awaiting' }
+
+  const { error } = input.decision === 'confirm'
+    ? await admin.from('event_registrations').update({ awaiting_confirmation: false }).eq('id', reg.id).eq('awaiting_confirmation', true)
+    : await admin
+        .from('event_registrations')
+        .update({ status: 'cancelled', awaiting_confirmation: false, cancelled_at: new Date().toISOString(), cancelled_by: input.answeredBy })
+        .eq('id', reg.id)
+        .eq('awaiting_confirmation', true)
+  if (error) return { ok: false, error: 'failed' }
+  return { ok: true, value: reg as RegistrationRow }
 }
 
 /** Cancels a sign-up; returns the slots open afterwards (tell the waitlist if > 0). */

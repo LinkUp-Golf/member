@@ -10,6 +10,10 @@ export const dynamic = 'force-dynamic'
 //   Signs the member up — straight in, past the booking window, the join-only
 //   window and a full event (the person adding them has decided). The member
 //   gets the usual "You're in" notice. Nobody on the waitlist is told.
+// PATCH  /api/calendar/manage/[id]/members  { member_id, decision: 'confirm' | 'decline' }
+//   Answers a late request (a slot taken less than 72 hours out, held as
+//   awaiting_confirmation). Confirm keeps them in; decline cancels it free.
+//   The member is emailed and pushed either way. The waitlist isn't told.
 // DELETE /api/calendar/manage/[id]/members?member_id=
 //   Takes the member off. No fee, and nobody is notified — not the member (the
 //   admin tells them) and not the waitlist (so a swap doesn't set off a race
@@ -26,7 +30,8 @@ import { loadActor } from '@/lib/communities/actor'
 import { canManageEventsAt } from '@/lib/communities/permissions'
 import { validateUUID } from '@/lib/validation'
 import { nameOrEmail } from '@/lib/utils'
-import { noticeJoined } from '@/lib/events/notify'
+import { noticeJoined, noticeRequestAnswered } from '@/lib/events/notify'
+import { answerLateRequest, EVENT_ACTION_MESSAGES } from '@/lib/events/join'
 import type { EventRow } from '@/lib/events/rules'
 import type { AuthContext } from '@/lib/auth/types'
 
@@ -60,7 +65,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const [{ data: regs }, { data: members }] = await Promise.all([
     admin
       .from('event_registrations')
-      .select('member_id, guests, guest_names, status, joined_at, member:members(first_name, last_name, email)')
+      .select('member_id, guests, guest_names, status, joined_at, awaiting_confirmation, member:members(first_name, last_name, email)')
       .eq('event_id', auth.event.id)
       .neq('status', 'cancelled')
       .order('joined_at'),
@@ -68,8 +73,8 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   ])
 
   return NextResponse.json({
-    players: ((regs ?? []) as unknown as { member_id: string; guests: number; guest_names: string[]; status: string; member: { first_name: string | null; last_name: string | null; email: string | null } | null }[])
-      .map(r => ({ member_id: r.member_id, name: r.member ? label(r.member) : 'Member', guests: r.guests, guest_names: r.guest_names, status: r.status })),
+    players: ((regs ?? []) as unknown as { member_id: string; guests: number; guest_names: string[]; status: string; awaiting_confirmation: boolean; member: { first_name: string | null; last_name: string | null; email: string | null } | null }[])
+      .map(r => ({ member_id: r.member_id, name: r.member ? label(r.member) : 'Member', guests: r.guests, guest_names: r.guest_names, status: r.status, awaiting_confirmation: !!r.awaiting_confirmation })),
     members: (members ?? []).map(m => ({ id: m.id as string, name: label(m) })).sort((a, b) => a.name.localeCompare(b.name)),
   })
 })
@@ -99,12 +104,30 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   if (existing?.status === 'joined') return NextResponse.json({ error: 'That member is already signed up.' }, { status: 409 })
   const { error } = existing
     // Off the waitlist and in.
-    ? await admin.from('event_registrations').update({ status: 'joined', joined_at: new Date().toISOString(), guests: guestNames.length, guest_names: guestNames }).eq('id', existing.id)
+    ? await admin.from('event_registrations').update({ status: 'joined', awaiting_confirmation: false, joined_at: new Date().toISOString(), guests: guestNames.length, guest_names: guestNames }).eq('id', existing.id)
     : await admin.from('event_registrations').insert({ event_id: auth.event.id, member_id: memberId, guests: guestNames.length, guest_names: guestNames, status: 'joined' })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   void noticeJoined(admin, auth.event, memberId)
   return NextResponse.json({ added: true })
+})
+
+export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+  const admin = createAdminClient()
+  const auth = await authorise(admin, ctx, eventIdFrom(req))
+  if (!auth.ok) return auth.res
+
+  const body = (await req.json().catch(() => ({}))) as { member_id?: unknown; decision?: unknown }
+  const memberId = typeof body.member_id === 'string' ? body.member_id : ''
+  if (!validateUUID(memberId, 'member_id').valid) return NextResponse.json({ error: 'Pick a member.' }, { status: 400 })
+  const decision = body.decision === 'confirm' || body.decision === 'decline' ? body.decision : null
+  if (!decision) return NextResponse.json({ error: 'Confirm or decline?' }, { status: 400 })
+
+  const result = await answerLateRequest(admin, { eventId: auth.event.id, memberId, decision, answeredBy: ctx.memberId })
+  if (!result.ok) return NextResponse.json({ error: EVENT_ACTION_MESSAGES[result.error] }, { status: 409 })
+
+  void noticeRequestAnswered(admin, auth.event, memberId, decision)
+  return NextResponse.json({ [decision === 'confirm' ? 'confirmed' : 'declined']: true })
 })
 
 export const DELETE = withAuth(async (req: NextRequest, ctx: AuthContext) => {

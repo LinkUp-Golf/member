@@ -415,6 +415,45 @@ export const NotificationTemplates = {
     cta: 'Open the calendar',
   }),
 
+  // Late requests (Greg, 2026-11-29): a slot taken less than 72 hours out is
+  // held until an admin has checked with the club. The member's body is
+  // Greg's wording (LATE_REQUEST_MESSAGE in src/lib/events/rules.ts).
+  eventLateRequest: (courseName: string, date: string, time: string, message: string): PushPayload => ({
+    title: 'Booking received: tentative',
+    body: `${courseName}, ${date} at ${time}. ${message}`,
+    url: '/calendar',
+    tag: 'event-late-request',
+    subject: `Tentative: ${courseName}, ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
+  eventLateRequestForAdmins: (memberName: string, courseName: string, date: string, time: string): PushPayload => ({
+    title: 'Late booking to confirm',
+    body: `${memberName} joined ${courseName} on ${date} at ${time}, less than 72 hours out. Check with the club, then confirm or cancel it on Admin → Calendar → Edit → Players.`,
+    url: '/admin/calendar',
+    tag: 'event-late-request-admin',
+    subject: `To confirm: ${memberName}, ${courseName} ${date} at ${time}`,
+    cta: 'Open Admin → Calendar',
+  }),
+
+  eventRequestConfirmed: (courseName: string, date: string, time: string): PushPayload => ({
+    title: 'Your booking is confirmed',
+    body: `You're playing at ${courseName} on ${date} at ${time}. You'll pay at the club on the day.`,
+    url: '/calendar',
+    tag: 'event-request-confirmed',
+    subject: `Confirmed: ${courseName}, ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
+  eventRequestDeclined: (courseName: string, date: string, time: string): PushPayload => ({
+    title: 'Booking cancelled',
+    body: `We couldn't confirm your booking at ${courseName} on ${date} at ${time}, so it has been cancelled. Nothing is owed. Have a look at the calendar for another round.`,
+    url: '/calendar',
+    tag: 'event-request-declined',
+    subject: `Not confirmed: ${courseName}, ${date} at ${time}`,
+    cta: 'Find another round',
+  }),
+
   eventConfirmed: (courseName: string, date: string, time: string, changes: string[]): PushPayload => ({
     title: 'Your round is confirmed',
     body: [

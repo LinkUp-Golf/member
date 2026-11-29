@@ -20,6 +20,7 @@ import {
   cancelTerms,
   canClaimFromWaitlist,
   guestsAllowed,
+  isLateRequest,
   joinDecision,
   openSlots,
   takenSlots,
@@ -59,7 +60,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       ? admin.from('courses').select('id, name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, community_id').in('id', courseIds)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     eventIds.length
-      ? admin.from('event_registrations').select('id, event_id, member_id, guests, status, joined_at').in('event_id', eventIds).neq('status', 'cancelled')
+      ? admin.from('event_registrations').select('id, event_id, member_id, guests, status, joined_at, awaiting_confirmation').in('event_id', eventIds).neq('status', 'cancelled')
       : Promise.resolve({ data: [] as RegistrationRow[] }),
   ])
 
@@ -89,12 +90,14 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         today: todayAtVenue(timezone),
         bookingWindowDays: (c?.booking_window_days as number) ?? 60,
         maxGuests,
+        timezone,
+        now: new Date(),
       })
       const players = [
         ...(e.host_member_id ? [{ id: e.host_member_id, name: names.get(e.host_member_id) ?? 'Member', host: true, guests: 0 }] : []),
         ...eventRegs
           .filter(r => r.status === 'joined' && r.member_id !== e.host_member_id)
-          .map(r => ({ id: r.member_id, name: names.get(r.member_id) ?? 'Member', host: false, guests: r.guests })),
+          .map(r => ({ id: r.member_id, name: names.get(r.member_id) ?? 'Member', host: false, guests: r.guests, tentative: !!r.awaiting_confirmation })),
       ]
       return {
         id: e.id,
@@ -119,12 +122,18 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
               registration_id: mine.id,
               status: mine.status,
               guests: mine.guests,
+              awaiting_confirmation: !!mine.awaiting_confirmation,
               cancel_terms: cancelTerms(e, mine),
               can_claim: mine.status === 'waitlisted' && canClaimFromWaitlist(e, eventRegs, ctx.memberId),
             }
           : null,
         is_host: e.host_member_id === ctx.memberId,
-        join: decision.ok ? { ok: true, status: decision.status } : { ok: false, reason: decision.reason },
+        // Under 72 hours out, taking a slot (joining or claiming) is a late
+        // request, held until an admin confirms it (rules.ts isLateRequest).
+        late_request: isLateRequest(e, timezone),
+        join: decision.ok
+          ? { ok: true, status: decision.status }
+          : { ok: false, reason: decision.reason },
       }
     }),
   })

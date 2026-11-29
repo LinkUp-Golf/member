@@ -5,6 +5,7 @@ import {
   effectiveTeeTime,
   eventChanges,
   eventTone,
+  isLateRequest,
   isMaterialChange,
   joinDecision,
   openSlots,
@@ -96,10 +97,17 @@ describe('joining', () => {
     expect(join(event({ event_date: '2027-01-09' }), [])).toEqual({ ok: false, reason: 'past' })
   })
 
-  it('closes an event nobody joined inside the 3-day window, but not one with players', () => {
-    const soon = event({ event_date: '2027-01-12' })
-    expect(join(soon, [])).toEqual({ ok: false, reason: 'closed' })
-    expect(join(soon, [reg('a')])).toEqual({ ok: true, status: 'joined' })
+  it('is open from today, even for an event nobody has joined (no 3-day closing since 2026-11-29)', () => {
+    expect(join(event({ event_date: '2027-01-12' }), [])).toEqual({ ok: true, status: 'joined' })
+    expect(join(event({ event_date: TODAY }), [])).toEqual({ ok: true, status: 'joined' })
+  })
+
+  it('treats a tee time earlier today as past, when it knows the time', () => {
+    const e = event({ event_date: TODAY, tee_time: '12:08:00' })
+    const at = (iso: string) =>
+      joinDecision({ event: e, registrations: [], memberId: 'm', guests: 0, today: TODAY, bookingWindowDays: 60, maxGuests: 2, timezone: 'America/Los_Angeles', now: new Date(iso) })
+    expect(at('2027-01-10T19:00:00Z')).toEqual({ ok: true, status: 'joined' }) // 11:00 AM Pacific
+    expect(at('2027-01-10T20:08:00Z')).toEqual({ ok: false, reason: 'past' }) // 12:08 PM Pacific
   })
 
   it('refuses the host, a second sign-up, and a cancelled event', () => {
@@ -120,6 +128,31 @@ describe('joining', () => {
     const regs = ['a', 'b', 'c', 'd', 'e'].map(id => reg(id)) // host + 5 = 6 of 8
     expect(join(e, regs, 'm', 2)).toEqual({ ok: true, status: 'waitlisted' })
     expect(join(e, regs, 'm', 1)).toEqual({ ok: true, status: 'joined' })
+  })
+})
+
+describe('late requests (under 72 hours out)', () => {
+  const tz = 'America/Los_Angeles'
+  // 2027-01-20 12:08 PM Pacific = 20:08 UTC.
+  it('is a late request from 72 hours before the tee time, not before', () => {
+    expect(isLateRequest(event(), tz, new Date('2027-01-17T20:07:00Z'))).toBe(false) // 72h 1m out
+    expect(isLateRequest(event(), tz, new Date('2027-01-17T20:09:00Z'))).toBe(true) // 71h 59m out
+    expect(isLateRequest(event(), tz, new Date('2027-01-20T10:00:00Z'))).toBe(true) // same day
+  })
+
+  it('counts from the actual tee time once the club has given one', () => {
+    const later = event({ actual_tee_time: '14:08:00' }) // 22:08 UTC
+    expect(isLateRequest(later, tz, new Date('2027-01-17T21:00:00Z'))).toBe(false)
+  })
+
+  it('cancels free while awaiting confirmation, even on a confirmed event', () => {
+    const e = event({ confirmed_with_course: true })
+    expect(cancelTerms(e, reg('a', { awaiting_confirmation: true }))).toBe('free_tentative')
+    expect(cancelTerms(e, reg('a', { awaiting_confirmation: false }))).toBe('policy')
+  })
+
+  it('holds the slot while it awaits confirmation', () => {
+    expect(openSlots(event(), [reg('a', { awaiting_confirmation: true })])).toBe(2)
   })
 })
 
