@@ -1,24 +1,29 @@
 'use client'
 
 // The members' community calendar (Release 2/3 of the community calendar).
-// Members join posted events: blue = confirmed with the course, grey =
-// tentative but bookable. Search by date, venue, open slots, how many have
-// signed up, and a member's name. Join, bring guests (2+ foursomes), join the
-// waitlist when full, take an open slot from the waitlist, cancel.
+// The top of the screen is the month: every event in the member's community
+// on one grid (EventMonthGrid — the same grid Book had before the switch-over).
+// Tapping a day shows that day's events underneath, where members join. Blue =
+// confirmed with the course, grey = tentative but bookable. Filters (venue,
+// open slots, group size, a member's name, My rounds) narrow the grid and the
+// day together. Join, bring guests (2+ foursomes), join the waitlist when full,
+// take an open slot from the waitlist, cancel.
 // Less than 72 hours before the tee time, taking a slot is a late request:
 // held, shown as awaiting confirmation, and confirmed or cancelled by an admin
 // after checking with the club (LATE_REQUEST_MESSAGE is Greg's wording).
 //
-// Not linked from the menu yet: it replaces Book at the switch-over, and
-// until then it's reached at /calendar for testing. Data: GET /api/calendar;
-// actions: POST /api/calendar/[id]/{join,claim,cancel}.
+// Data: GET /api/calendar?from&to (one month at a time); actions:
+// POST /api/calendar/[id]/{join,claim,cancel}.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, SlidersHorizontal } from 'lucide-react'
 import Link from 'next/link'
+import { addMonths, endOfMonth, format, startOfMonth } from 'date-fns'
 import AppShell from '@/components/layout/AppShell'
 import { MY_BOOKINGS_PATH } from '@/lib/constants'
 import CommunityFilter from '@/components/communities/CommunityFilter'
+import EventMonthGrid, { type EventDayVenue } from '@/components/calendar/EventMonthGrid'
+import { buildVenueColours } from '@/components/calendar/venue-colours'
 import { formatTeeTime } from '@/lib/utils'
 import { JOIN_REFUSAL_MESSAGES, LATE_REQUEST_MESSAGE, type JoinRefusal } from '@/lib/events/rules'
 
@@ -59,6 +64,7 @@ type SizeFilter = 'any' | 'small' | 'large'
 
 const muted = { color: 'rgba(0,38,105,0.45)' }
 const input = 'w-full rounded-xl border bg-white px-3 py-2.5 text-sm outline-none'
+const border = { borderColor: 'rgba(0,38,105,0.1)' }
 
 function fmtDate(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
@@ -66,14 +72,18 @@ function fmtDate(date: string): string {
 
 const POLICY_TEXT = 'The cancellation policy applies: free up to 2 days before, 50% of the price the day before, 100% on the day.'
 
+const iso = (d: Date) => format(d, 'yyyy-MM-dd')
+
 export default function CalendarPage() {
-  const today = new Date().toISOString().slice(0, 10)
-  const [from, setFrom] = useState(today)
+  const today = useMemo(() => iso(new Date()), [])
+  const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [selected, setSelected] = useState<string | null>(null)
   const [venue, setVenue] = useState('')
   const [slots, setSlots] = useState<SlotsFilter>('any')
   const [size, setSize] = useState<SizeFilter>('any')
   const [who, setWho] = useState('')
   const [mineOnly, setMineOnly] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -81,9 +91,15 @@ export default function CalendarPage() {
   const [joining, setJoining] = useState<CalendarEvent | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
+  // One month at a time, never before today (the API refuses the past anyway).
+  const monthStart = iso(month)
+  const monthKey = monthStart.slice(0, 7)
+  const from = monthStart < today ? today : monthStart
+  const to = iso(endOfMonth(month))
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/calendar?from=${from}`)
+      const res = await fetch(`/api/calendar?from=${from}&to=${to}`)
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Could not load the calendar')
       setEvents(json.events)
@@ -93,7 +109,7 @@ export default function CalendarPage() {
     } finally {
       setLoading(false)
     }
-  }, [from])
+  }, [from, to])
 
   useEffect(() => { setLoading(true); void load() }, [load])
 
@@ -101,6 +117,9 @@ export default function CalendarPage() {
     const map = new Map(events.map(e => [e.venue.id, e.venue.name]))
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
   }, [events])
+
+  // Colours follow the venue list sorted by name, so filtering never re-colours.
+  const colourByVenue = useMemo(() => buildVenueColours(venues.map(([id]) => id)), [venues])
 
   const shown = useMemo(() => {
     const q = who.trim().toLowerCase()
@@ -115,11 +134,42 @@ export default function CalendarPage() {
     })
   }, [events, venue, slots, size, who, mineOnly])
 
-  const byDate = useMemo(() => {
-    const map = new Map<string, CalendarEvent[]>()
-    shown.forEach(e => map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]))
-    return [...map.entries()]
+  // The grid's days: one entry per venue per day, its events added up.
+  const days = useMemo(() => {
+    const out: Record<string, EventDayVenue[]> = {}
+    for (const e of shown) {
+      const list = (out[e.event_date] ??= [])
+      let v = list.find(x => x.venueId === e.venue.id)
+      if (!v) {
+        v = { venueId: e.venue.id, venueName: e.venue.name, bookedSpots: 0, totalSpots: 0, openSpots: 0, mine: false }
+        list.push(v)
+      }
+      v.bookedSpots += e.slots_taken
+      v.totalSpots += e.slots_total
+      v.openSpots += e.slots_open
+      if (e.is_host || e.mine) v.mine = true
+    }
+    return out
   }, [shown])
+
+  // Land on a day: keep the one picked while it's in this month, otherwise the
+  // first day from today with an event, so there's something under the grid
+  // before the first tap.
+  useEffect(() => {
+    if (loading) return
+    if (selected && selected.slice(0, 7) === monthKey && selected >= today) return
+    const first = Object.keys(days).filter(d => d >= today && d.slice(0, 7) === monthKey).sort()[0]
+    setSelected(first ?? null)
+  }, [loading, days, monthKey, today, selected])
+
+  const dayEvents = useMemo(
+    () => (selected ? shown.filter(e => e.event_date === selected) : []),
+    [shown, selected],
+  )
+
+  const activeFilters = [venue !== '', slots !== 'any', size !== 'any', who.trim() !== ''].filter(Boolean).length
+  const narrowed = mineOnly || activeFilters > 0
+  function clearFilters() { setVenue(''); setSlots('any'); setSize('any'); setWho('') }
 
   async function act(e: CalendarEvent, action: 'join' | 'claim' | 'cancel', body?: unknown) {
     setBusy(e.id)
@@ -164,49 +214,73 @@ export default function CalendarPage() {
   return (
     <AppShell title="Calendar" description="Events you can join">
       <div className="mx-auto w-full max-w-3xl px-5 pb-10">
-        <div className="pt-4"><CommunityFilter layout="inline" /></div>
-
         {/* All events, or only the ones I'm in (joined, waitlisted or hosting). */}
-        <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Which events">
+        <div className="flex flex-wrap items-center gap-2 pt-4" role="group" aria-label="Which events">
           <button type="button" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)} className={`chip ${!mineOnly ? 'active' : ''}`}>All events</button>
           <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(true)} className={`chip ${mineOnly ? 'active' : ''}`}>My rounds</button>
-          <Link href={MY_BOOKINGS_PATH} className="ml-auto text-xs underline" style={muted}>Rounds booked before the calendar</Link>
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(o => !o)}
+            className={`chip ml-auto inline-flex items-center gap-1.5 ${filtersOpen || activeFilters ? 'active' : ''}`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters{activeFilters ? ` (${activeFilters})` : ''}
+          </button>
         </div>
 
-        {/* Search */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <label className="col-span-1">
-            <span className="text-xs font-semibold" style={muted}>From</span>
-            <input type="date" min={today} className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={from} onChange={e => setFrom(e.target.value || today)} />
-          </label>
-          <label className="col-span-1">
-            <span className="text-xs font-semibold" style={muted}>Venue</span>
-            <select className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={venue} onChange={e => setVenue(e.target.value)}>
-              <option value="">All venues</option>
-              {venues.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
-          <label className="col-span-1">
-            <span className="text-xs font-semibold" style={muted}>Open slots</span>
-            <select className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={slots} onChange={e => setSlots(e.target.value as SlotsFilter)}>
-              <option value="any">Any</option>
-              <option value="1">At least 1</option>
-              <option value="2">At least 2</option>
-              <option value="4">At least 4</option>
-            </select>
-          </label>
-          <label className="col-span-1">
-            <span className="text-xs font-semibold" style={muted}>Group size</span>
-            <select className={input} style={{ borderColor: 'rgba(0,38,105,0.1)' }} value={size} onChange={e => setSize(e.target.value as SizeFilter)}>
-              <option value="any">Any</option>
-              <option value="small">Small (up to 4 signed up)</option>
-              <option value="large">Larger (5 or more)</option>
-            </select>
-          </label>
-        </div>
-        <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border bg-white px-4 py-2.5" style={{ borderColor: 'rgba(0,38,105,0.1)' }}>
-          <Search className="h-4 w-4" style={muted} />
-          <input type="search" placeholder="Find events a member is playing in…" className="flex-1 bg-transparent text-sm outline-none" value={who} onChange={e => setWho(e.target.value)} />
+        {filtersOpen && (
+          <div className="mt-3 rounded-2xl border bg-white p-3" style={border}>
+            <CommunityFilter layout="inline" />
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <label>
+                <span className="text-xs font-semibold" style={muted}>Venue</span>
+                <select className={input} style={border} value={venue} onChange={e => setVenue(e.target.value)}>
+                  <option value="">All venues</option>
+                  {venues.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+              <label>
+                <span className="text-xs font-semibold" style={muted}>Open slots</span>
+                <select className={input} style={border} value={slots} onChange={e => setSlots(e.target.value as SlotsFilter)}>
+                  <option value="any">Any</option>
+                  <option value="1">At least 1</option>
+                  <option value="2">At least 2</option>
+                  <option value="4">At least 4</option>
+                </select>
+              </label>
+              <label>
+                <span className="text-xs font-semibold" style={muted}>Group size</span>
+                <select className={input} style={border} value={size} onChange={e => setSize(e.target.value as SizeFilter)}>
+                  <option value="any">Any</option>
+                  <option value="small">Small (up to 4 signed up)</option>
+                  <option value="large">Larger (5 or more)</option>
+                </select>
+              </label>
+            </div>
+            <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border bg-white px-4 py-2.5" style={border}>
+              <Search className="h-4 w-4" style={muted} />
+              <input type="search" placeholder="Find events a member is playing in…" className="flex-1 bg-transparent text-sm outline-none" value={who} onChange={e => setWho(e.target.value)} />
+            </div>
+            {activeFilters > 0 && (
+              <button type="button" className="mt-2 text-xs font-semibold text-green-800 underline" onClick={clearFilters}>Clear filters</button>
+            )}
+          </div>
+        )}
+
+        {/* The month */}
+        <div className="mt-4">
+          <EventMonthGrid
+            month={month}
+            days={days}
+            colourByVenue={colourByVenue}
+            loading={loading}
+            todayIso={today}
+            selectedDate={selected}
+            onSelectDate={setSelected}
+            onMonthChange={m => setMonth(startOfMonth(m))}
+            canGoPrev={monthStart > today}
+          />
         </div>
 
         {message && (
@@ -216,38 +290,58 @@ export default function CalendarPage() {
           </div>
         )}
 
-        <div className="mt-3 flex gap-4 text-xs" style={muted}>
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Confirmed with the course</span>
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gray-400" /> Tentative: time may change</span>
+        {/* The day picked on the grid */}
+        <div className="mt-5">
+          {error ? (
+            <p className="text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => void load()}>Try again</button></p>
+          ) : loading ? null : selected ? (
+            <section>
+              <h2 className="mb-2 text-sm font-bold" style={{ color: 'var(--color-green-900)' }}>{fmtDate(selected)}</h2>
+              {dayEvents.length > 0 ? (
+                <>
+                  <div className="mb-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs" style={muted}>
+                    <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Confirmed with the course</span>
+                    <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gray-400" /> Tentative: time may change</span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {dayEvents.map(e => (
+                      <EventCard
+                        key={e.id}
+                        event={e}
+                        busy={busy === e.id}
+                        onJoin={() => setJoining(e)}
+                        onClaim={() => void act(e, 'claim')}
+                        onCancel={() => cancel(e)}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="card card-pad py-8 text-center">
+                  <p className="text-sm" style={muted}>
+                    {narrowed ? 'Nothing on this day matches your filters.' : 'No events on this day.'}
+                  </p>
+                  <p className="mt-1 text-xs" style={muted}>Pick a day with a venue on it above.</p>
+                </div>
+              )}
+            </section>
+          ) : (
+            <div className="card card-pad py-8 text-center">
+              <p className="text-sm" style={muted}>
+                {narrowed
+                  ? `Nothing matches your filters in ${format(month, 'MMMM')}.`
+                  : `No events in ${format(month, 'MMMM')} yet.`}
+              </p>
+              <button type="button" className="btn btn-outline btn-sm mt-4" onClick={() => setMonth(m => addMonths(m, 1))}>
+                Try {format(addMonths(month, 1), 'MMMM')}
+              </button>
+            </div>
+          )}
         </div>
 
-        {loading ? (
-          <p className="mt-6 text-sm" style={muted}>Loading…</p>
-        ) : error ? (
-          <p className="mt-6 text-sm text-red-700">{error} <button type="button" className="underline" onClick={() => void load()}>Try again</button></p>
-        ) : byDate.length === 0 ? (
-          <p className="mt-6 text-sm" style={muted}>No events match. Try another date or fewer filters.</p>
-        ) : (
-          <div className="mt-4 space-y-5">
-            {byDate.map(([date, list]) => (
-              <section key={date}>
-                <h2 className="mb-2 text-sm font-semibold" style={muted}>{fmtDate(date)}</h2>
-                <div className="space-y-2.5">
-                  {list.map(e => (
-                    <EventCard
-                      key={e.id}
-                      event={e}
-                      busy={busy === e.id}
-                      onJoin={() => setJoining(e)}
-                      onClaim={() => void act(e, 'claim')}
-                      onCancel={() => cancel(e)}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
+        <p className="mt-6 text-center">
+          <Link href={MY_BOOKINGS_PATH} className="text-xs underline" style={muted}>Rounds booked before the calendar</Link>
+        </p>
       </div>
 
       {joining && (
