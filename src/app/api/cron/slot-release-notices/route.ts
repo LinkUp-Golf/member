@@ -55,6 +55,7 @@ import {
 } from '@/lib/venues/slot-release-notice'
 import { slotsForDate } from '@/lib/bookings/availability'
 import { takenSlots } from '@/lib/events/rules'
+import { calendarLive } from '@/lib/calendar/live'
 import type { Course } from '@/types'
 import { nameOrEmail } from '@/lib/utils'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
@@ -79,6 +80,10 @@ export async function GET(request: NextRequest) {
   }
 
   const production = isProductionApp(process.env.NEXT_PUBLIC_APP_URL)
+  // Once the community calendar is live, its events are the club's record:
+  // old bookings and the GHL calendar are not read (a booking that matched no
+  // club tee time at the import must not reach the club as a held foursome).
+  const live = await calendarLive()
 
   // A test deployment may be run as of another moment, to see a notice without
   // waiting for one to fall due.
@@ -187,7 +192,7 @@ export async function GET(request: NextRequest) {
       taken: takenSlots(e, (regRows ?? []).filter(r => r.event_id === e.id)),
     }))
 
-    const due = withEventTeeTimes([...booked, ...held], noticeEvents).filter(g => isNoticeDue(g.date, g.teeTime, timezone, hours, now))
+    const due = withEventTeeTimes(live ? [] : [...booked, ...held], noticeEvents).filter(g => isNoticeDue(g.date, g.teeTime, timezone, hours, now))
     results.checked += due.length
 
     for (const group of due) {

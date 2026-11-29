@@ -112,9 +112,21 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     if (exceedsDailyCap(posted.get(parsed.value.event_date) ?? 0, parsed.value.foursomes, cap)) {
       return NextResponse.json({ error: `That would pass this venue’s limit of ${cap} players a day.` }, { status: 409 })
     }
+    // An event can be created already confirmed with the course (Greg), with
+    // the club's actual tee time if it differs from the posted one.
+    const confirmed = body.confirmed_with_course === true
+    const actual = body.actual_tee_time ? parseTime(body.actual_tee_time) : null
+    if (body.actual_tee_time && !actual) return NextResponse.json({ error: 'Enter the actual tee time.' }, { status: 400 })
     const { data, error } = await admin
       .from('events')
-      .insert({ ...parsed.value, created_by: ctx.memberId })
+      .insert({
+        ...parsed.value,
+        actual_tee_time: actual,
+        confirmed_with_course: confirmed,
+        confirmed_at: confirmed ? new Date().toISOString() : null,
+        confirmed_by: confirmed ? ctx.memberId : null,
+        created_by: ctx.memberId,
+      })
       .select('*')
       .single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
