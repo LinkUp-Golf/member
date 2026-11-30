@@ -25,7 +25,7 @@ interface Sync {
 const REFRESH_MS = 60_000
 
 const ERRORS: Record<string, string> = {
-  signed_out: 'Signed out of the Aviara portal. Sign in there in Chrome, then click Sync now in the extension.',
+  signed_out: 'Signed out of the Aviara portal. Sign in there in Chrome, leave that tab open, and try again from the extension.',
   blocked: 'The Aviara portal refused the request or asked for a check. Open it in Chrome and see what it says.',
   unreadable: 'The Aviara portal’s pages could not be read. They may have changed.',
 }

@@ -85,7 +85,7 @@ async function run(approvedOnly) {
   $('check').disabled = true
   $('enter').disabled = true
   $('status').className = ''
-  $('status').textContent = 'Opening the Aviara portal…'
+  $('status').textContent = 'Looking for the Aviara tab…'
   const answer = await chrome.runtime.sendMessage({ type: 'sync', approvedOnly })
   $('enter').disabled = false
   await show()

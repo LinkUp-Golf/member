@@ -572,7 +572,7 @@ export const NotificationTemplates = {
     title: 'Tee sheet sync has not run',
     body: [
       hours === null ? 'The tee sheet sync has never finished.' : `The last tee sheet sync was ${hours} hours ago.`,
-      why ?? 'Check that your computer is on and Chrome is open and signed in to the Aviara portal.',
+      why ?? 'Check that your computer is on and Chrome is open on a tab signed in to the Aviara portal.',
       "Until it runs, sign-ups and cancellations aren't reaching the club's tee sheet.",
     ].join(' '),
     url: '/admin/tee-sheet',

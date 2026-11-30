@@ -1,5 +1,5 @@
 // Runs the sync: every 3 hours, and from the popup. Reads the Aviara
-// reservations (portal.js, in one of the portal's own pages), asks the LinkUp
+// reservations (portal.js, in the tab Greg is signed in on), asks the LinkUp
 // app what should change, makes those changes one at a time, and reports back.
 // The app decides everything; see src/lib/tee-sheet/plan.ts.
 
@@ -39,39 +39,36 @@ chrome.alarms.onAlarm.addListener(async alarm => {
 
 // ---- The portal's page ------------------------------------------------------
 
-function loaded(tabId) {
-  return new Promise(resolve => {
-    const finish = ok => {
-      clearTimeout(timer)
-      chrome.tabs.onUpdated.removeListener(listener)
-      resolve(ok)
+// Always in a tab Greg is signed in on, never one of its own: the portal ties a
+// sign-in to its tab, and its pages sign the whole browser out when they load in
+// a new one. Nothing on the tab's page is touched; only requests are made.
+async function withPortal(work) {
+  const tabs = (await chrome.tabs.query({ url: PORTAL + '/*' })).filter(t => !t.discarded && t.status === 'complete')
+  let refused = { ok: false, reason: 'signed_out', detail: 'No Aviara tab is open.' }
+  for (const tab of tabs) {
+    const run = runner(tab.id)
+    let first
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['portal.js'] })
+      first = await run('orders')
+    } catch (e) {
+      first = { ok: false, reason: 'error', detail: e.message }
     }
-    const listener = (id, info) => { if (id === tabId && info.status === 'complete') finish(true) }
-    const timer = setTimeout(() => finish(false), 30000)
-    chrome.tabs.onUpdated.addListener(listener)
-    chrome.tabs.get(tabId).then(t => { if (t.status === 'complete' && (t.url || '').startsWith(PORTAL)) finish(true) }, () => finish(false))
-  })
+    if (first.ok) return work(run)
+    refused = first
+  }
+  return need(refused) && undefined
 }
 
-// Always a page of its own, in the background, closed afterwards: a page Greg
-// has open may be half way through something.
-async function withPortal(work) {
-  const tab = await chrome.tabs.create({ url: PORTAL + '/reservations', active: false })
-  try {
-    if (!(await loaded(tab.id))) throw Object.assign(new Error('The portal did not open.'), { reason: 'error' })
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['portal.js'] })
-    const run = async (name, ...args) => {
-      const [frame] = await withinTime(chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: (n, a) => globalThis.linkupPortal[n](...a),
-        args: [name, args],
-      }))
-      if (!frame || !frame.result) throw Object.assign(new Error('The portal page went away.'), { reason: 'error' })
-      return frame.result
-    }
-    return await work(run)
-  } finally {
-    chrome.tabs.remove(tab.id).catch(() => {})
+function runner(tabId) {
+  return async (name, ...args) => {
+    const [frame] = await withinTime(chrome.scripting.executeScript({
+      target: { tabId },
+      func: (n, a) => globalThis.linkupPortal[n](...a),
+      args: [name, args],
+    }))
+    if (!frame || !frame.result) throw Object.assign(new Error('The Aviara tab was closed or moved to another page.'), { reason: 'error' })
+    return frame.result
   }
 }
 
@@ -120,7 +117,7 @@ async function tell(s, body) {
 async function lock() {
   const { lockedAt = 0 } = await chrome.storage.session.get('lockedAt')
   if (Date.now() - lockedAt < LOCK_MS) return false
-  await alive('Opening the Aviara portal…')
+  await alive('Looking for the Aviara tab…')
   return true
 }
 
@@ -192,22 +189,22 @@ async function sync(asked, approved) {
 
 // ---- Staying signed in (off unless turned on in the popup) -------------------
 
-// Loads a portal page, as reopening it would. A page Greg has in front of him
-// is left alone while he's at the computer.
+// Reloads the signed-in tabs. A tab left idle signs the whole browser out after
+// 20 minutes, so each one counts. One Greg is looking at is left alone while
+// he's at the computer, as is one part way through something, and none is
+// reloaded while a sync is using it.
 async function keepSignedIn() {
   const s = await settings()
-  if (!s.keepSignedIn) return
-  const tabs = await chrome.tabs.query({ url: PORTAL + '/*' })
+  const { lockedAt = 0 } = await chrome.storage.session.get('lockedAt')
+  if (!s.keepSignedIn || Date.now() - lockedAt < LOCK_MS) return
   const away = (await chrome.idle.queryState(300)) !== 'active'
-  let touched = false
-  for (const t of tabs) {
-    if (t.active && !away) { touched = true; continue }
-    if (/modify-players|checkout|cart/.test(t.url || '')) continue
+  for (const t of await chrome.tabs.query({ url: PORTAL + '/*' })) {
+    const inFront = t.active && (await chrome.windows.get(t.windowId).catch(() => ({}))).focused
+    if ((inFront && !away) || /modify-players|checkout|cart|login/.test(t.url || '')) continue
+    // So Chrome doesn't put it to sleep to save memory.
+    await chrome.tabs.update(t.id, { autoDiscardable: false }).catch(() => {})
     await chrome.tabs.reload(t.id).catch(() => {})
-    touched = true
   }
-  if (touched) return
-  await withPortal(run => run('orders')).catch(() => {})
 }
 
 // ---- The popup --------------------------------------------------------------

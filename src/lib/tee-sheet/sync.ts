@@ -45,7 +45,7 @@ export interface SyncRow {
 
 /** Why a sync failed, as the extension may put it, and as Greg reads it. */
 export const FAIL_REASONS = {
-  signed_out: 'You’re signed out of the Aviara portal. Sign in there in Chrome and click Sync now in the extension.',
+  signed_out: 'You’re signed out of the Aviara portal. Sign in there in Chrome, leave that tab open, and try again from the extension.',
   blocked: 'The Aviara portal refused the request or asked for a check. Open it in Chrome and see what it says.',
   unreadable: 'The Aviara portal’s pages could not be read. They may have changed.',
   error: 'The sync stopped unexpectedly.',
