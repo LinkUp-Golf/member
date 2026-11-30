@@ -431,10 +431,46 @@ export const NotificationTemplates = {
     title: 'Late booking to confirm',
     body: `${memberName} joined ${courseName} on ${date} at ${time}, less than 72 hours out. Check with the club, then confirm or cancel it on Admin → Calendar → Edit → Players.`,
     url: '/admin/calendar',
-    tag: 'event-late-request-admin',
+    // One per request: a shared tag would leave only the newest on the phone.
+    tag: `event-late-request-admin:${memberName}:${date}:${time}`,
     subject: `To confirm: ${memberName}, ${courseName} ${date} at ${time}`,
     cta: 'Open Admin → Calendar',
   }),
+
+  // A slot was taken or given up, so the club's tee sheet has to change. The
+  // whole list of players goes with it, to check the tee sheet against.
+  eventRosterChangedForAdmins: (
+    change: 'joined' | 'cancelled',
+    d: {
+      memberName: string
+      guestNames: string[]
+      courseName: string
+      date: string
+      time: string
+      players: string[]
+      slots: number
+      /** The sign-up's id: each change keeps its own notification on the phone. */
+      key: string
+    },
+  ): PushPayload => {
+    const joined = change === 'joined'
+    const who = listNames([d.memberName, ...d.guestNames.map(g => `${g} (guest)`)])
+    return {
+      title: `Tee sheet: ${joined ? 'add' : 'remove'} ${d.memberName}`,
+      body: [
+        joined
+          ? `Add ${who} to the tee sheet at ${d.courseName} on ${d.date} at ${d.time}. They just signed up.`
+          : `Take ${who} off the tee sheet at ${d.courseName} on ${d.date} at ${d.time}. They just cancelled.`,
+        d.players.length
+          ? `Now playing, ${d.players.length} of ${d.slots}: ${listNames(d.players)}.`
+          : `Nobody is signed up now (${d.slots} slots).`,
+      ].join(' '),
+      url: '/admin/calendar',
+      tag: `event-roster-${change}:${d.key}`,
+      subject: `Tee sheet: ${joined ? 'add' : 'REMOVE'} ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
+      cta: 'Open Admin → Calendar',
+    }
+  },
 
   eventRequestConfirmed: (courseName: string, date: string, time: string): PushPayload => ({
     title: 'Your booking is confirmed',

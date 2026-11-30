@@ -3,12 +3,12 @@
 // cancel or edit that produced it.
 
 import type { createAdminClient } from '@/lib/supabase-server'
-import { notifyAdmins, notifyMember, notifyMembers } from '@/lib/notify'
+import { kept, notifyAdmins, notifyMember, notifyMembers } from '@/lib/notify'
 import { NotificationTemplates } from '@/lib/push'
 import { logger } from '@/lib/logger'
 import { changeLines, noticeDate, noticeTime } from './notices'
 import { memberNames } from './manage'
-import { effectiveTeeTime, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
+import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -34,37 +34,47 @@ function logFailure(action: string, eventId: string, err: unknown) {
   })
 }
 
+/**
+ * Runs one notice: never throws, and holds the request open until it has gone.
+ * kept() has to be told before the first await. The notify* calls tell it too,
+ * but only after the venue and names are read, by when Vercel may have frozen
+ * the function and the notice is lost with no error.
+ */
+function run(action: string, eventId: string, work: () => Promise<void>): Promise<void> {
+  return kept(work().catch(err => logFailure(action, eventId, err)))
+}
+
 /** To the member who just joined: tentative (grey) or confirmed (blue). Not for the waitlist. */
-export async function noticeJoined(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
-  try {
+export function noticeJoined(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
+  return run('joined', event.id, async () => {
     const d = await describe(admin, event)
     await notifyMember(memberId, NotificationTemplates.eventJoined(d.venue, d.date, d.time, event.confirmed_with_course))
-  } catch (err) { logFailure('joined', event.id, err) }
+  })
 }
 
 /**
  * A late request (less than 72 hours out): the member is told it's tentative
  * in Greg's words, and the admins that there's one to confirm.
  */
-export async function noticeLateRequest(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
-  try {
+export function noticeLateRequest(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
+  return run('late_request', event.id, async () => {
     const d = await describe(admin, event)
     const names = await memberNames(admin, [memberId])
     await Promise.all([
       notifyMember(memberId, NotificationTemplates.eventLateRequest(d.venue, d.date, d.time, LATE_REQUEST_MESSAGE)),
       notifyAdmins(NotificationTemplates.eventLateRequestForAdmins(names.get(memberId) ?? 'A member', d.venue, d.date, d.time)),
     ])
-  } catch (err) { logFailure('late_request', event.id, err) }
+  })
 }
 
 /** The admin's answer to a late request, to the member who made it. */
-export async function noticeRequestAnswered(
+export function noticeRequestAnswered(
   admin: AdminClient,
   event: EventRow,
   memberId: string,
   decision: 'confirm' | 'decline',
 ): Promise<void> {
-  try {
+  return run(`request_${decision}`, event.id, async () => {
     const d = await describe(admin, event)
     await notifyMember(
       memberId,
@@ -72,18 +82,18 @@ export async function noticeRequestAnswered(
         ? NotificationTemplates.eventRequestConfirmed(d.venue, d.date, d.time)
         : NotificationTemplates.eventRequestDeclined(d.venue, d.date, d.time),
     )
-  } catch (err) { logFailure(`request_${decision}`, event.id, err) }
+  })
 }
 
 /** To everyone waiting, at once, when slots open. */
-export async function noticeSlotOpen(admin: AdminClient, event: EventRow, open: number): Promise<void> {
-  if (open <= 0) return
-  try {
+export function noticeSlotOpen(admin: AdminClient, event: EventRow, open: number): Promise<void> {
+  return run('slot_open', event.id, async () => {
+    if (open <= 0) return
     const waiting = await signedUp(admin, event.id, ['waitlisted'])
     if (!waiting.length) return
     const d = await describe(admin, event)
     await notifyMembers(waiting, NotificationTemplates.eventSlotOpen(d.venue, d.date, d.time, open))
-  } catch (err) { logFailure('slot_open', event.id, err) }
+  })
 }
 
 /**
@@ -91,13 +101,13 @@ export async function noticeSlotOpen(admin: AdminClient, event: EventRow, open: 
  * it was just confirmed, else a change notice when something members see
  * changed. To everyone signed up, the waitlist included.
  */
-export async function noticeEdited(
+export function noticeEdited(
   admin: AdminClient,
   after: EventRow,
   changes: readonly EventChange[],
   justConfirmed: boolean,
 ): Promise<void> {
-  try {
+  return run('edited', after.id, async () => {
     const hostIds = changes.filter(c => c.field === 'host' && c.to).map(c => String(c.to))
     const names = await memberNames(admin, hostIds)
     const venueChange = changes.find(c => c.field === 'venue')
@@ -115,15 +125,53 @@ export async function noticeEdited(
         ? NotificationTemplates.eventConfirmed(d.venue, d.date, d.time, lines)
         : NotificationTemplates.eventChanged(d.venue, d.date, d.time, lines),
     )
-  } catch (err) { logFailure('edited', after.id, err) }
+  })
 }
 
 /** To everyone signed up when the event is cancelled. */
-export async function noticeCancelled(admin: AdminClient, event: EventRow): Promise<void> {
-  try {
+export function noticeCancelled(admin: AdminClient, event: EventRow): Promise<void> {
+  return run('cancelled', event.id, async () => {
     const recipients = await signedUp(admin, event.id, ['joined', 'waitlisted'])
     if (!recipients.length) return
     const d = await describe(admin, event)
     await notifyMembers(recipients, NotificationTemplates.eventCancelled(d.venue, d.date, d.time))
-  } catch (err) { logFailure('cancelled', event.id, err) }
+  })
+}
+
+/**
+ * To the admins: a member took a slot, or gave one up, so the club's tee sheet
+ * has to change. Every one of them, at every venue: the club only knows what
+ * somebody enters there (Greg, 2026-11-29, after two sign-ups were missed).
+ * A late request has its own notice instead (noticeLateRequest).
+ */
+export function noticeRosterChanged(
+  admin: AdminClient,
+  event: EventRow,
+  registrationId: string,
+  change: 'joined' | 'cancelled',
+): Promise<void> {
+  return run(`roster_${change}`, event.id, async () => {
+    const [d, { data: reg }, { data: joined }] = await Promise.all([
+      describe(admin, event),
+      admin.from('event_registrations').select('member_id, guest_names').eq('id', registrationId).maybeSingle(),
+      admin.from('event_registrations').select('member_id, guest_names').eq('event_id', event.id).eq('status', 'joined').order('joined_at'),
+    ])
+    const playing = (joined ?? []).filter(r => r.member_id !== event.host_member_id)
+    const ids = [reg?.member_id, event.host_member_id, ...playing.map(r => r.member_id)].filter(Boolean) as string[]
+    const names = await memberNames(admin, [...new Set(ids)])
+    const name = (id: string) => names.get(id) ?? 'Member'
+    await notifyAdmins(NotificationTemplates.eventRosterChangedForAdmins(change, {
+      memberName: reg ? name(reg.member_id) : 'A member',
+      guestNames: reg?.guest_names ?? [],
+      courseName: d.venue,
+      date: d.date,
+      time: d.time,
+      players: [
+        ...(event.host_member_id ? [`${name(event.host_member_id)} (host)`] : []),
+        ...playing.flatMap(r => [name(r.member_id), ...((r.guest_names ?? []) as string[]).map(g => `${g} (guest)`)]),
+      ],
+      slots: totalSlots(event),
+      key: registrationId,
+    }))
+  })
 }
