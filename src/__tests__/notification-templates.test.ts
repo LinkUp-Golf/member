@@ -79,6 +79,39 @@ describe('coverage of the template set', () => {
 
 })
 
+describe('tee sheet alerts to admins', () => {
+  const details = {
+    memberName: 'Felix Example',
+    guestNames: ['Sam Guest'],
+    courseName: 'Aviara',
+    date: 'Sunday, December 6',
+    time: '12:08 PM',
+    players: ['Greg Lipper (host)', 'Felix Example', 'Sam Guest (guest)'],
+    slots: 8,
+    key: 'reg-1',
+  }
+
+  it('says who to add, where and when, and who is playing now', () => {
+    const p = NotificationTemplates.eventRosterChangedForAdmins('joined', details)
+    expect(p.subject).toBe('Tee sheet: add Felix Example, Aviara, Sunday, December 6 at 12:08 PM')
+    expect(p.body).toContain('Add Felix Example and Sam Guest (guest) to the tee sheet')
+    expect(p.body).toContain('Now playing, 3 of 8: Greg Lipper (host), Felix Example and Sam Guest (guest).')
+  })
+
+  it('says who to take off', () => {
+    const p = NotificationTemplates.eventRosterChangedForAdmins('cancelled', { ...details, players: [] })
+    expect(p.subject).toContain('REMOVE Felix Example')
+    expect(p.body).toContain('Nobody is signed up now')
+  })
+
+  it('never shares a push tag, so one alert cannot replace another', () => {
+    const tag = (key: string) => NotificationTemplates.eventRosterChangedForAdmins('joined', { ...details, key }).tag
+    expect(tag('reg-1')).not.toBe(tag('reg-2'))
+    const late = (name: string) => NotificationTemplates.eventLateRequestForAdmins(name, 'Aviara', 'Sat', '1:30 PM').tag
+    expect(late('Felix')).not.toBe(late('Andrew'))
+  })
+})
+
 describe('booking confirmations', () => {
   // GHL's versions of these arrived with the venue, date and tee time blank —
   // the whole reason the app sends them. Each one must carry all three.

@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic'
 // Joining (a slot, not the waitlist) and claiming send the tentative or
 // confirmed notice — or, less than 72 hours before the tee time, mark the
 // slot awaiting_confirmation and send the late-request notice to the member
-// and the admins. Cancelling a slot tells the waitlist. Not yet: invoicing
+// and the admins. Cancelling a slot tells the waitlist. The admins hear of every
+// slot taken or given up, to keep the club's tee sheet right. Not yet: invoicing
 // a late cancellation — cancelling on 'policy' terms is recorded but not
 // invoiced (the policy is off while STRIPE_SECRET_KEY is unset).
 
@@ -27,8 +28,9 @@ import {
   joinEvent,
   loadEventForJoin,
 } from '@/lib/events/join'
-import { cancelTerms } from '@/lib/events/rules'
-import { noticeJoined, noticeLateRequest, noticeSlotOpen } from '@/lib/events/notify'
+import { cancelTerms, type RegistrationRow } from '@/lib/events/rules'
+import { noticeJoined, noticeLateRequest, noticeRosterChanged, noticeSlotOpen } from '@/lib/events/notify'
+import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 
 function parts(req: NextRequest): { id: string; action: string } {
@@ -36,10 +38,21 @@ function parts(req: NextRequest): { id: string; action: string } {
   return { id: segs.at(-2) ?? '', action: segs.at(-1) ?? '' }
 }
 
-async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, eventId: string, memberId: string, late: boolean) {
+async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, eventId: string, reg: RegistrationRow) {
   const loaded = await loadEventForJoin(admin, eventId)
-  if (!loaded) return
-  void (late ? noticeLateRequest(admin, loaded.event, memberId) : noticeJoined(admin, loaded.event, memberId))
+  if (!loaded) {
+    logger.error('events: sign-up notices not sent, event could not be read', {
+      action: 'events.join_notice',
+      metadata: { event_id: eventId, registration_id: reg.id },
+    })
+    return
+  }
+  if (reg.awaiting_confirmation) {
+    void noticeLateRequest(admin, loaded.event, reg.member_id)
+    return
+  }
+  void noticeJoined(admin, loaded.event, reg.member_id)
+  void noticeRosterChanged(admin, loaded.event, reg.id, 'joined')
 }
 
 const fail = (error: keyof typeof EVENT_ACTION_MESSAGES, status = 409) =>
@@ -59,14 +72,14 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     if (!result.ok) return fail(result.error)
     // A slot (not a waitlist place) gets the tentative or confirmed notice,
     // or, under 72 hours out, the late-request notice (and the admins hear).
-    if (result.value.status === 'joined') await sendJoinNotice(admin, id, ctx.memberId, !!result.value.awaiting_confirmation)
+    if (result.value.status === 'joined') await sendJoinNotice(admin, id, result.value)
     return NextResponse.json({ registration: result.value })
   }
 
   if (action === 'claim') {
     const result = await claimEventSlot(admin, { eventId: id, memberId: ctx.memberId })
     if (!result.ok) return fail(result.error)
-    await sendJoinNotice(admin, id, ctx.memberId, !!result.value.awaiting_confirmation)
+    await sendJoinNotice(admin, id, result.value)
     return NextResponse.json({ registration: result.value })
   }
 
@@ -79,7 +92,10 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const result = await cancelEventRegistration(admin, { registrationId: mine.id, cancelledBy: ctx.memberId })
     if (!result.ok) return fail(result.error)
     // A freed slot goes to the waitlist, all told at once.
-    if (mine.status === 'joined') void noticeSlotOpen(admin, loaded.event, result.value)
+    if (mine.status === 'joined') {
+      void noticeSlotOpen(admin, loaded.event, result.value)
+      void noticeRosterChanged(admin, loaded.event, mine.id, 'cancelled')
+    }
     return NextResponse.json({ cancelled: true, terms, slots_open: result.value })
   }
 
