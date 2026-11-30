@@ -213,7 +213,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false
   if (msg.type === 'sync') {
     settings()
-      .then(s => (msg.approvedOnly ? sync('enter', (s.last && s.last.pending) || []) : sync(s.auto ? 'enter' : 'check')))
+      .then(s => (msg.approved ? sync('enter', (Array.isArray(msg.approved) ? msg.approved : [])) : sync(s.auto ? 'enter' : 'check')))
       .then(reply, e => reply({ error: e.message }))
     return true
   }
