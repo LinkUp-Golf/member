@@ -178,7 +178,9 @@ async function sync(asked, approved) {
     let message = e.message
     if (!e.fromApp) {
       const noted = await tell(s, { action: 'failed', reason: e.reason || 'error', run_id: runId }).catch(() => null)
-      message = (noted && noted.message) || message
+      // With what exactly went wrong, where there's more than the reason.
+      const detail = e.message && e.message !== e.reason ? ' (' + e.message + ')' : ''
+      message = noted && noted.message ? noted.message + detail : message
     }
     last = { mode, error: message }
   } finally {

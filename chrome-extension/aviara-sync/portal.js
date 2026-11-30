@@ -35,13 +35,22 @@
     }
   }
 
-  // Signed out, the portal answers normally with no name and no reservations.
+  // Signed out, the portal doesn't say so: it answers normally, sometimes even
+  // with a name, and no reservations. The request its own pages make on loading
+  // to see who is signed in does say, with no contact.
+  async function signedOut() {
+    const r = await call('/api/login/login')
+    return r.ok && !!r.data && r.data.ContactID === 0
+  }
+
   async function orders() {
     const r = await call('/api/account/ordershistory')
     if (!r.ok) return r
     const list = r.data && r.data.FutureOrders
     if (!Array.isArray(list)) return fail('unreadable', 'No list of reservations.')
-    if (!r.data.ReservationName) return fail('signed_out')
+    if (!list.length || !r.data.ReservationName) {
+      return (await signedOut()) ? fail('signed_out') : fail('unreadable', 'The list of reservations is empty.')
+    }
     return {
       ok: true,
       orders: list
@@ -59,7 +68,8 @@
       items.length > 0 &&
       items.every(i => Number.isInteger(i.SlotNumber) && typeof i.SlotName === 'string' && i.TeeTime === items[0].TeeTime) &&
       items.some(i => i.SlotNumber === 1 && i.SlotName.trim())
-    return readable ? { ok: true, items } : fail('unreadable', 'Reservation ' + confirmation)
+    if (readable) return { ok: true, items }
+    return (await signedOut()) ? fail('signed_out') : fail('unreadable', 'Reservation ' + confirmation + ' could not be read.')
   }
 
   async function reservation(confirmation) {

@@ -33,11 +33,14 @@ beforeEach(() => {
     calls.push({ path, body })
     if (path === '/api/account/ordershistory') {
       return json({
-        ReservationName: signedIn ? GREG : '',
+        // Signed out with an old session, the portal still gives a name.
+        ReservationName: signedIn ? GREG : 'Reservation',
         FutureOrders: signedIn ? [{ ConfirmationNumber: '100', AffiliateSponsorID: 18748, CourseID: 4790 }, { ConfirmationNumber: '7', CourseID: 1 }] : [],
       })
     }
+    if (path === '/api/login/login') return json({ ContactID: signedIn ? 55 : 0 })
     if (path === '/api/account/getreservationinfo?p=100') {
+      if (!signedIn) return json({ Success: false, ReservationItems: [] })
       return json({ Success: true, ReservationItems: slots.map((SlotName, i) => ({ SlotNumber: i + 1, SlotName, PlayerContactID: 55, TeeTime: TEE })) })
     }
     if (path === '/api/account/updatereservationinfo') {
@@ -62,6 +65,8 @@ describe('reading', () => {
   it('knows signed out from no reservations', async () => {
     signedIn = false
     expect(await portal.orders()).toMatchObject({ ok: false, reason: 'signed_out' })
+    // Signed out half way through.
+    expect(await portal.reservation('100')).toMatchObject({ ok: false, reason: 'signed_out' })
   })
   it('reports being refused, and pages it cannot read', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>', { status: 403 }))
@@ -111,7 +116,9 @@ describe('changing a name', () => {
 
   it('has no request in it that books, moves or cancels', () => {
     expect([...source.matchAll(/'(\/api\/[^'?]+)/g)].map(m => m[1]).sort()).toEqual([
-      '/api/account/getreservationinfo', '/api/account/ordershistory', '/api/account/updatereservationinfo',
+      '/api/account/getreservationinfo', '/api/account/ordershistory', '/api/account/updatereservationinfo', '/api/login/login',
     ])
+    // That last one is asked who is signed in, never sent anything.
+    expect(source).not.toMatch(/login\/login',/)
   })
 })
