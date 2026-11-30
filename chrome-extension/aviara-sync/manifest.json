@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LinkUp Aviara Tee Sheet Sync",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Keeps player names on LinkUp's Aviara reservations in step with the LinkUp calendar.",
   "minimum_chrome_version": "116",
   "permissions": ["alarms", "storage", "scripting", "idle"],

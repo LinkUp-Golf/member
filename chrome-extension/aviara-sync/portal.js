@@ -13,7 +13,23 @@
     return { ok: false, reason, detail: detail || '' }
   }
 
+  // Reading again is harmless, and one bad answer shouldn't end a sync. Never
+  // when refused (403, 429, 503), and a change is sent once: reading it back
+  // says whether it took.
+  const RETRY_AFTER_MS = [2000, 5000]
+
+  async function read(path) {
+    let answer = await call(path)
+    for (const wait of RETRY_AFTER_MS) {
+      if (answer.ok || !answer.again) return answer
+      await new Promise(r => setTimeout(r, wait))
+      answer = await call(path)
+    }
+    return answer
+  }
+
   async function call(path, body) {
+    const what = path.split('?')[0].split('/').pop()
     let res
     try {
       res = await fetch(path, {
@@ -23,11 +39,14 @@
         ...(body ? { body: JSON.stringify(body) } : {}),
       })
     } catch (e) {
-      return fail('error', 'The portal could not be reached.')
+      return { ...fail('error', 'The portal could not be reached.'), again: true }
     }
     if (res.status === 401) return fail('signed_out')
     if (res.status === 403 || res.status === 429 || res.status === 503) return fail('blocked', 'HTTP ' + res.status)
-    if (!res.ok) return fail('unreadable', 'HTTP ' + res.status)
+    if (res.status >= 500) {
+      return { ...fail('error', 'The Aviara portal had a problem of its own: HTTP ' + res.status + ' on ' + what + '. Try again shortly.'), again: true }
+    }
+    if (!res.ok) return fail('unreadable', 'HTTP ' + res.status + ' on ' + what)
     try {
       return { ok: true, data: await res.json() }
     } catch (e) {
@@ -39,12 +58,12 @@
   // with a name, and no reservations. The request its own pages make on loading
   // to see who is signed in does say, with no contact.
   async function signedOut() {
-    const r = await call('/api/login/login')
+    const r = await read('/api/login/login')
     return r.ok && !!r.data && r.data.ContactID === 0
   }
 
   async function orders() {
-    const r = await call('/api/account/ordershistory')
+    const r = await read('/api/account/ordershistory')
     if (!r.ok) return r
     const list = r.data && r.data.FutureOrders
     if (!Array.isArray(list)) return fail('unreadable', 'No list of reservations.')
@@ -60,7 +79,7 @@
   }
 
   async function info(confirmation) {
-    const r = await call('/api/account/getreservationinfo?p=' + encodeURIComponent(confirmation))
+    const r = await read('/api/account/getreservationinfo?p=' + encodeURIComponent(confirmation))
     if (!r.ok) return r
     const items = r.data && r.data.Success === true ? r.data.ReservationItems : null
     const readable =

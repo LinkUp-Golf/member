@@ -16,7 +16,7 @@ const RETRY_MS = 10 * 60 * 1000
 // A run says it's alive at every step; one silent this long has been cut off
 // (Chrome stopped it), and the next may start.
 const LOCK_MS = 90 * 1000
-const STEP_MS = 45 * 1000
+const STEP_MS = 60 * 1000
 
 const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, last: null, okAt: 0 }
 

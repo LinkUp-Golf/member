@@ -78,6 +78,49 @@ describe('reading', () => {
   })
 })
 
+describe('when the portal has a problem of its own', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const answers = (...statuses: number[]) => {
+    const real = globalThis.fetch
+    let n = 0
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      const status = statuses[n++] ?? 200
+      if (status === 200) return real(path, init)
+      calls.push({ path, body: null })
+      return new Response('', { status })
+    })
+  }
+
+  it('reads again, and carries on', async () => {
+    vi.useFakeTimers()
+    answers(500, 502)
+    const answer = portal.orders()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await answer).ok).toBe(true)
+  })
+
+  it('gives up after three tries, saying what failed', async () => {
+    vi.useFakeTimers()
+    answers(500, 500, 500, 500, 500)
+    const answer = portal.orders()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await answer).toMatchObject({ ok: false, reason: 'error', detail: expect.stringContaining('HTTP 500 on ordershistory') })
+    expect(calls).toHaveLength(3)
+  })
+
+  it('does not ask again when refused', async () => {
+    answers(429, 429, 429)
+    expect((await portal.orders()).reason).toBe('blocked')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('sends a change once, whatever comes of it', async () => {
+    answers(200, 500, 200)
+    expect(await portal.apply(add, 1, TEE)).toMatchObject({ ok: false, stop: 'error' })
+    expect(saves()).toHaveLength(1)
+  })
+})
+
 describe('changing a name', () => {
   it('sends the portal’s own request, and checks it took', async () => {
     expect(await portal.apply(add, 18748, TEE)).toEqual({ ok: true })
