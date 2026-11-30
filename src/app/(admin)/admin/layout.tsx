@@ -13,7 +13,7 @@ import { FEATURES } from '@/lib/features'
 import { DEFAULT_LANDING_PATH } from '@/lib/constants'
 import SidebarSignOut from '@/components/layout/SidebarSignOut'
 
-const NAV_GROUPS = [
+const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: string; badge?: boolean }[] }[] = [
   {
     label: 'Overview',
     items: [
@@ -53,6 +53,8 @@ const NAV_GROUPS = [
       { href: '/admin/announcements',    label: 'Announcements',     icon: '▪' },
     ],
   },
+  // Rounds booked before the calendar. Past bookings is drawn below.
+  { label: 'Old booking system', items: [] },
 ]
 
 function NavContent({
@@ -157,8 +159,8 @@ function NavContent({
               )
             })}
 
-            {/* Bookings expandable group — injected into the Golf section */}
-            {group.label === 'Golf' && (
+            {/* Bookings expandable group — its own section, last */}
+            {group.label === 'Old booking system' && (
               <div className="mt-0.5">
                 {/* Group row: label navigates to "all bookings", chevron only expands/collapses */}
                 <div
@@ -172,13 +174,13 @@ function NavContent({
                     onClick={() => { setBookingsOpen(true); onNavigate?.() }}
                     className="flex-1 px-3 py-2.5"
                   >
-                    Booking Courses
+                    Past bookings
                   </Link>
                   <button
                     type="button"
                     onClick={() => setBookingsOpen(v => !v)}
                     className="px-3 py-2.5"
-                    aria-label={bookingsOpen ? 'Collapse booking courses list' : 'Expand booking courses list'}
+                    aria-label={bookingsOpen ? 'Collapse past bookings by course' : 'Expand past bookings by course'}
                   >
                     <svg
                       className={cn('w-3.5 h-3.5 transition-transform duration-150 text-white/40', bookingsOpen ? 'rotate-180' : '')}
