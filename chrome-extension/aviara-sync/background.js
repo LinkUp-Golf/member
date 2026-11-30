@@ -1,4 +1,5 @@
-// Runs the sync: every 3 hours, and from the popup. Reads the Aviara
+// Runs the sync: every 3 hours, on signing in to the portal when one is due, and
+// from the popup. Reads the Aviara
 // reservations (portal.js, in the tab Greg is signed in on), asks the LinkUp
 // app what should change, makes those changes one at a time, and reports back.
 // The app decides everything; see src/lib/tee-sheet/plan.ts.
@@ -8,12 +9,16 @@ const APPS = ['https://app.linkup.golf', 'https://app-dev.linkup.golf']
 const SYNC_MINUTES = 180
 const KEEP_MINUTES = 10
 const PAUSE_MS = 250
+// After a portal page loads, before asking whether one is due: time to sign in.
+const SETTLE_MS = 5000
+// Not sooner than this after a sync nobody asked for, whatever came of it.
+const RETRY_MS = 10 * 60 * 1000
 // A run says it's alive at every step; one silent this long has been cut off
 // (Chrome stopped it), and the next may start.
 const LOCK_MS = 90 * 1000
 const STEP_MS = 45 * 1000
 
-const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, last: null }
+const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, last: null, okAt: 0 }
 
 const pause = ms => new Promise(r => setTimeout(r, ms))
 const settings = () => chrome.storage.local.get(DEFAULTS)
@@ -30,12 +35,36 @@ async function setAlarms() {
 chrome.runtime.onInstalled.addListener(() => { setAlarms() })
 chrome.runtime.onStartup.addListener(() => { setAlarms() })
 chrome.alarms.onAlarm.addListener(async alarm => {
-  if (alarm.name === 'sync') {
-    const s = await settings()
-    if (s.code) await sync(s.auto ? 'enter' : 'check')
-  }
+  if (alarm.name === 'sync') await syncIfDue()
   if (alarm.name === 'keep') await keepSignedIn()
 })
+
+// On a portal page loading, or moving on from its sign-in screen. Several come
+// together; one answer does for all of them.
+let settling = false
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (!(tab.url || '').startsWith(PORTAL + '/') || !(info.url || info.status === 'complete') || settling) return
+  settling = true
+  try {
+    await pause(SETTLE_MS)
+    await syncIfDue()
+  } finally {
+    settling = false
+  }
+})
+
+// A sync nobody clicked for. Not signed in yet is the usual start to the day,
+// not a failure: it waits, and the sign-in sets it off. (The app still says so
+// if none has finished in hours.)
+async function syncIfDue() {
+  const s = await settings()
+  const { triedAt = 0 } = await chrome.storage.session.get('triedAt')
+  const due = Date.now() - s.okAt > (SYNC_MINUTES - 5) * 60 * 1000
+  if (!s.code || !due || Date.now() - triedAt < RETRY_MS) return
+  const last = await sync(s.auto ? 'enter' : 'check', undefined, true)
+  // Waiting for a sign-in costs nothing to look again for.
+  if (last && !last.waiting) await chrome.storage.session.set({ triedAt: Date.now() })
+}
 
 // ---- The portal's page ------------------------------------------------------
 
@@ -57,7 +86,8 @@ async function withPortal(work) {
     if (first.ok) return work(run)
     refused = first
   }
-  return need(refused) && undefined
+  // Nothing has been read or changed.
+  throw Object.assign(new Error(refused.detail || refused.reason), { reason: refused.reason, notSignedIn: refused.reason === 'signed_out' })
 }
 
 function runner(tabId) {
@@ -135,7 +165,8 @@ async function remember(last) {
 }
 
 // `approved`: only these changes may be made (the ones the popup showed).
-async function sync(asked, approved) {
+// `unasked`: nobody clicked; see syncIfDue.
+async function sync(asked, approved, unasked) {
   const s = await settings()
   // Staging is test data: it never writes to the real tee sheet. The app
   // refuses too.
@@ -171,15 +202,19 @@ async function sync(asked, approved) {
       const done = plan.changes.filter(c => results.some(x => x.ok && x.confirmation === c.confirmation && x.slot === c.slot))
       return { mode, done, pending: end.pending, problems: end.problems }
     })
+    await chrome.storage.local.set({ okAt: Date.now() })
+    chrome.alarms.create('sync', { delayInMinutes: SYNC_MINUTES, periodInMinutes: SYNC_MINUTES })
   } catch (e) {
     let message = e.message
-    if (!e.fromApp) {
+    if (e.notSignedIn && unasked) {
+      message = 'Waiting for you to sign in to Aviara. The sync will run then.'
+    } else if (!e.fromApp) {
       const noted = await tell(s, { action: 'failed', reason: e.reason || 'error', run_id: runId }).catch(() => null)
       // With what exactly went wrong, where there's more than the reason.
       const detail = e.message && e.message !== e.reason ? ' (' + e.message + ')' : ''
       message = noted && noted.message ? noted.message + detail : message
     }
-    last = { mode, error: message }
+    last = { mode, error: message, waiting: !!(e.notSignedIn && unasked) }
   } finally {
     await chrome.storage.session.set({ lockedAt: 0, progress: '' })
   }

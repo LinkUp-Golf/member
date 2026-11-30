@@ -75,7 +75,7 @@ async function show() {
   if (!last) { $('status').textContent = 'Not run yet.'; return }
   const at = new Date(last.at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   if (last.error) {
-    $('status').className = 'bad'
+    $('status').className = last.waiting ? '' : 'bad'
     $('status').textContent = at + ': ' + last.error
     return
   }
@@ -137,6 +137,7 @@ $('save').addEventListener('click', async () => {
     auto: $('auto').checked,
     keepSignedIn: $('keep').checked,
     last: null,
+    okAt: 0,
   })
   await chrome.runtime.sendMessage({ type: 'alarms' })
   await show()
