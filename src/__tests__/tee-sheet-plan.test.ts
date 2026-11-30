@@ -25,7 +25,7 @@ const sheet = (s2 = P(2), s3 = P(3), s4 = P(4), over: Partial<SheetReservation> 
   slots: [{ n: 1, name: GREG }, { n: 2, name: s2 }, { n: 3, name: s3 }, { n: 4, name: s4 }], ...over,
 })
 const event = (over: Partial<AppEvent> = {}): AppEvent => ({
-  id: 'e1', event_date: '2026-12-06', tee_time: '12:08:00', actual_tee_time: null, host_member_id: 'greg', status: 'scheduled', ...over,
+  id: 'e1', event_date: '2026-12-06', tee_time: '12:08:00', actual_tee_time: null, foursomes: 1, host_member_id: 'greg', status: 'scheduled', ...over,
 })
 const reg = (member_id: string, over: Partial<AppRegistration> = {}): AppRegistration => ({
   event_id: 'e1', member_id, guests: 0, guest_names: [], status: 'joined', awaiting_confirmation: false, ...over,
@@ -104,8 +104,8 @@ describe('taking off', () => {
     expect(p.problems[0]?.text).toContain('Left alone')
   })
 
-  it('never removes a name from another tee time or another day', () => {
-    const other = event({ id: 'e2', tee_time: '12:17:00' })
+  it('never removes a name because of another day', () => {
+    const other = event({ id: 'e2', event_date: '2026-12-07' })
     const p = plan([sheet('Cisneros, Felix')], [event(), other], [reg('felix', { event_id: 'e2', status: 'cancelled' })])
     expect(p.changes).toEqual([])
   })
@@ -173,30 +173,79 @@ describe('several foursomes on one day', () => {
   const early = (a?: string, b?: string, c?: string) => sheet(a, b, c, { confirmation: '99', time: '12:00' })
   const first = event({ id: 'e0', tee_time: '12:00:00' })
 
-  it('does not add someone already at another of the day’s tee times', () => {
-    const p = plan([early(), sheet('Lee, Laura')], [first, event()], [reg('laura', { event_id: 'e0' })])
-    expect(p.changes).toEqual([])
-    expect(p.problems).toEqual([{ kind: 'tell', date: '2026-12-06', time: '12:00', text: 'Lee, Laura is signed up for this tee time but is at 12:08 PM on the tee sheet. Left alone.' }])
+  const both = [first, event()]
+  const quiet = { changes: [], problems: [] }
+
+  it('is happy with anyone at any of the day’s tee times', () => {
+    expect(plan([early('Lee, Laura'), sheet('Cisneros, Felix', GUEST)], both, [reg('laura'), reg('felix', { event_id: 'e0', guests: 1 })])).toEqual(quiet)
   })
 
-  it('nor someone who may be, however their middle name was entered', () => {
-    const nameOf = () => 'Francis Gaetani, Christopher'
+  it('fills from the first tee time on, whichever was joined', () => {
+    const p = plan([sheet(), early('Lee, Laura', 'Ater, Will')], both, [reg('laura'), reg('will'), reg('felix'), reg('andrew')])
+    expect(p.changes.map(c => [c.confirmation, c.slot, c.to, c.time])).toEqual([['99', 4, 'Cisneros, Felix', '12:00'], ['100', 2, 'Paige, Andrew', '12:08']])
+    expect(p.problems).toEqual([])
+  })
+
+  it('spreads one event of several foursomes over its reservations', () => {
+    const p = plan([early(GUEST, GUEST, GUEST), sheet()], [event({ id: 'e0', tee_time: '12:00:00', foursomes: 2 })],
+      [reg('felix', { event_id: 'e0' }), reg('laura', { event_id: 'e0', guests: 3 })])
+    expect(p.changes.map(c => [c.confirmation, c.to])).toEqual([['100', 'Cisneros, Felix'], ['100', 'Lee, Laura']])
+    expect(p.problems).toEqual([])
+  })
+
+  it('leaves alone one who cancelled one event and is in another that day', () => {
+    expect(plan([early('Lee, Laura'), sheet()], both, [reg('laura', { event_id: 'e0', status: 'cancelled' }), reg('laura')])).toEqual(quiet)
+  })
+
+  it('takes off one who cancelled, at whichever tee time they are', () => {
+    const p = plan([early(), sheet('Lee, Laura')], both, [reg('laura', { event_id: 'e0', status: 'cancelled' })])
+    expect(p.changes.map(c => [c.confirmation, c.to])).toEqual([['100', P(2)]])
+  })
+
+  it('does not add one who may be there, however their middle name was entered', () => {
     const p = planSync({
-      reservations: [early('Gaetani, Chris'), sheet()], events: [first, event()], registrations: [reg('chris')],
-      nameOf, captainId: 'greg', now: { date: '2026-11-29', time: '10:00' },
+      reservations: [early('Gaetani, Chris'), sheet()], events: both, registrations: [reg('chris')],
+      nameOf: () => 'Francis Gaetani, Christopher', captainId: 'greg', now: { date: '2026-11-29', time: '10:00' },
     })
     expect(p.changes).toEqual([])
-    expect(p.problems.map(x => x.text)).toEqual(['“Gaetani, Chris” at 12:00 PM on the tee sheet may be Francis Gaetani, Christopher, signed up for this tee time. Neither was changed.'])
+    expect(p.problems.map(x => x.text)).toEqual(['“Gaetani, Chris” on the tee sheet may be Francis Gaetani, Christopher in the app. Neither was changed.'])
   })
 
-  it('adds one who is on both days’ lists but on the sheet only another day', () => {
+  it('gives someone signed up for two events one slot, and says when they have two', () => {
+    const regs = [reg('laura'), reg('laura', { event_id: 'e0' })]
+    expect(plan([early(), sheet()], both, regs).changes).toHaveLength(1)
+    const p = plan([early('Lee, Laura'), sheet('Lee, Laura')], both, regs)
+    expect(p.changes).toEqual([])
+    expect(p.problems.map(x => x.text)).toEqual(['“Lee, Laura” is on the tee sheet more than once. Left alone.'])
+  })
+
+  it('counts one Greg typed into a later slot 1', () => {
+    const own = sheet()
+    own.slots = [{ n: 1, name: 'Lee, Laura' }]
+    expect(plan([early(), own], both, [reg('laura')])).toEqual(quiet)
+  })
+
+  it('says when there are fewer reservations than foursomes', () => {
+    expect(plan([early()], both, []).problems.map(x => x.text)).toEqual(['The calendar has 2 foursomes this day, but the club’s tee sheet has 1 reservation.'])
+    expect(plan([], both, []).problems).toHaveLength(1)
+  })
+
+  it('with one foursome on the calendar, uses only its own tee time', () => {
+    expect(plan([early(), sheet()], [event()], [reg('felix')]).changes.map(c => c.confirmation)).toEqual(['100'])
+    for (const held of [[early()], [early(), sheet(P(2), P(3), P(4), { time: '12:17' })]]) {
+      const p = plan(held, [event()], [reg('felix', { guests: 1 })])
+      expect(p.changes).toEqual([])
+      expect(p.problems.map(x => x.text)).toEqual([expect.stringContaining('no reservation at this time')])
+    }
+  })
+
+  it('leaves the whole day alone once the first group is out', () => {
+    expect(plan([sheet()], both, [reg('felix')], { date: '2026-12-06', time: '12:05' })).toEqual(quiet)
+  })
+
+  it('still takes each day by itself', () => {
     const p = plan([sheet('Lee, Laura', P(3), P(4), { confirmation: '98', date: '2026-12-05' }), sheet()], [event()], [reg('laura')])
     expect(p.changes.map(c => c.to)).toEqual(['Lee, Laura'])
-  })
-
-  it('moves a player who cancelled one tee time and joined the other', () => {
-    const p = plan([early('Lee, Laura'), sheet()], [first, event()], [reg('laura', { event_id: 'e0', status: 'cancelled' }), reg('laura')])
-    expect(p.changes.map(c => [c.confirmation, c.slot, c.to])).toEqual([['99', 2, P(2)], ['100', 2, 'Lee, Laura']])
   })
 })
 

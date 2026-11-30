@@ -10,7 +10,10 @@ const when = x => {
   return day + ', ' + (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM')
 }
 
-function list(title, items) {
+// The changes on screen, which are the only ones a click may make.
+let shown = []
+
+function list(title, items, each) {
   if (!items || !items.length) return
   const h = document.createElement('h2')
   h.textContent = title
@@ -20,6 +23,14 @@ function list(title, items) {
     const at = document.createElement('span')
     at.textContent = when(i)
     li.append(at, i.text || text(i))
+    if (each) {
+      const b = document.createElement('button')
+      b.className = 'one'
+      b.textContent = 'Enter'
+      b.setAttribute('aria-label', 'Enter only: ' + text(i))
+      b.addEventListener('click', () => run([i]))
+      li.append(b)
+    }
     ul.append(li)
   }
   $('lists').append(h, ul)
@@ -36,12 +47,11 @@ let wasRunning = false
 async function watch() {
   const now = await running()
   if (now) {
-    $('check').disabled = true
-    $('enter').disabled = true
+    lockButtons(true)
     $('status').className = ''
     $('status').textContent = now
   } else if (wasRunning) {
-    $('enter').disabled = false
+    lockButtons(false)
     await show()
   }
   wasRunning = !!now
@@ -65,7 +75,7 @@ async function show() {
   if (!last) { $('status').textContent = 'Not run yet.'; return }
   const at = new Date(last.at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
   if (last.error) {
-    $('status').className = 'bad'
+    $('status').className = last.waiting ? '' : 'bad'
     $('status').textContent = at + ': ' + last.error
     return
   }
@@ -73,7 +83,8 @@ async function show() {
   $('status').className = open ? '' : 'good'
   $('status').textContent = at + ': ' + (open ? open + ' to look at.' : 'the tee sheet matches the calendar.')
   list('Entered', last.done)
-  list('To enter', last.pending)
+  shown = last.pending
+  list('To enter', last.pending, !staging)
   list('Needs you', last.problems)
   if (last.pending.length && !staging) {
     $('enter').hidden = false
@@ -81,13 +92,16 @@ async function show() {
   }
 }
 
-async function run(approvedOnly) {
-  $('check').disabled = true
-  $('enter').disabled = true
+function lockButtons(on) {
+  for (const b of document.querySelectorAll('#check, #enter, .one')) b.disabled = on
+}
+
+async function run(approved) {
+  lockButtons(true)
   $('status').className = ''
   $('status').textContent = 'Looking for the Aviara tab…'
-  const answer = await chrome.runtime.sendMessage({ type: 'sync', approvedOnly })
-  $('enter').disabled = false
+  const answer = await chrome.runtime.sendMessage({ type: 'sync', approved })
+  lockButtons(false)
   await show()
   if (answer && answer.error) {
     $('status').className = 'bad'
@@ -114,8 +128,8 @@ async function codeProblem(app, code) {
   }
 }
 
-$('check').addEventListener('click', () => run(false))
-$('enter').addEventListener('click', () => run(true))
+$('check').addEventListener('click', () => run(null))
+$('enter').addEventListener('click', () => run(shown))
 $('save').addEventListener('click', async () => {
   await chrome.storage.local.set({
     code: $('code').value.trim(),
@@ -123,6 +137,7 @@ $('save').addEventListener('click', async () => {
     auto: $('auto').checked,
     keepSignedIn: $('keep').checked,
     last: null,
+    okAt: 0,
   })
   await chrome.runtime.sendMessage({ type: 'alarms' })
   await show()

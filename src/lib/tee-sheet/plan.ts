@@ -8,11 +8,13 @@
 //   * Slot 1 is the Captain's and is never written, whoever hosts. When
 //     somebody else hosts, Greg is told to tell the club. The Captain signed up
 //     as a player, with no host, is that slot.
-//   * Someone at another of the day's tee times on the sheet isn't added twice:
-//     on days with several foursomes the club's groups needn't be the app's.
-//     Greg is told, and neither is changed.
+//   * With one foursome that day, the tee time must be right. With several, the
+//     tee times only reserve space: Greg pairs everyone up the evening before
+//     (and shuffles foursomes on the course). Then only the day matters: anyone
+//     at any of its tee times is there, and the missing fill it from the first
+//     tee time on. (Greg, 2026-11-30)
 //   * A name is taken off only when the app can say why: that person was signed
-//     up for that tee time and no longer is. Any other name is left alone and
+//     up then (that tee time, or that day) and no longer is. Any other name is left alone and
 //     reported.
 //   * "Lipper, Greg/Guest" is a placeholder for a friend whose details aren't
 //     known yet. It's a taken slot and never changed. The app's unnamed guests
@@ -26,7 +28,6 @@
 //     alone if already there.
 
 import { effectiveTeeTime } from '@/lib/events/rules'
-import { formatTeeTime } from '@/lib/utils'
 import { guestSheetName, mightBeSame, readName, sameName, type PersonName } from './names'
 
 // ---- What the two sides say -------------------------------------------------
@@ -50,6 +51,7 @@ export interface AppEvent {
   event_date: string
   tee_time: string
   actual_tee_time: string | null
+  foursomes: number
   host_member_id: string | null
   status: 'scheduled' | 'cancelled' | 'completed'
 }
@@ -126,20 +128,6 @@ interface Spot {
   who: PersonName | null
 }
 
-/** One tee time part way through: what its own slots haven't settled. */
-interface Open {
-  date: string
-  time: string
-  expected: Person[]
-  waiting: Person[]
-  former: Person[]
-  named: Spot[]
-  empties: Spot[]
-  placeholders: number
-  unnamed: number
-  problem: (text: string, kind?: SheetProblem['kind']) => void
-}
-
 const person = (sheet: string | null): Person | null => {
   const read = sheet ? readName(sheet) : null
   return sheet && read ? { ...read, sheet } : null
@@ -177,36 +165,30 @@ export function planSync(input: {
   const changes: SheetChange[] = []
   const problems: SheetProblem[] = []
 
-  const ahead = (date: string, time: string) => date > now.date || (date === now.date && time > now.time)
-  const byKey = new Map<string, { date: string; time: string; events: AppEvent[]; reservations: SheetReservation[] }>()
-  const at = (date: string, time: string) => {
-    const key = `${date} ${time}`
-    const found = byKey.get(key) ?? { date, time, events: [], reservations: [] }
-    byKey.set(key, found)
-    return found
-  }
-  for (const r of input.reservations) if (ahead(r.date, r.time)) at(r.date, r.time).reservations.push(r)
-  for (const e of input.events) {
-    const time = effectiveTeeTime(e).slice(0, 5)
-    if (e.status !== 'completed' && ahead(e.event_date, time)) at(e.event_date, time).events.push(e)
-  }
   const regsBy = new Map<string, AppRegistration[]>()
   for (const r of input.registrations) regsBy.set(r.event_id, [...(regsBy.get(r.event_id) ?? []), r])
 
-  const open: Open[] = []
-  for (const key of [...byKey.keys()].sort()) {
-    const group = byKey.get(key)
-    if (!group) continue
-    const { date, time, reservations } = group
+  const timeOf = (e: AppEvent) => effectiveTeeTime(e).slice(0, 5)
+
+  /** A day's single tee time, or a whole day of several. */
+  const planGroup = (date: string, time: string, events: AppEvent[], reservations: SheetReservation[], foursomes: number) => {
     const problem = (text: string, kind: SheetProblem['kind'] = 'attention') => problems.push({ kind, date, time, text })
-    const scheduled = group.events.filter(e => e.status === 'scheduled')
+    const scheduled = events.filter(e => e.status === 'scheduled')
+    const several = foursomes > 1
 
     // ---- Who the app says is playing, and who it can say no longer is
     const expected: Person[] = []
     const waiting: Person[] = []
     const former: Person[] = []
     let unnamed = 0
-    for (const e of group.events) {
+    // Signed up for two of the day's events, a person still takes one slot.
+    const seen = new Set<string>()
+    const expect = (memberId: string, p: Person) => {
+      const key = `${memberId} ${p.sheet}`
+      if (!seen.has(key)) expected.push(p)
+      seen.add(key)
+    }
+    for (const e of events) {
       const otherHost = !!e.host_member_id && !!captainId && e.host_member_id !== captainId
       if (e.status === 'scheduled' && otherHost && e.host_member_id) {
         problem(`${nameOf(e.host_member_id) ?? 'Someone else'} is hosting. Let the club know it isn't the name in slot 1.`, 'tell')
@@ -218,29 +200,44 @@ export function planSync(input: {
         if (r.status === 'cancelled' || e.status === 'cancelled') { former.push(...all); continue }
         if (r.status === 'waitlisted' || r.awaiting_confirmation) { waiting.push(...all); continue }
         if (r.member_id === captainId) {
-          // Slot 1 is theirs, unless it's standing in for another host.
-          if (otherHost) problem('The name in slot 1 is also signed up as a player here. Check who should be on the tee sheet.')
+          // Slot 1 is theirs, unless it's standing in for another host and
+          // there's no other slot 1 that day.
+          if (otherHost && reservations.length < 2) problem('The name in slot 1 is also signed up as a player here. Check who should be on the tee sheet.')
         } else if (!p.member) {
           problem('A member signed up here has no full name in the app, so was not added.')
         } else {
-          expected.push(p.member)
+          expect(r.member_id, p.member)
         }
-        expected.push(...p.guests)
+        for (const g of p.guests) expect(r.member_id, g)
         unnamed += p.unnamed
       }
     }
 
     if (!reservations.length) {
-      if (scheduled.length) problem('This event is on the calendar, but there is no reservation at this time on the club’s tee sheet.')
-      continue
+      if (scheduled.length) {
+        problem(several
+          ? 'The calendar has events this day, but the club’s tee sheet has no reservations.'
+          : 'This event is on the calendar, but there is no reservation at this time on the club’s tee sheet.')
+      }
+      return
     }
+    if (several && foursomes > reservations.length) {
+      problem(`The calendar has ${foursomes} foursomes this day, but the club’s tee sheet has ${reservations.length} ${reservations.length === 1 ? 'reservation' : 'reservations'}.`)
+    }
+    const eventTimes = new Set(scheduled.map(timeOf))
+    const wrongTime = !several && scheduled.length > 0 && !reservations.some(r => eventTimes.has(r.time))
+    if (wrongTime) problem('This event is on the calendar, but there is no reservation at this time on the club’s tee sheet.')
 
     // ---- The club's slots
     const empties: Spot[] = []
     const named: Spot[] = []
+    const there: PersonName[] = []
     let placeholders = 0
     for (const r of reservations) {
       const base = r.slots.find(s => s.n === 1)?.name.trim() ?? ''
+      // Put in slot 1 by hand: there already, and not written to.
+      const first = readName(base)
+      if (first && take(expected, p => sameName(p, first))) there.push(first)
       for (const slot of [...r.slots].sort((a, b) => a.n - b.n)) {
         if (slot.n === 1) continue
         const state = slotState(slot.name, base)
@@ -250,11 +247,18 @@ export function planSync(input: {
         else named.push(spot)
       }
     }
+    // The calendar's own tee times first; another reservation only where the
+    // day has several foursomes to seat.
+    const onCalendar = (s: Spot) => eventTimes.has(s.r.time)
+    const free = [...empties.filter(onCalendar), ...(several ? empties.filter(s => !onCalendar(s)) : [])]
 
     // ---- Already there
-    for (let i = named.length - 1; i >= 0; i--) {
+    for (let i = 0; i < named.length; i++) {
       const who = named[i]?.who
-      if (who && take(expected, p => sameName(p, who))) named.splice(i, 1)
+      if (who && take(expected, p => sameName(p, who))) {
+        there.push(who)
+        named.splice(i--, 1)
+      }
     }
     // ---- Might be there: say so, and touch neither
     for (let i = named.length - 1; i >= 0; i--) {
@@ -268,49 +272,24 @@ export function planSync(input: {
       problem(`“${spot.slot.name}” on the tee sheet may be ${maybe.sheet} in the app. Neither was changed.`)
       named.splice(i, 1)
     }
-    open.push({ date, time, expected, waiting, former, named, empties, placeholders, unnamed, problem })
-  }
 
-  // ---- At another of the day's tee times: exact matches first, then maybes
-  for (const exact of [true, false]) {
-    for (const here of open) {
-      for (let i = here.expected.length - 1; i >= 0; i--) {
-        const p = here.expected[i]
-        if (!p) continue
-        for (const there of open) {
-          if (there === here || there.date !== here.date) continue
-          const spot = take(there.named, s => {
-            const who = s.who
-            if (!who || there.former.some(f => sameName(f, who))) return false
-            return exact ? sameName(p, who) : mightBeSame(p, who)
-          })
-          if (!spot) continue
-          const at = formatTeeTime(there.time).toUpperCase()
-          if (exact) here.problem(`${p.sheet} is signed up for this tee time but is at ${at} on the tee sheet. Left alone.`, 'tell')
-          else here.problem(`“${spot.slot.name}” at ${at} on the tee sheet may be ${p.sheet}, signed up for this tee time. Neither was changed.`)
-          here.expected.splice(i, 1)
-          break
-        }
-      }
-    }
-  }
-
-  for (const { date, time, expected, waiting, former, named, empties, placeholders, unnamed, problem } of open) {
     // ---- Not signed up
     const freed: Spot[] = []
     for (const spot of named) {
       const who = spot.who
-      if (who && former.some(p => sameName(p, who))) freed.push(spot)
+      // Someone who's playing has a second slot: never ours to choose which.
+      if (who && there.some(p => sameName(p, who))) problem(`“${spot.slot.name}” is on the tee sheet more than once. Left alone.`)
+      else if (who && former.some(p => sameName(p, who))) freed.push(spot)
       else if (who && waiting.some(p => sameName(p, who) || mightBeSame(p, who))) continue
       else problem(`“${spot.slot.name}” is on the tee sheet but not signed up in the app. Left alone.`)
     }
 
     const change = (spot: Spot, to: string, kind: ChangeKind) =>
-      changes.push({ confirmation: spot.r.confirmation, slot: spot.slot.n, from: spot.slot.name, to, kind, date, time })
+      changes.push({ confirmation: spot.r.confirmation, slot: spot.slot.n, from: spot.slot.name, to, kind, date, time: spot.r.time })
 
     // ---- Add the missing
-    for (const p of expected) {
-      const spot = empties.shift()
+    for (const p of wrongTime ? [] : expected) {
+      const spot = free.shift()
       const reuse = spot ? undefined : freed.shift()
       if (spot) change(spot, p.sheet, 'add')
       else if (reuse) change(reuse, p.sheet, 'replace')
@@ -320,13 +299,34 @@ export function planSync(input: {
     for (const spot of freed) change(spot, `${spot.base}/Player ${spot.slot.n}`, 'remove')
 
     // ---- Guests not named yet, one placeholder each
-    for (let i = placeholders; i < unnamed; i++) {
-      const spot = empties.shift()
+    for (let i = placeholders; i < unnamed && !wrongTime; i++) {
+      const spot = free.shift()
       if (spot) change(spot, `${spot.base}/Guest`, 'hold')
       else { problem('A guest without a name yet has no free slot on the tee sheet.'); break }
     }
     if (placeholders > unnamed) {
       problem(`The tee sheet holds ${placeholders} guest ${placeholders === 1 ? 'slot' : 'slots'} but the app has ${unnamed || 'no'} unnamed ${unnamed === 1 ? 'guest' : 'guests'} here. Left alone.`)
+    }
+  }
+
+  const dates = [...new Set([...input.reservations.map(r => r.date), ...input.events.map(e => e.event_date)])]
+  for (const date of dates.filter(d => d >= now.date).sort()) {
+    const reservations = input.reservations
+      .filter(r => r.date === date)
+      .sort((a, b) => a.time.localeCompare(b.time) || a.confirmation.localeCompare(b.confirmation))
+    const events = input.events.filter(e => e.event_date === date && e.status !== 'completed')
+    const times = [...new Set([...reservations.map(r => r.time), ...events.map(timeOf)])].sort()
+    const foursomes = events.reduce((n, e) => n + (e.status === 'scheduled' ? Math.max(1, e.foursomes) : 0), 0)
+    const gone = (time: string) => date === now.date && time <= now.time
+
+    if (foursomes > 1 || reservations.length > 1) {
+      // Under way, the groups already out may be gone from the sheet, and their
+      // players would be read as missing.
+      if (times[0] && !gone(times[0])) planGroup(date, times[0], events, reservations, foursomes)
+      continue
+    }
+    for (const time of times) {
+      if (!gone(time)) planGroup(date, time, events.filter(e => timeOf(e) === time), reservations.filter(r => r.time === time), foursomes)
     }
   }
 
