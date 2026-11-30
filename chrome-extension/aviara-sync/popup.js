@@ -95,6 +95,25 @@ async function run(approvedOnly) {
   }
 }
 
+// Asks the app about the code before a sync spends a minute finding out. A code
+// it accepts gets as far as "400: no tee sheet was sent".
+async function codeProblem(app, code) {
+  const host = new URL(app).host
+  try {
+    const res = await fetch(app + '/api/tee-sheet-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + code },
+      body: '{}',
+      credentials: 'omit',
+    })
+    if (res.status === 400) return ''
+    if (res.status === 401) return host + ' doesn’t know this code. Make a new one at ' + host + '/admin/tee-sheet, paste it here and save.'
+    return host + ' could not check the code (' + res.status + ').'
+  } catch (e) {
+    return host + ' could not be reached.'
+  }
+}
+
 $('check').addEventListener('click', () => run(false))
 $('enter').addEventListener('click', () => run(true))
 $('save').addEventListener('click', async () => {
@@ -106,8 +125,11 @@ $('save').addEventListener('click', async () => {
     last: null,
   })
   await chrome.runtime.sendMessage({ type: 'alarms' })
-  $('saved').textContent = ' Saved.'
-  show()
+  await show()
+  $('saved').textContent = ' Checking the code…'
+  const problem = await codeProblem($('app').value, $('code').value.trim())
+  $('saved').className = problem ? 'bad' : 'good'
+  $('saved').textContent = ' ' + (problem || 'Saved. Connected to ' + new URL($('app').value).host + '.')
 })
 
 chrome.storage.local.get(DEFAULTS).then(s => {
