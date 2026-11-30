@@ -19,6 +19,10 @@ export const dynamic = 'force-dynamic'
 //   admin tells them) and not the waitlist (so a swap doesn't set off a race
 //   for the slot, as Greg asked).
 //
+// Every one of these tells the event's host away from the Captain venue, who
+// books the club themselves (noticeRosterChanged), unless the host made it.
+// At the Captain venue the tee sheet sync picks it up (src/lib/tee-sheet).
+//
 // Who may: canManageEventsAt (admins; the Captain in their community; the
 // venue's hosts).
 
@@ -30,7 +34,7 @@ import { loadActor } from '@/lib/communities/actor'
 import { canManageEventsAt } from '@/lib/communities/permissions'
 import { validateUUID } from '@/lib/validation'
 import { nameOrEmail } from '@/lib/utils'
-import { noticeJoined, noticeRequestAnswered } from '@/lib/events/notify'
+import { noticeJoined, noticeRequestAnswered, noticeRosterChanged } from '@/lib/events/notify'
 import { answerLateRequest, EVENT_ACTION_MESSAGES } from '@/lib/events/join'
 import type { EventRow } from '@/lib/events/rules'
 import type { AuthContext } from '@/lib/auth/types'
@@ -107,13 +111,14 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     .maybeSingle()
 
   if (existing?.status === 'joined') return NextResponse.json({ error: 'That member is already signed up.' }, { status: 409 })
-  const { error } = existing
+  const { data: saved, error } = existing
     // Off the waitlist and in.
-    ? await admin.from('event_registrations').update({ status: 'joined', awaiting_confirmation: false, joined_at: new Date().toISOString(), guests: guestNames.length, guest_names: guestNames }).eq('id', existing.id)
-    : await admin.from('event_registrations').insert({ event_id: auth.event.id, member_id: memberId, guests: guestNames.length, guest_names: guestNames, status: 'joined' })
+    ? await admin.from('event_registrations').update({ status: 'joined', awaiting_confirmation: false, joined_at: new Date().toISOString(), guests: guestNames.length, guest_names: guestNames }).eq('id', existing.id).select('id').single()
+    : await admin.from('event_registrations').insert({ event_id: auth.event.id, member_id: memberId, guests: guestNames.length, guest_names: guestNames, status: 'joined' }).select('id').single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   void noticeJoined(admin, auth.event, memberId)
+  if (saved) void noticeRosterChanged(admin, auth.event, saved.id as string, 'joined', ctx.memberId)
   return NextResponse.json({ added: true })
 })
 
@@ -132,6 +137,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   if (!result.ok) return NextResponse.json({ error: EVENT_ACTION_MESSAGES[result.error] }, { status: 409 })
 
   void noticeRequestAnswered(admin, auth.event, memberId, decision)
+  void noticeRosterChanged(admin, auth.event, result.value.id, decision === 'confirm' ? 'joined' : 'cancelled', ctx.memberId)
   return NextResponse.json({ [decision === 'confirm' ? 'confirmed' : 'declined']: true })
 })
 
@@ -143,6 +149,13 @@ export const DELETE = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const memberId = req.nextUrl.searchParams.get('member_id') ?? ''
   if (!validateUUID(memberId, 'member_id').valid) return NextResponse.json({ error: 'Pick a member.' }, { status: 400 })
 
+  const { data: existing } = await admin
+    .from('event_registrations')
+    .select('status')
+    .eq('event_id', auth.event.id)
+    .eq('member_id', memberId)
+    .neq('status', 'cancelled')
+    .maybeSingle()
   const { data, error } = await admin
     .from('event_registrations')
     .update({ status: 'cancelled', cancelled_at: new Date().toISOString(), cancelled_by: ctx.memberId })
@@ -151,6 +164,10 @@ export const DELETE = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     .neq('status', 'cancelled')
     .select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!data?.length) return NextResponse.json({ error: 'That member isn’t signed up.' }, { status: 404 })
+  const removed = data?.[0]
+  if (!removed) return NextResponse.json({ error: 'That member isn’t signed up.' }, { status: 404 })
+
+  // Someone on the waitlist held no slot, so the host has nothing to change.
+  if (existing?.status === 'joined') void noticeRosterChanged(admin, auth.event, removed.id as string, 'cancelled', ctx.memberId)
   return NextResponse.json({ removed: true })
 })

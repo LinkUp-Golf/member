@@ -41,6 +41,7 @@ const NAV_GROUPS = [
     label: 'Golf',
     items: [
       { href: '/admin/calendar',         label: 'Calendar',          icon: '▪' },
+      { href: '/admin/tee-sheet',        label: 'Tee Sheet',         icon: '▪', badge: true },
       { href: '/admin/golf-events',      label: 'Courses',           icon: '▪', badge: true },
       ...(FEATURES.FOCUS_LINKUPS ? [{ href: '/admin/focus-linkups', label: 'Focus LinkUps', icon: '▪' as const }] : []),
     ],
@@ -61,6 +62,7 @@ function NavContent({
   golfEventsCount,
   partnerApplicationsCount,
   hostsCount,
+  teeSheetCount,
   activeCourses,
   user,
   onNavigate,
@@ -71,6 +73,7 @@ function NavContent({
   golfEventsCount: number
   partnerApplicationsCount: number
   hostsCount: number
+  teeSheetCount: number
   activeCourses: { id: string; name: string }[]
   user: { email: string }
   onNavigate?: () => void
@@ -124,6 +127,8 @@ function NavContent({
                   ? partnerApplicationsCount
                   : item.href.includes('/admin/hosts')
                   ? hostsCount
+                  : item.href.includes('tee-sheet')
+                  ? teeSheetCount
                   : 0
                 : 0
 
@@ -245,6 +250,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [golfEventsCount, setGolfEventsCount] = useState(0)
   const [partnerApplicationsCount, setPartnerApplicationsCount] = useState(0)
   const [hostsCount, setHostsCount] = useState(0)
+  const [teeSheetCount, setTeeSheetCount] = useState(0)
   const [activeCourses, setActiveCourses] = useState<{ id: string; name: string }[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerMounted, setDrawerMounted] = useState(false)
@@ -318,6 +324,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (isAdmin) fetchCounts()
   }, [isAdmin, fetchCounts])
 
+  // What the last tee sheet sync left for somebody to settle.
+  useEffect(() => {
+    if (!isAdmin) return
+    fetch('/api/admin/tee-sheet?count=1')
+      .then(res => (res.ok ? res.json() : null))
+      .then(json => { if (json) setTeeSheetCount(json.open ?? 0) })
+      .catch(() => {})
+  }, [isAdmin, pathname])
+
   // Animate drawer open/close
   useEffect(() => {
     if (drawerOpen) {
@@ -376,6 +391,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           golfEventsCount={golfEventsCount}
           partnerApplicationsCount={partnerApplicationsCount}
                   hostsCount={hostsCount}
+                  teeSheetCount={teeSheetCount}
           activeCourses={activeCourses}
           user={{ email }}
         />
@@ -424,6 +440,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               golfEventsCount={golfEventsCount}
               partnerApplicationsCount={partnerApplicationsCount}
                   hostsCount={hostsCount}
+                  teeSheetCount={teeSheetCount}
               activeCourses={activeCourses}
               user={{ email }}
               onNavigate={() => setDrawerOpen(false)}

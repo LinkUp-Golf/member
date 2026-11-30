@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { width: 360px; margin: 0; padding: 16px; font: 14px/1.4 system-ui, sans-serif; color: #1f2937; }
+      h1 { margin: 0 0 8px; font-size: 16px; }
+      button { padding: 8px 14px; border: 0; border-radius: 8px; background: #14532d; color: #fff; font: inherit; cursor: pointer; }
+      button.quiet { background: #e5e7eb; color: #1f2937; }
+      button:disabled { opacity: .5; cursor: default; }
+      .row { display: flex; gap: 8px; margin: 10px 0; }
+      #status { margin: 8px 0; }
+      .bad { color: #b91c1c; }
+      .good { color: #15803d; }
+      ul { margin: 4px 0 8px; padding: 0; list-style: none; max-height: 220px; overflow: auto; }
+      li { padding: 4px 0; border-bottom: 1px solid #f3f4f6; overflow-wrap: anywhere; }
+      li span { display: block; font-size: 12px; color: #6b7280; }
+      h2 { margin: 8px 0 0; font-size: 13px; }
+      label { display: block; margin: 8px 0; }
+      input[type='password'], select { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
+      small { display: block; color: #6b7280; }
+    </style>
+  </head>
+  <body>
+    <h1>Aviara tee sheet sync</h1>
+    <div class="row">
+      <button id="check">Check now</button>
+      <button id="enter" hidden></button>
+    </div>
+    <div id="status" role="status"></div>
+    <div id="lists"></div>
+    <details id="setup">
+      <summary>Settings</summary>
+      <label>Code from Admin → Tee Sheet
+        <input id="code" type="password" autocomplete="off" />
+      </label>
+      <label>App
+        <select id="app">
+          <option value="https://app.linkup.golf">app.linkup.golf</option>
+          <option value="https://app-dev.linkup.golf">app-dev.linkup.golf (staging: check only)</option>
+        </select>
+      </label>
+      <label><input id="auto" type="checkbox" /> Enter changes automatically
+        <small>Off: the 3-hourly sync only checks, and you click to enter.</small>
+      </label>
+      <label><input id="keep" type="checkbox" /> Keep me signed in to Aviara while Chrome is open
+        <small>Keep one Aviara tab open. Aviara signs you out after 20 idle minutes, which stops the sync; this reloads the tab every 10. Leave this off on a computer other people use.</small>
+      </label>
+      <button id="save" class="quiet">Save</button>
+      <span id="saved"></span>
+    </details>
+    <script src="popup.js"></script>
+  </body>
+</html>
