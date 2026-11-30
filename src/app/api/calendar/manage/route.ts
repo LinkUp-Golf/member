@@ -21,11 +21,13 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canManageEventsAt } from '@/lib/communities/permissions'
 import { exceedsDailyCap, parseEventInput, parseTime } from '@/lib/events/input'
-import { hostOptionsByVenue, manageableVenues, memberNames, postedSlotsByDate } from '@/lib/events/manage'
+import { captainHosts, hostOptionsByVenue, manageableVenues, memberNames, postedSlotsByDate } from '@/lib/events/manage'
 import { takenSlots, totalSlots, type EventRow, type RegistrationRow } from '@/lib/events/rules'
 import { planSeries, seriesProblem } from '@/lib/events/series'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
+
+type ListedReg = Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'> & { event_id: string; guest_names: string[] | null }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -53,11 +55,11 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
   const ids = (events ?? []).map(e => e.id as string)
   const { data: regs } = ids.length
-    ? await admin.from('event_registrations').select('event_id, member_id, guests, status, awaiting_confirmation').in('event_id', ids)
-    : { data: [] as Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'>[] & { event_id: string }[] }
+    ? await admin.from('event_registrations').select('event_id, member_id, guests, guest_names, status, awaiting_confirmation').in('event_id', ids).order('joined_at')
+    : { data: [] as ListedReg[] }
 
-  const regsByEvent = new Map<string, Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'>[]>()
-  for (const r of (regs ?? []) as (Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'> & { event_id: string })[]) {
+  const regsByEvent = new Map<string, ListedReg[]>()
+  for (const r of (regs ?? []) as ListedReg[]) {
     const list = regsByEvent.get(r.event_id) ?? []
     list.push(r)
     regsByEvent.set(r.event_id, list)
@@ -65,7 +67,17 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
   const hostOptions = await hostOptionsByVenue(admin, venues)
   const hostIds = [...new Set((events ?? []).map(e => e.host_member_id).filter((h): h is string => !!h))]
-  const names = await memberNames(admin, hostIds)
+  const playerIds = ((regs ?? []) as ListedReg[]).filter(r => r.status !== 'cancelled').map(r => r.member_id)
+  const allIds = [...new Set([...hostIds, ...playerIds])]
+  const names = new Map<string, string>()
+  for (let i = 0; i < allIds.length; i += 100) (await memberNames(admin, allIds.slice(i, i + 100))).forEach((v, k) => names.set(k, v))
+  // Who a new event starts with: the Captain at theirs, else the only host there is.
+  const captains = await captainHosts(admin)
+  const captainIds = new Set(captains.values())
+  const defaultHosts = Object.fromEntries(venues.map(v => {
+    const others = (hostOptions[v.id] ?? []).filter(p => !captainIds.has(p.id))
+    return [v.id, captains.get(v.id) ?? (others.length === 1 ? others[0]?.id ?? '' : '')]
+  }))
   const venueName = new Map(venues.map(v => [v.id, v.name]))
 
   return NextResponse.json({
@@ -80,12 +92,21 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         slots_total: totalSlots(e as EventRow),
         slots_taken: takenSlots(e as EventRow, list),
         waitlisted: list.filter(r => r.status === 'waitlisted').length,
+        players: list
+          .filter(r => r.status !== 'cancelled' && r.member_id !== e.host_member_id)
+          .map(r => ({
+            name: names.get(r.member_id) ?? 'Member',
+            guests: Array.from({ length: Math.max(0, r.guests) }, (_, n) => r.guest_names?.[n] || 'Guest'),
+            waitlisted: r.status === 'waitlisted',
+            tentative: !!r.awaiting_confirmation,
+          })),
         // Late requests (under 72 hours out) waiting on an admin's answer.
         to_confirm: list.filter(r => r.status === 'joined' && r.awaiting_confirmation).length,
       }
     }),
     venues: venues.map(v => ({ id: v.id, name: v.name, max_players_per_day: v.max_players_per_day })),
     hostOptions,
+    defaultHosts,
   })
 })
 
