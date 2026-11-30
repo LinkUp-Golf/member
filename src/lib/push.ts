@@ -22,6 +22,13 @@ import { MY_BOOKINGS_PATH } from '@/lib/constants'
 import type { PayoutMethod } from '@/types'
 
 /** "A", "A and B", "A, B and C" — names as they read in a sentence. */
+/** "Now playing, 3 of 4: …" for a roster alert. */
+function playingLine(players: string[], slots: number): string {
+  return players.length
+    ? `Now playing, ${players.length} of ${slots}: ${listNames(players)}.`
+    : `Nobody is signed up now (${slots} slots).`
+}
+
 export function listNames(names: string[]): string {
   const clean = names.map(n => n.trim()).filter(Boolean)
   if (clean.length <= 1) return clean[0] ?? ''
@@ -439,6 +446,9 @@ export const NotificationTemplates = {
 
   // A slot was taken or given up, so the club's tee sheet has to change. The
   // whole list of players goes with it, to check the tee sheet against.
+  // hostName is set where the event's host books the club themselves (anywhere
+  // but the Captain venue): they get eventRosterChangedForHost, and this copy
+  // says so rather than asking the admin to make the entry.
   eventRosterChangedForAdmins: (
     change: 'joined' | 'cancelled',
     d: {
@@ -451,26 +461,110 @@ export const NotificationTemplates = {
       slots: number
       /** The sign-up's id: each change keeps its own notification on the phone. */
       key: string
+      hostName?: string | null
+      /** The Captain venue's to-do list is where the entry is ticked off. */
+      onTeeSheetList?: boolean
     },
   ): PushPayload => {
     const joined = change === 'joined'
     const who = listNames([d.memberName, ...d.guestNames.map(g => `${g} (guest)`)])
+    const playing = playingLine(d.players, d.slots)
+    const tail = {
+      url: d.onTeeSheetList ? '/admin/tee-sheet' : '/admin/calendar',
+      tag: `event-roster-${change}:${d.key}`,
+      cta: d.onTeeSheetList ? 'Open the tee sheet list' : 'Open Admin → Calendar',
+    }
+    if (d.hostName) {
+      return {
+        title: `${d.memberName} ${joined ? 'signed up' : 'cancelled'}`,
+        body: `${who} ${joined ? 'signed up for' : 'cancelled'} ${d.courseName} on ${d.date} at ${d.time}. ${d.hostName} is hosting and has been told. ${playing}`,
+        subject: `${joined ? 'Sign-up' : 'CANCELLED'}: ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
+        ...tail,
+      }
+    }
     return {
       title: `Tee sheet: ${joined ? 'add' : 'remove'} ${d.memberName}`,
       body: [
         joined
           ? `Add ${who} to the tee sheet at ${d.courseName} on ${d.date} at ${d.time}. They just signed up.`
           : `Take ${who} off the tee sheet at ${d.courseName} on ${d.date} at ${d.time}. They just cancelled.`,
-        d.players.length
-          ? `Now playing, ${d.players.length} of ${d.slots}: ${listNames(d.players)}.`
-          : `Nobody is signed up now (${d.slots} slots).`,
+        playing,
       ].join(' '),
-      url: '/admin/calendar',
-      tag: `event-roster-${change}:${d.key}`,
       subject: `Tee sheet: ${joined ? 'add' : 'REMOVE'} ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
-      cta: 'Open Admin → Calendar',
+      ...tail,
     }
   },
+
+  // The host of an event away from the Captain venue: they make the booking
+  // with the club themselves (Greg, 2026-11-29). 'pending' is a late request,
+  // held until LinkUp confirms it.
+  eventRosterChangedForHost: (
+    change: 'joined' | 'cancelled' | 'pending',
+    d: {
+      memberName: string
+      guestNames: string[]
+      courseName: string
+      date: string
+      time: string
+      players: string[]
+      slots: number
+      key: string
+    },
+  ): PushPayload => {
+    const who = listNames([d.memberName, ...d.guestNames.map(g => `${g} (guest)`)])
+    const round = `${d.courseName} on ${d.date} at ${d.time}`
+    const says = {
+      joined: {
+        title: `${d.memberName} joined your event`,
+        line: `${who} signed up for your event at ${round}. Please add them to your booking with the club.`,
+        subject: `${d.memberName} joined your event at ${d.courseName}, ${d.date}`,
+      },
+      cancelled: {
+        title: `${d.memberName} is off your event`,
+        line: `${who} is no longer playing in your event at ${round}. Please take them off your booking with the club.`,
+        subject: `${d.memberName} is off your event at ${d.courseName}, ${d.date}`,
+      },
+      pending: {
+        title: `${d.memberName} asked to join your event`,
+        line: `${who} asked to join your event at ${round}, less than 72 hours out. It's tentative: we'll tell you when it's confirmed or cancelled.`,
+        subject: `Tentative: ${d.memberName} asked to join your event at ${d.courseName}, ${d.date}`,
+      },
+    }[change]
+    return {
+      title: says.title,
+      body: `${says.line} ${playingLine(d.players, d.slots)}`,
+      url: '/calendar',
+      tag: `event-roster-host-${change}:${d.key}`,
+      subject: says.subject,
+      cta: 'Open the calendar',
+    }
+  },
+
+  // The Captain venue's tee sheet still has changes to enter (the to-do list,
+  // src/lib/tee-sheet). Repeated through the day until the list is empty.
+  teeSheetReminder: (lines: string[]): PushPayload => {
+    const shown = lines.slice(0, 12)
+    const more = lines.length - shown.length
+    const count = `${lines.length} tee sheet ${lines.length === 1 ? 'change' : 'changes'}`
+    return {
+      title: `${count} to enter`,
+      body: `Not entered at the club yet: ${shown.join('; ')}${more > 0 ? `; and ${more} more` : ''}.`,
+      url: '/admin/tee-sheet',
+      tag: 'tee-sheet-reminder',
+      subject: `${count} still to enter at the club`,
+      cta: 'Open the tee sheet list',
+    }
+  },
+
+  // The list couldn't be read, which is not the same as having nothing on it.
+  teeSheetCheckFailed: (): PushPayload => ({
+    title: 'Tee sheet check failed',
+    body: 'The app could not check which tee sheet changes are still to enter. Please compare Admin → Calendar with the club yourself until this is fixed.',
+    url: '/admin/tee-sheet',
+    tag: 'tee-sheet-check-failed',
+    subject: 'The tee sheet list could not be checked',
+    cta: 'Open the tee sheet list',
+  }),
 
   eventRequestConfirmed: (courseName: string, date: string, time: string): PushPayload => ({
     title: 'Your booking is confirmed',

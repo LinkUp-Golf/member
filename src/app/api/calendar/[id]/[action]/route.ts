@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic'
 // Joining (a slot, not the waitlist) and claiming send the tentative or
 // confirmed notice — or, less than 72 hours before the tee time, mark the
 // slot awaiting_confirmation and send the late-request notice to the member
-// and the admins. Cancelling a slot tells the waitlist. The admins hear of every
-// slot taken or given up, to keep the club's tee sheet right. Not yet: invoicing
+// and the admins. Cancelling a slot tells the waitlist. The admins, and
+// the host away from the Captain venue, hear of every slot taken or given up. Not yet: invoicing
 // a late cancellation — cancelling on 'policy' terms is recorded but not
 // invoiced (the policy is off while STRIPE_SECRET_KEY is unset).
 
@@ -49,6 +49,7 @@ async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, event
   }
   if (reg.awaiting_confirmation) {
     void noticeLateRequest(admin, loaded.event, reg.member_id)
+    void noticeRosterChanged(admin, loaded.event, reg.id, 'pending')
     return
   }
   void noticeJoined(admin, loaded.event, reg.member_id)

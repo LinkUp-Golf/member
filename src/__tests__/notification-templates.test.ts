@@ -98,6 +98,28 @@ describe('tee sheet alerts to admins', () => {
     expect(p.body).toContain('Now playing, 3 of 8: Greg Lipper (host), Felix Example and Sam Guest (guest).')
   })
 
+  it('names the host who is handling it, and does not ask the admin to', () => {
+    const p = NotificationTemplates.eventRosterChangedForAdmins('joined', { ...details, hostName: 'Pat Host' })
+    expect(p.body).toContain('Pat Host is hosting and has been told')
+    expect(p.subject).not.toContain('Tee sheet')
+  })
+
+  it("tells the host in the member app, not on an admin screen they can't open", () => {
+    for (const change of ['joined', 'cancelled', 'pending'] as const) {
+      const p = NotificationTemplates.eventRosterChangedForHost(change, details)
+      expect(p.url).toBe('/calendar')
+      expect(p.body).toContain('Felix Example')
+      expect(p.subject).not.toBe(p.title)
+    }
+    expect(NotificationTemplates.eventRosterChangedForHost('pending', details).body).toContain('tentative')
+  })
+
+  it('lists what is still to enter, and says how many it left out', () => {
+    const p = NotificationTemplates.teeSheetReminder(Array.from({ length: 15 }, (_, i) => `Add P${i}`))
+    expect(p.title).toBe('15 tee sheet changes to enter')
+    expect(p.body).toContain('and 3 more')
+  })
+
   it('says who to take off', () => {
     const p = NotificationTemplates.eventRosterChangedForAdmins('cancelled', { ...details, players: [] })
     expect(p.subject).toContain('REMOVE Felix Example')

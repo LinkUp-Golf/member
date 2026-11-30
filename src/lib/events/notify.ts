@@ -139,39 +139,73 @@ export function noticeCancelled(admin: AdminClient, event: EventRow): Promise<vo
 }
 
 /**
- * To the admins: a member took a slot, or gave one up, so the club's tee sheet
- * has to change. Every one of them, at every venue: the club only knows what
- * somebody enters there (Greg, 2026-11-29, after two sign-ups were missed).
- * A late request has its own notice instead (noticeLateRequest).
+ * A member took a slot, or gave one up, so the club's tee sheet has to change:
+ * the club only knows what somebody enters there (Greg, 2026-11-29, after two
+ * sign-ups were missed).
+ *
+ *   * The admins hear of every one, at every venue.
+ *   * Away from the Captain venue the event's host hears too, since they make
+ *     their own booking with the club. At the Captain venue (Aviara) Greg makes
+ *     the entries whoever hosts, so the host isn't told.
+ *
+ * A late request ('pending') goes to the host only: the admins have
+ * noticeLateRequest. So does a change an admin made (`byMemberId`), which the
+ * admin already knows about.
  */
 export function noticeRosterChanged(
   admin: AdminClient,
   event: EventRow,
   registrationId: string,
-  change: 'joined' | 'cancelled',
+  change: 'joined' | 'cancelled' | 'pending',
+  byMemberId?: string,
 ): Promise<void> {
   return run(`roster_${change}`, event.id, async () => {
-    const [d, { data: reg }, { data: joined }] = await Promise.all([
+    const [d, { data: reg }, { data: joined }, { data: captainOf, error: captainError }] = await Promise.all([
       describe(admin, event),
       admin.from('event_registrations').select('member_id, guest_names').eq('id', registrationId).maybeSingle(),
-      admin.from('event_registrations').select('member_id, guest_names').eq('event_id', event.id).eq('status', 'joined').order('joined_at'),
+      admin.from('event_registrations').select('member_id, guest_names, awaiting_confirmation').eq('event_id', event.id).eq('status', 'joined').order('joined_at'),
+      admin.from('communities').select('id').eq('captain_venue_id', event.course_id).limit(1),
     ])
     const playing = (joined ?? []).filter(r => r.member_id !== event.host_member_id)
     const ids = [reg?.member_id, event.host_member_id, ...playing.map(r => r.member_id)].filter(Boolean) as string[]
     const names = await memberNames(admin, [...new Set(ids)])
     const name = (id: string) => names.get(id) ?? 'Member'
-    await notifyAdmins(NotificationTemplates.eventRosterChangedForAdmins(change, {
+    const atCaptainVenue = !captainError && !!captainOf?.length
+    const host = atCaptainVenue ? null : event.host_member_id
+    const details = {
       memberName: reg ? name(reg.member_id) : 'A member',
-      guestNames: reg?.guest_names ?? [],
+      guestNames: (reg?.guest_names ?? []) as string[],
       courseName: d.venue,
       date: d.date,
       time: d.time,
       players: [
         ...(event.host_member_id ? [`${name(event.host_member_id)} (host)`] : []),
-        ...playing.flatMap(r => [name(r.member_id), ...((r.guest_names ?? []) as string[]).map(g => `${g} (guest)`)]),
+        ...playing.flatMap(r => [
+          r.awaiting_confirmation ? `${name(r.member_id)} (tentative)` : name(r.member_id),
+          ...((r.guest_names ?? []) as string[]).map(g => `${g} (guest)`),
+        ]),
       ],
       slots: totalSlots(event),
       key: registrationId,
-    }))
+    }
+
+    const sends: Promise<unknown>[] = []
+    if (change !== 'pending' && !byMemberId) {
+      sends.push(notifyAdmins(NotificationTemplates.eventRosterChangedForAdmins(change, {
+        ...details,
+        hostName: host ? name(host) : null,
+        onTeeSheetList: atCaptainVenue,
+      })))
+    }
+    if (host && host !== byMemberId && !(await isAdmin(admin, host))) {
+      sends.push(notifyMember(host, NotificationTemplates.eventRosterChangedForHost(change, details)))
+    }
+    await Promise.all(sends)
   })
+}
+
+/** A host who is an admin already gets the admins' copy. Unreadable = send both. */
+async function isAdmin(admin: AdminClient, memberId: string): Promise<boolean> {
+  const { data } = await admin.from('members').select('is_admin').eq('id', memberId).maybeSingle()
+  return data?.is_admin === true
 }
