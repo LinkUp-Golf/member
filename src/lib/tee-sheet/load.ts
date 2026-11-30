@@ -67,7 +67,7 @@ export async function buildPlan(
   const events = must<AppEvent>(
     await admin
       .from('events')
-      .select('id, event_date, tee_time, actual_tee_time, host_member_id, status')
+      .select('id, event_date, tee_time, actual_tee_time, foursomes, host_member_id, status')
       .eq('course_id', venue.id)
       .gte('event_date', clock.date)
       .limit(MAX_ROWS),
