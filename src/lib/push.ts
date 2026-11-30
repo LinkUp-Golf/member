@@ -471,28 +471,27 @@ export const NotificationTemplates = {
     const joined = change === 'joined'
     const who = listNames([d.memberName, ...d.guestNames.map(g => `${g} (guest)`)])
     const playing = playingLine(d.players, d.slots)
+    // Worded like a booking, not a chore: "Tee sheet: add ..." got overlooked.
     const tail = {
+      title: `${joined ? 'New booking' : 'Cancelled'}: ${d.memberName}`,
+      subject: `${joined ? 'NEW BOOKING' : 'CANCELLED'}: ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
       url: d.atSyncedVenue ? '/admin/tee-sheet' : '/admin/calendar',
       tag: `event-roster-${change}:${d.key}`,
       cta: d.atSyncedVenue ? 'Open Admin → Tee Sheet' : 'Open Admin → Calendar',
     }
     if (d.hostName || d.autoEntered) {
       return {
-        title: `${d.memberName} ${joined ? 'signed up' : 'cancelled'}`,
         body: `${who} ${joined ? 'signed up for' : 'cancelled'} ${d.courseName} on ${d.date} at ${d.time}. ${d.hostName ? `${d.hostName} is hosting and has been told.` : `The next sync will ${joined ? 'add them to' : 'take them off'} the tee sheet.`} ${playing}`,
-        subject: `${joined ? 'Sign-up' : 'CANCELLED'}: ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
         ...tail,
       }
     }
     return {
-      title: `Tee sheet: ${joined ? 'add' : 'remove'} ${d.memberName}`,
       body: [
         joined
           ? `Add ${who} to the tee sheet at ${d.courseName} on ${d.date} at ${d.time}. They just signed up.`
           : `Take ${who} off the tee sheet at ${d.courseName} on ${d.date} at ${d.time}. They just cancelled.`,
         playing,
       ].join(' '),
-      subject: `Tee sheet: ${joined ? 'add' : 'REMOVE'} ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
       ...tail,
     }
   },

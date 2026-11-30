@@ -93,7 +93,7 @@ describe('tee sheet alerts to admins', () => {
 
   it('says who to add, where and when, and who is playing now', () => {
     const p = NotificationTemplates.eventRosterChangedForAdmins('joined', details)
-    expect(p.subject).toBe('Tee sheet: add Felix Example, Aviara, Sunday, December 6 at 12:08 PM')
+    expect(p.subject).toBe('NEW BOOKING: Felix Example, Aviara, Sunday, December 6 at 12:08 PM')
     expect(p.body).toContain('Add Felix Example and Sam Guest (guest) to the tee sheet')
     expect(p.body).toContain('Now playing, 3 of 8: Greg Lipper (host), Felix Example and Sam Guest (guest).')
   })
@@ -101,7 +101,7 @@ describe('tee sheet alerts to admins', () => {
   it('names the host who is handling it, and does not ask the admin to', () => {
     const p = NotificationTemplates.eventRosterChangedForAdmins('joined', { ...details, hostName: 'Pat Host' })
     expect(p.body).toContain('Pat Host is hosting and has been told')
-    expect(p.subject).not.toContain('Tee sheet')
+    expect(p.body).not.toContain('tee sheet')
   })
 
   it("tells the host in the member app, not on an admin screen they can't open", () => {
@@ -117,7 +117,7 @@ describe('tee sheet alerts to admins', () => {
   it('asks nobody to enter what the sync is entering', () => {
     const p = NotificationTemplates.eventRosterChangedForAdmins('joined', { ...details, atSyncedVenue: true, autoEntered: true })
     expect(p.body).toContain('The next sync will add them to the tee sheet')
-    expect(p.subject).not.toContain('Tee sheet: add')
+    expect(p.body).not.toContain('Add Felix')
   })
 
   it('lists what needs somebody, and says how many it left out', () => {
@@ -134,7 +134,8 @@ describe('tee sheet alerts to admins', () => {
 
   it('says who to take off', () => {
     const p = NotificationTemplates.eventRosterChangedForAdmins('cancelled', { ...details, players: [] })
-    expect(p.subject).toContain('REMOVE Felix Example')
+    expect(p.subject).toBe('CANCELLED: Felix Example, Aviara, Sunday, December 6 at 12:08 PM')
+    expect(p.body).toContain('Take Felix Example')
     expect(p.body).toContain('Nobody is signed up now')
   })
 
