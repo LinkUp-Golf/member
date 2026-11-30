@@ -34,6 +34,7 @@ const PUBLIC_ROUTES = [
   '/api/auth/signout',            // clears session cookie server-side
   '/api/version',                 // which build is deployed (UpdateWatcher); a commit hash, nothing more
   '/api/webhooks',                // GHL and Resend webhooks: secured by signature, not session
+  '/api/tee-sheet-sync',          // the Chrome extension: checks its own code (src/lib/tee-sheet/sync.ts)
   '/api/email/unsubscribe',       // reached from an inbox; the signed token is the only credential
   // Vercel calls crons with `Authorization: Bearer <CRON_SECRET>` and no
   // session, so a cron behind the sign-in redirect never runs. The route checks

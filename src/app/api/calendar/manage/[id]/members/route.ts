@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic'
 //
 // Every one of these tells the event's host away from the Captain venue, who
 // books the club themselves (noticeRosterChanged), unless the host made it.
-// At the Captain venue it appears on Admin → Tee Sheet instead.
+// At the Captain venue the tee sheet sync picks it up (src/lib/tee-sheet).
 //
 // Who may: canManageEventsAt (admins; the Captain in their community; the
 // venue's hosts).

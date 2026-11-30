@@ -324,8 +324,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (isAdmin) fetchCounts()
   }, [isAdmin, fetchCounts])
 
-  // Changes still to enter on the club's tee sheet: on every screen change, so
-  // a sign-up that came in since the last one shows.
+  // What the last tee sheet sync left for somebody to settle.
   useEffect(() => {
     if (!isAdmin) return
     fetch('/api/admin/tee-sheet?count=1')

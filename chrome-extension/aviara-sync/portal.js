@@ -1,0 +1,124 @@
+// What the sync does on the Aviara portal (EZLinks), run inside one of its own
+// pages so it uses the signed-in session. Three things only: list the
+// reservations, read one, and change the name in one slot. It uses the portal's
+// own player-name request; it has no code to book, move or cancel anything.
+//
+// Every function answers { ok: true, ... } or { ok: false, reason }, where
+// reason is one the app knows: signed_out, blocked, unreadable, error.
+
+;(function () {
+  const COURSE_ID = 4790
+
+  function fail(reason, detail) {
+    return { ok: false, reason, detail: detail || '' }
+  }
+
+  async function call(path, body) {
+    let res
+    try {
+      res = await fetch(path, {
+        method: body ? 'POST' : 'GET',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+    } catch (e) {
+      return fail('error', 'The portal could not be reached.')
+    }
+    if (res.status === 401) return fail('signed_out')
+    if (res.status === 403 || res.status === 429 || res.status === 503) return fail('blocked', 'HTTP ' + res.status)
+    if (!res.ok) return fail('unreadable', 'HTTP ' + res.status)
+    try {
+      return { ok: true, data: await res.json() }
+    } catch (e) {
+      return fail('blocked', 'The portal did not answer with data.')
+    }
+  }
+
+  // Signed out, the portal answers normally with no name and no reservations.
+  async function orders() {
+    const r = await call('/api/account/ordershistory')
+    if (!r.ok) return r
+    const list = r.data && r.data.FutureOrders
+    if (!Array.isArray(list)) return fail('unreadable', 'No list of reservations.')
+    if (!r.data.ReservationName) return fail('signed_out')
+    return {
+      ok: true,
+      orders: list
+        .filter(o => o.CourseID === COURSE_ID)
+        .map(o => ({ confirmation: String(o.ConfirmationNumber), sponsor: o.AffiliateSponsorID })),
+    }
+  }
+
+  async function info(confirmation) {
+    const r = await call('/api/account/getreservationinfo?p=' + encodeURIComponent(confirmation))
+    if (!r.ok) return r
+    const items = r.data && r.data.Success === true ? r.data.ReservationItems : null
+    const readable =
+      Array.isArray(items) &&
+      items.length > 0 &&
+      items.every(i => Number.isInteger(i.SlotNumber) && typeof i.SlotName === 'string' && i.TeeTime === items[0].TeeTime) &&
+      items.some(i => i.SlotNumber === 1 && i.SlotName.trim())
+    return readable ? { ok: true, items } : fail('unreadable', 'Reservation ' + confirmation)
+  }
+
+  async function reservation(confirmation) {
+    const r = await info(confirmation)
+    if (!r.ok) return r
+    return {
+      ok: true,
+      reservation: {
+        confirmation,
+        tee_time: r.items[0].TeeTime,
+        slots: r.items.map(i => ({ n: i.SlotNumber, name: i.SlotName })),
+      },
+    }
+  }
+
+  const same = (a, b) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
+
+  // "Last, First", or the portal's own "Lipper, Greg/Player 2" and ".../Guest".
+  const NAME = /^[\p{L}\p{M}'’. -]+, [\p{L}\p{M}'’. -]+$/u
+  function mayWrite(to, captain, slot) {
+    return to.length <= 80 && (NAME.test(to) || to === captain + '/Player ' + slot || to === captain + '/Guest')
+  }
+
+  // `stop` means the whole sync should end, not just this change.
+  async function apply(change, sponsor, teeTime) {
+    if (!Number.isInteger(change.slot) || change.slot < 2 || change.slot > 4) return { ok: false, error: 'Not a player slot.' }
+    const before = await info(change.confirmation)
+    if (!before.ok) return { ok: false, stop: before.reason, error: 'Could not read the reservation first.' }
+    if (before.items[0].TeeTime !== teeTime) return { ok: false, error: 'The reservation has moved.' }
+    const captain = before.items.find(i => i.SlotNumber === 1)
+    const slot = before.items.find(i => i.SlotNumber === change.slot)
+    if (!slot || slot.SlotName !== change.from) return { ok: false, error: 'The slot changed in the meantime.' }
+    if (!mayWrite(change.to, captain.SlotName.trim(), change.slot)) return { ok: false, error: 'Not a name this may enter.' }
+
+    const sent = await call('/api/account/updatereservationinfo', {
+      ConfirmID: Number(change.confirmation),
+      SlotName: change.to,
+      PlayerContactID: captain.PlayerContactID,
+      SlotNumber: change.slot,
+      SponsorID: sponsor,
+    })
+    const after = await info(change.confirmation)
+    if (!after.ok) return { ok: false, stop: after.reason, error: 'Could not read it back to check.' }
+    const now = after.items.find(i => i.SlotNumber === change.slot)
+    const others = before.items.every(i => {
+      if (i.SlotNumber === change.slot) return true
+      const x = after.items.find(j => j.SlotNumber === i.SlotNumber)
+      return x && x.SlotName === i.SlotName
+    })
+    if (!others || after.items.length !== before.items.length || after.items[0].TeeTime !== teeTime) {
+      return { ok: false, stop: 'unreadable', error: 'Something else on the reservation changed too. Please look at it.' }
+    }
+    if (now && same(now.SlotName, change.to)) return { ok: true }
+    return {
+      ok: false,
+      ...(sent.ok ? {} : { stop: sent.reason }),
+      error: 'The tee sheet shows “' + (now ? now.SlotName : '') + '” instead.',
+    }
+  }
+
+  globalThis.linkupPortal = { orders, reservation, apply }
+})()

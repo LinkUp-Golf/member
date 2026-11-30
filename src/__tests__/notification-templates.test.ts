@@ -114,10 +114,22 @@ describe('tee sheet alerts to admins', () => {
     expect(NotificationTemplates.eventRosterChangedForHost('pending', details).body).toContain('tentative')
   })
 
-  it('lists what is still to enter, and says how many it left out', () => {
-    const p = NotificationTemplates.teeSheetReminder(Array.from({ length: 15 }, (_, i) => `Add P${i}`))
-    expect(p.title).toBe('15 tee sheet changes to enter')
-    expect(p.body).toContain('and 3 more')
+  it('asks nobody to enter what the sync is entering', () => {
+    const p = NotificationTemplates.eventRosterChangedForAdmins('joined', { ...details, atSyncedVenue: true, autoEntered: true })
+    expect(p.body).toContain('The next sync will add them to the tee sheet')
+    expect(p.subject).not.toContain('Tee sheet: add')
+  })
+
+  it('lists what needs somebody, and says how many it left out', () => {
+    const p = NotificationTemplates.teeSheetNeedsYou(Array.from({ length: 15 }, (_, i) => `Line ${i}.`))
+    expect(p.title).toBe('15 tee sheet items need you')
+    expect(p.body).toContain('And 3 more')
+  })
+
+  it('says why a sync has not run, and what that means', () => {
+    expect(NotificationTemplates.teeSheetOverdue(6, null).body).toContain('6 hours ago')
+    expect(NotificationTemplates.teeSheetOverdue(null, 'Signed out.').body).toContain('Signed out.')
+    expect(NotificationTemplates.teeSheetSyncFailed('Signed out.').body).toContain("aren't reaching")
   })
 
   it('says who to take off', () => {

@@ -1,50 +1,74 @@
 'use client'
 
-// Admin → Tee Sheet: what still has to be entered on the Captain venue's own
-// tee sheet (Aviara's), and what already has been. Each change stays, and is
-// reminded about, until it's marked Done. Rules: src/lib/tee-sheet/todo.ts.
+// Admin → Tee Sheet: the syncs of the Captain venue's own tee sheet (Aviara's)
+// with the calendar. What the last one changed, what needs somebody, and
+// connecting the Chrome extension that runs them. src/lib/tee-sheet.
 
 import { useCallback, useEffect, useState } from 'react'
-import { AdminPageHeader, AdminButton } from '@/components/admin/AdminUI'
-import { formatTeeTime } from '@/lib/utils'
-import type { SheetGroup, SheetItem } from '@/lib/tee-sheet/todo'
+import { AdminPageHeader, AdminButton, AdminCard, Badge } from '@/components/admin/AdminUI'
+import { formatRelativeTime, formatTeeTime } from '@/lib/utils'
+import { changeText, type SheetChange, type SheetProblem } from '@/lib/tee-sheet/plan'
 
-interface Venue { course_id: string; name: string; groups: SheetGroup[] }
+interface Sync {
+  id: string
+  mode: 'check' | 'enter'
+  status: 'running' | 'done' | 'failed'
+  changes: (SheetChange & { ok?: boolean; error?: string })[]
+  pending: SheetChange[]
+  problems: SheetProblem[]
+  reservations: number
+  error: string | null
+  started_at: string
+  finished_at: string | null
+}
 
 const REFRESH_MS = 60_000
 
-function fmtDate(date: string): string {
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
+const ERRORS: Record<string, string> = {
+  signed_out: 'Signed out of the Aviara portal. Sign in there in Chrome, then click Sync now in the extension.',
+  blocked: 'The Aviara portal refused the request or asked for a check. Open it in Chrome and see what it says.',
+  unreadable: 'The Aviara portal’s pages could not be read. They may have changed.',
+}
+const errorText = (e: string | null) => ERRORS[e ?? ''] ?? 'It stopped unexpectedly.'
+
+function when(x: { date: string; time: string }): string {
+  const day = new Date(`${x.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return `${day}, ${formatTeeTime(x.time).toUpperCase()}`
 }
 
-const CHIP: Record<SheetItem['action'], { label: string; tone: string }> = {
-  add:          { label: 'Add',    tone: 'bg-green-50 text-green-700' },
-  remove:       { label: 'Remove', tone: 'bg-red-50 text-red-600' },
-  move:         { label: 'Move',   tone: 'bg-yellow-50 text-yellow-700' },
-  tell_host:    { label: 'Tell',   tone: 'bg-blue-50 text-blue-700' },
-  tell_no_host: { label: 'Tell',   tone: 'bg-blue-50 text-blue-700' },
+function Lines({ items }: { items: { key: string; when: string; text: string; note?: string }[] }) {
+  return (
+    <ul className="divide-y divide-gray-50">
+      {items.map(i => (
+        <li key={i.key} className="py-2 text-sm text-gray-800 sm:flex sm:gap-3">
+          <span className="block text-gray-500 sm:w-44 sm:flex-shrink-0">{i.when}</span>
+          <span className="min-w-0 break-words">
+            {i.text}
+            {i.note && <span className="block text-xs text-red-600">{i.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 export default function AdminTeeSheetPage() {
-  const [venues, setVenues] = useState<Venue[] | null>(null)
-  const [open, setOpen] = useState(0)
+  const [data, setData] = useState<{ venue: string | null; connected: boolean; syncs: Sync[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [showEntered, setShowEntered] = useState(false)
+  const [code, setCode] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/tee-sheet', { cache: 'no-store' })
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error ?? 'Could not load the list')
-      setVenues(json.venues)
-      setOpen(json.open)
+      if (!res.ok) throw new Error(json.error ?? 'Could not load this page')
+      setData(json)
       setError(null)
     } catch (e) {
-      // Never leave an old list up as if it were current.
-      setVenues(null)
-      setError(e instanceof Error ? e.message : 'Could not load the list')
+      // Never leave an old result up as if it were current.
+      setData(null)
+      setError(e instanceof Error ? e.message : 'Could not load this page')
     }
   }, [])
 
@@ -54,104 +78,114 @@ export default function AdminTeeSheetPage() {
     return () => clearInterval(t)
   }, [load])
 
-  async function send(id: string, url: string, init: RequestInit) {
-    setBusy(id)
-    setNotice(null)
+  async function connection(method: 'POST' | 'DELETE') {
+    if (method === 'DELETE' && !window.confirm('Disconnect the extension? Syncs stop until you connect it again.')) return
+    if (method === 'POST' && data?.connected && !window.confirm('Make a new code? The extension stops syncing until you paste the new one in.')) return
+    setBusy(true)
     try {
-      const res = await fetch(url, init)
+      const res = await fetch('/api/admin/tee-sheet', { method })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) setNotice(json.error ?? 'Could not save that. Nothing has been ticked off.')
-    } catch {
-      setNotice('Could not reach the app. Nothing has been ticked off.')
+      if (!res.ok) throw new Error(json.error ?? 'Could not save that')
+      setCode(json.code ?? null)
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save that')
+    } finally {
+      setBusy(false)
     }
-    await load()
-    setBusy(null)
   }
 
-  const done = (item: SheetItem) =>
-    send(item.id, '/api/admin/tee-sheet', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item_id: item.id }),
-    })
-
-  const undo = (eventId: string, key: string) =>
-    send(`${eventId}|${key}`, `/api/admin/tee-sheet?event_id=${eventId}&key=${encodeURIComponent(key)}`, { method: 'DELETE' })
+  const last = data?.syncs[0]
+  const done = data?.syncs.find(s => s.status === 'done')
 
   return (
     <div className="p-4 sm:p-8">
       <AdminPageHeader
         title="Tee Sheet"
-        description="Changes to enter on the club's own tee sheet. Mark each one Done once it's there."
-        action={
-          <AdminButton variant="ghost" label={showEntered ? 'Hide entered' : 'Show entered'} onClick={() => setShowEntered(v => !v)} />
-        }
+        description={`${data?.venue ?? 'The club'}: its own tee sheet, kept in step with the calendar by the Chrome extension.`}
       />
 
-      {notice && (
-        <div role="alert" className="mb-4 max-w-3xl rounded-xl border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">{notice}</div>
-      )}
-
-      {error ? (
-        <div role="alert" className="max-w-3xl rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {error && (
+        <div role="alert" className="mb-4 max-w-3xl rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}{' '}
           <button type="button" className="underline" onClick={() => void load()}>Try again</button>
         </div>
-      ) : !venues ? (
-        <p className="text-sm text-gray-400">Loading…</p>
-      ) : (
-        <div className="max-w-3xl space-y-8">
-          <p className={`text-sm font-medium ${open ? 'text-red-600' : 'text-green-700'}`}>
-            {open ? `${open} ${open === 1 ? 'change' : 'changes'} to enter` : 'Everything is entered.'}
-          </p>
-          {venues.map(v => {
-            const groups = v.groups.filter(g => g.items.length || showEntered)
-            return (
-              <section key={v.course_id}>
-                <h2 className="mb-3 text-lg font-semibold text-gray-900">{v.name}</h2>
-                <div className="space-y-3">
-                  {groups.map(g => (
-                    <div key={g.event_id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-                      <h3 className="font-medium text-gray-900">{fmtDate(g.date)}, {formatTeeTime(g.time).toUpperCase()}</h3>
-                      <ul className="mt-2 divide-y divide-gray-50">
-                        {g.items.map(i => (
-                          <li key={i.id} className="flex items-center gap-3 py-2">
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CHIP[i.action].tone}`}>{CHIP[i.action].label}</span>
-                            <span className="min-w-0 flex-1 break-words text-sm text-gray-800">
-                              {i.action === 'add' ? i.name : i.text}
-                            </span>
-                            <AdminButton size="sm" label={busy === i.id ? 'Saving…' : 'Done'} disabled={busy !== null} onClick={() => void done(i)} />
-                          </li>
-                        ))}
-                      </ul>
-                      {g.entered.length > 0 && (
-                        <p className="mt-2 text-xs text-gray-500">
-                          Entered:{' '}
-                          {g.entered.map((p, n) => (
-                            <span key={p.key}>
-                              {n > 0 && '; '}
-                              {p.name}
-                              {showEntered && (
-                                <button
-                                  type="button"
-                                  className="ml-1 underline disabled:opacity-50"
-                                  disabled={busy !== null}
-                                  aria-label={`${p.name} is not entered`}
-                                  onClick={() => void undo(g.event_id, p.key)}
-                                >
-                                  not entered
-                                </button>
-                              )}
-                            </span>
-                          ))}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )
-          })}
+      )}
+      {!data && !error && <p className="text-sm text-gray-400">Loading…</p>}
+
+      {data && (
+        <div className="max-w-3xl space-y-6">
+          {last?.status === 'failed' && (
+            <div role="alert" className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+              The last sync failed {formatRelativeTime(last.started_at)}. {errorText(last.error)}
+            </div>
+          )}
+
+          <AdminCard title="Needs you">
+            {!done ? (
+              <p className="text-sm text-gray-500">No sync has run yet.</p>
+            ) : done.pending.length + done.problems.length === 0 ? (
+              <p className="text-sm text-green-700">Nothing. The tee sheet matched the calendar {formatRelativeTime(done.finished_at ?? done.started_at)}.</p>
+            ) : (
+              <>
+                <p className="mb-2 text-xs text-gray-500">As of the sync {formatRelativeTime(done.finished_at ?? done.started_at)}.</p>
+                <Lines
+                  items={[
+                    ...done.pending.map((c, n) => ({ key: `c${n}`, when: when(c), text: changeText(c), note: 'Not entered yet' })),
+                    ...done.problems.map((p, n) => ({ key: `p${n}`, when: when(p), text: p.text })),
+                  ]}
+                />
+              </>
+            )}
+          </AdminCard>
+
+          <AdminCard title="Recent syncs">
+            {data.syncs.length === 0 && <p className="text-sm text-gray-500">None yet.</p>}
+            {data.syncs.map(s => (
+              <details key={s.id} className="border-b border-gray-50 py-2 last:border-0">
+                <summary className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                  <span className="flex-1">
+                    {new Date(s.started_at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    {s.mode === 'enter' && s.status === 'done' && `, ${s.changes.filter(c => c.ok).length} changed`}
+                  </span>
+                  <Badge
+                    label={s.status === 'done' ? (s.mode === 'enter' ? 'Synced' : 'Checked') : s.status === 'failed' ? 'Failed' : 'Not finished'}
+                    colour={s.status === 'done' ? 'green' : s.status === 'failed' ? 'red' : 'yellow'}
+                  />
+                </summary>
+                {s.changes.length > 0 ? (
+                  <Lines
+                    items={s.changes.map((c, n) => ({
+                      key: `${n}`,
+                      when: when(c),
+                      text: changeText(c),
+                      note: c.ok ? undefined : c.error ?? 'Not known whether this was entered',
+                    }))}
+                  />
+                ) : (
+                  <p className="py-2 text-xs text-gray-500">
+                    {s.status === 'failed' ? errorText(s.error) : `${s.reservations} reservations read, nothing changed.`}
+                  </p>
+                )}
+              </details>
+            ))}
+          </AdminCard>
+
+          <AdminCard title="Chrome extension">
+            <p className="text-sm text-gray-600">
+              {data.connected ? 'Connected.' : 'Not connected.'} A code made here goes into the extension. Making a new one stops the old one.
+            </p>
+            {code && (
+              <>
+                <p className="mt-3 select-all break-all rounded-xl bg-gray-50 px-3 py-2 font-mono text-sm text-gray-800">{code}</p>
+                <p className="mt-1 text-xs text-gray-500">Shown once. Copy it into the extension now.</p>
+              </>
+            )}
+            <div className="mt-3 flex gap-2">
+              <AdminButton label={data.connected ? 'Make a new code' : 'Connect'} disabled={busy} onClick={() => void connection('POST')} />
+              {data.connected && <AdminButton variant="ghost" label="Disconnect" disabled={busy} onClick={() => void connection('DELETE')} />}
+            </div>
+          </AdminCard>
         </div>
       )}
     </div>

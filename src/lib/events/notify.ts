@@ -8,6 +8,7 @@ import { NotificationTemplates } from '@/lib/push'
 import { logger } from '@/lib/logger'
 import { changeLines, noticeDate, noticeTime } from './notices'
 import { memberNames } from './manage'
+import { syncIsEntering } from '@/lib/tee-sheet/sync'
 import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -143,7 +144,8 @@ export function noticeCancelled(admin: AdminClient, event: EventRow): Promise<vo
  * the club only knows what somebody enters there (Greg, 2026-11-29, after two
  * sign-ups were missed).
  *
- *   * The admins hear of every one, at every venue.
+ *   * The admins hear of every one, at every venue. While the tee sheet sync is
+ *     making the Captain venue's entries, its copy doesn't ask them to.
  *   * Away from the Captain venue the event's host hears too, since they make
  *     their own booking with the club. At the Captain venue (Aviara) Greg makes
  *     the entries whoever hosts, so the host isn't told.
@@ -194,7 +196,8 @@ export function noticeRosterChanged(
       sends.push(notifyAdmins(NotificationTemplates.eventRosterChangedForAdmins(change, {
         ...details,
         hostName: host ? name(host) : null,
-        onTeeSheetList: atCaptainVenue,
+        atSyncedVenue: atCaptainVenue,
+        autoEntered: atCaptainVenue && await syncIsEntering(admin, event.course_id),
       })))
     }
     if (host && host !== byMemberId && !(await isAdmin(admin, host))) {

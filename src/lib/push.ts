@@ -462,22 +462,24 @@ export const NotificationTemplates = {
       /** The sign-up's id: each change keeps its own notification on the phone. */
       key: string
       hostName?: string | null
-      /** The Captain venue's to-do list is where the entry is ticked off. */
-      onTeeSheetList?: boolean
+      /** The Captain venue, whose tee sheet is synced (Admin → Tee Sheet). */
+      atSyncedVenue?: boolean
+      /** The sync is entering changes itself, so nobody is asked to. */
+      autoEntered?: boolean
     },
   ): PushPayload => {
     const joined = change === 'joined'
     const who = listNames([d.memberName, ...d.guestNames.map(g => `${g} (guest)`)])
     const playing = playingLine(d.players, d.slots)
     const tail = {
-      url: d.onTeeSheetList ? '/admin/tee-sheet' : '/admin/calendar',
+      url: d.atSyncedVenue ? '/admin/tee-sheet' : '/admin/calendar',
       tag: `event-roster-${change}:${d.key}`,
-      cta: d.onTeeSheetList ? 'Open the tee sheet list' : 'Open Admin → Calendar',
+      cta: d.atSyncedVenue ? 'Open Admin → Tee Sheet' : 'Open Admin → Calendar',
     }
-    if (d.hostName) {
+    if (d.hostName || d.autoEntered) {
       return {
         title: `${d.memberName} ${joined ? 'signed up' : 'cancelled'}`,
-        body: `${who} ${joined ? 'signed up for' : 'cancelled'} ${d.courseName} on ${d.date} at ${d.time}. ${d.hostName} is hosting and has been told. ${playing}`,
+        body: `${who} ${joined ? 'signed up for' : 'cancelled'} ${d.courseName} on ${d.date} at ${d.time}. ${d.hostName ? `${d.hostName} is hosting and has been told.` : `The next sync will ${joined ? 'add them to' : 'take them off'} the tee sheet.`} ${playing}`,
         subject: `${joined ? 'Sign-up' : 'CANCELLED'}: ${d.memberName}, ${d.courseName}, ${d.date} at ${d.time}`,
         ...tail,
       }
@@ -540,30 +542,53 @@ export const NotificationTemplates = {
     }
   },
 
-  // The Captain venue's tee sheet still has changes to enter (the to-do list,
-  // src/lib/tee-sheet). Repeated through the day until the list is empty.
-  teeSheetReminder: (lines: string[]): PushPayload => {
+  // ---- The Captain venue's tee sheet sync (src/lib/tee-sheet) ---------------
+  // Only what needs somebody: a sync that worked says nothing.
+
+  teeSheetNeedsYou: (lines: string[]): PushPayload => {
     const shown = lines.slice(0, 12)
     const more = lines.length - shown.length
-    const count = `${lines.length} tee sheet ${lines.length === 1 ? 'change' : 'changes'}`
+    const count = `${lines.length} tee sheet ${lines.length === 1 ? 'item needs' : 'items need'} you`
     return {
-      title: `${count} to enter`,
-      body: `Not entered at the club yet: ${shown.join('; ')}${more > 0 ? `; and ${more} more` : ''}.`,
+      title: count,
+      body: `${shown.join(' ')}${more > 0 ? ` And ${more} more.` : ''}`,
       url: '/admin/tee-sheet',
-      tag: 'tee-sheet-reminder',
-      subject: `${count} still to enter at the club`,
-      cta: 'Open the tee sheet list',
+      tag: 'tee-sheet-needs-you',
+      subject: `Tee sheet: ${lines.length} to look at`,
+      cta: 'Open Admin → Tee Sheet',
     }
   },
 
-  // The list couldn't be read, which is not the same as having nothing on it.
+  teeSheetSyncFailed: (why: string): PushPayload => ({
+    title: 'Tee sheet sync failed',
+    body: `${why} Until it runs, sign-ups and cancellations aren't reaching the club's tee sheet.`,
+    url: '/admin/tee-sheet',
+    tag: 'tee-sheet-sync-failed',
+    subject: 'The tee sheet sync failed',
+    cta: 'Open Admin → Tee Sheet',
+  }),
+
+  teeSheetOverdue: (hours: number | null, why: string | null): PushPayload => ({
+    title: 'Tee sheet sync has not run',
+    body: [
+      hours === null ? 'The tee sheet sync has never finished.' : `The last tee sheet sync was ${hours} hours ago.`,
+      why ?? 'Check that your computer is on and Chrome is open and signed in to the Aviara portal.',
+      "Until it runs, sign-ups and cancellations aren't reaching the club's tee sheet.",
+    ].join(' '),
+    url: '/admin/tee-sheet',
+    tag: 'tee-sheet-overdue',
+    subject: 'The tee sheet sync has not run',
+    cta: 'Open Admin → Tee Sheet',
+  }),
+
+  // Whether syncs are running couldn't be read, which isn't the same as fine.
   teeSheetCheckFailed: (): PushPayload => ({
     title: 'Tee sheet check failed',
-    body: 'The app could not check which tee sheet changes are still to enter. Please compare Admin → Calendar with the club yourself until this is fixed.',
+    body: "The app could not check on the tee sheet sync. Please compare Admin → Calendar with the club's tee sheet yourself until this is fixed.",
     url: '/admin/tee-sheet',
     tag: 'tee-sheet-check-failed',
-    subject: 'The tee sheet list could not be checked',
-    cta: 'Open the tee sheet list',
+    subject: 'The tee sheet sync could not be checked',
+    cta: 'Open Admin → Tee Sheet',
   }),
 
   eventRequestConfirmed: (courseName: string, date: string, time: string): PushPayload => ({

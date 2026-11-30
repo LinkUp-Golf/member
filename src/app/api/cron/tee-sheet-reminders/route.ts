@@ -1,21 +1,23 @@
 export const dynamic = 'force-dynamic'
 
 // GET /api/cron/tee-sheet-reminders
-// Runs hourly (vercel.json: "0 * * * *"); sends at 8, 12, 16 and 20 venue time.
+// Runs hourly (vercel.json: "0 * * * *"); acts at 8, 12, 16 and 20 venue time,
+// once the Chrome extension has been connected (Admin → Tee Sheet).
 //
-// While the Captain venue's tee sheet still has changes to enter
-// (src/lib/tee-sheet/todo.ts) the admins are told again, by push and email,
-// until it's empty. A list that can't be read is reported as that: silence
-// would read as "all entered".
+// Says when the tee sheet sync hasn't run (the computer is off, or signed out
+// of the club's portal): the one failure the extension can't report itself.
+// At 8 it also repeats what the last sync left for somebody to settle, and at
+// every check any change still not entered. If this can't be worked out, it
+// says that: silence would read as "all in order".
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase-server'
 import { notifyAdmins } from '@/lib/notify'
 import { NotificationTemplates } from '@/lib/push'
-import { noticeDate, noticeTime } from '@/lib/events/notices'
-import { loadTeeSheets } from '@/lib/tee-sheet/load'
-import { reminderDue, reminderLines } from '@/lib/tee-sheet/todo'
+import { loadSheetVenue } from '@/lib/tee-sheet/load'
+import { extensionConnected, FAIL_REASONS, latestSyncs, needsYouLines, type FailReason } from '@/lib/tee-sheet/sync'
+import { CHECK_HOURS, syncOverdue, venueHour } from '@/lib/tee-sheet/plan'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import { logger } from '@/lib/logger'
 
@@ -25,23 +27,30 @@ export async function GET(request: NextRequest) {
   }
 
   const now = new Date()
-  let sent = 0
   try {
-    for (const venue of await loadTeeSheets(createAdminClient(), now)) {
-      if (!reminderDue(now, venue.timezone)) continue
-      const lines = reminderLines(venue.groups, (date, time) => `${noticeDate(date)}, ${noticeTime(time)}`)
-      if (!lines.length) continue
-      await notifyAdmins(NotificationTemplates.teeSheetReminder(lines))
-      sent++
+    const admin = createAdminClient()
+    const venue = await loadSheetVenue(admin)
+    const hour = venueHour(now, venue?.timezone ?? AVIARA_TIMEZONE)
+    if (!venue || !CHECK_HOURS.includes(hour) || !(await extensionConnected(admin))) return NextResponse.json({ ok: true, sent: false })
+
+    const [[latest], [done]] = await Promise.all([latestSyncs(admin, venue.id, 1), latestSyncs(admin, venue.id, 1, 'done')])
+    const lastDone = done ? new Date(done.finished_at ?? done.started_at) : null
+    if (syncOverdue(lastDone, now, hour)) {
+      const why = latest?.status === 'failed' ? FAIL_REASONS[(latest.error ?? 'error') as FailReason] ?? FAIL_REASONS.error : null
+      const hours = lastDone ? Math.floor((now.getTime() - lastDone.getTime()) / 3_600_000) : null
+      await notifyAdmins(NotificationTemplates.teeSheetOverdue(hours, why))
+      return NextResponse.json({ ok: true, sent: 'overdue' })
     }
+
+    const lines = needsYouLines(done?.pending ?? [], hour === 8 ? (done?.problems ?? []).filter(p => p.kind === 'attention') : [])
+    if (lines.length) await notifyAdmins(NotificationTemplates.teeSheetNeedsYou(lines))
+    return NextResponse.json({ ok: true, sent: lines.length ? 'needs_you' : false })
   } catch (err) {
     logger.error('tee-sheet-reminders: failed', {
       action: 'cron.tee_sheet_reminders',
       errorMessage: err instanceof Error ? err.message : String(err),
     })
-    if (reminderDue(now, AVIARA_TIMEZONE)) await notifyAdmins(NotificationTemplates.teeSheetCheckFailed())
+    if (CHECK_HOURS.includes(venueHour(now, AVIARA_TIMEZONE))) await notifyAdmins(NotificationTemplates.teeSheetCheckFailed())
     return NextResponse.json({ ok: false }, { status: 500 })
   }
-
-  return NextResponse.json({ ok: true, sent })
 }

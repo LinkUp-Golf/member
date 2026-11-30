@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "LinkUp Aviara Tee Sheet Sync",
+  "version": "1.0.0",
+  "description": "Keeps player names on LinkUp's Aviara reservations in step with the LinkUp calendar.",
+  "minimum_chrome_version": "116",
+  "permissions": ["alarms", "storage", "scripting", "idle"],
+  "host_permissions": [
+    "https://aviaramem.ezlinksgolf.com/*",
+    "https://app.linkup.golf/api/tee-sheet-sync",
+    "https://app-dev.linkup.golf/api/tee-sheet-sync"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Aviara tee sheet sync", "default_popup": "popup.html" }
+}
