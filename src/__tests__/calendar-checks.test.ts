@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { planCaptainHosts, type HostEvent, type HostReg } from '@/lib/events/captain-hosts'
-import { planOldBookings, type OldEvent, type OldReg, type OldSeat } from '@/lib/events/old-bookings'
+import { planOldBookings, seatsToLink, type OldEvent, type OldReg, type OldSeat } from '@/lib/events/old-bookings'
 
 const event = (over: Partial<HostEvent & OldEvent> = {}): HostEvent & OldEvent => ({
   id: 'e1', course_id: 'av', event_date: '2026-12-04', tee_time: '12:00:00', actual_tee_time: null, foursomes: 1, host_member_id: null, ...over,
@@ -53,6 +53,14 @@ describe('old bookings', () => {
   it('finds someone anywhere that day, waiting or hosting included', () => {
     const other = event({ id: 'e2', tee_time: '13:00:00', host_member_id: 'h' })
     expect(states([seat('a'), seat('w'), seat('h')], [event(), other], [reg('a', { event_id: 'e2' }), reg('w', { status: 'waitlisted' })])).toEqual([['e1', 'on', 'on', 'on']])
+  })
+  it('links those playing on the calendar, but not those only waiting', () => {
+    const groups = planOldBookings([seat('a'), seat('w'), seat('m')], [event()], [reg('a'), reg('w', { status: 'waitlisted' })])
+    expect(seatsToLink(groups).map(s => [s.seat.id, s.eventId])).toEqual([['a', 'e1']])
+  })
+  it('goes by the slot they have over another they wait for', () => {
+    const groups = planOldBookings([seat('a')], [event(), event({ id: 'e2', tee_time: '13:00:00' })], [reg('a', { status: 'waitlisted' }), reg('a', { event_id: 'e2' })])
+    expect(seatsToLink(groups).map(s => s.eventId)).toEqual(['e2'])
   })
   it('not on another day or venue', () => {
     expect(states([seat('a')], [event(), event({ id: 'e2', course_id: 'other' })], [reg('a', { event_id: 'e2' })])).toEqual([['e1', 'missing']])

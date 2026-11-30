@@ -129,11 +129,14 @@ interface OldGroup {
   new_event: boolean
   after: number
   slots: number
-  seats: { name: string; state: 'on' | 'cancelled' | 'missing' | 'manual' }[]
+  seats: { name: string; state: 'on' | 'waiting' | 'cancelled' | 'missing' | 'manual' }[]
 }
+
+interface LinkRow { id: string; name: string; venue: string; date: string; old_time: string; calendar_time: string | null }
 
 const SEAT_NOTES = {
   on: 'already on the calendar',
+  waiting: 'only on the waitlist on the calendar',
   cancelled: 'cancelled on the calendar, so not added',
   missing: 'not on the calendar',
   manual: 'not on the calendar; can’t be added here',
@@ -142,6 +145,7 @@ const SEAT_NOTES = {
 export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) {
   const [list, setList] = useState<OldGroup[] | null>(null)
   const [checked, setChecked] = useState(0)
+  const [link, setLink] = useState<LinkRow[]>([])
   const [busy, setBusy] = useState(false)
   const { ticked, setTicked, toggle } = useTicks()
 
@@ -151,6 +155,7 @@ export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) 
       const groups = json.groups as OldGroup[]
       setList(groups)
       setChecked(Number(json.checked))
+      setLink((json.link ?? []) as LinkRow[])
       // Aviara's tee times are the club's: a new one there is Greg's call.
       setTicked(new Set(groups
         .filter(g => g.seats.some(s => s.state === 'missing') && !(g.new_event && g.at_captain_venue) && (g.new_event || g.after <= g.slots))
@@ -168,6 +173,14 @@ export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) 
     onSaved(`${plural(Number(json.added), 'player')} added to the calendar`)
   }
 
+  async function linkThem() {
+    setBusy(true)
+    const { ok, json } = await post('/api/calendar/manage/old-bookings', { link: link.map(l => l.id) })
+    setBusy(false)
+    if (!ok) return onError('Could not link them all. Open this again to see what’s left.')
+    onSaved(`${plural(Number(json.linked), 'old booking')} linked to the calendar`)
+  }
+
   return (
     <Frame
       title="Check old bookings"
@@ -176,7 +189,7 @@ export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) 
     >
       {!list ? <p className="text-sm text-gray-400">Checking…</p> : list.length === 0 ? (
         <p className="text-sm text-green-700">
-          {checked ? `All ${plural(checked, 'old tee time')} not yet moved over ${checked === 1 ? 'has its' : 'have their'} players on the calendar.` : 'Every old booking ahead has been moved to the calendar.'}
+          {checked ? 'Everyone on an old booking ahead is on the calendar.' : 'Every old booking ahead has been moved to the calendar.'}
         </p>
       ) : (
         <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto text-sm">
@@ -204,6 +217,20 @@ export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) 
             )
           })}
         </ul>
+      )}
+      {!!list && link.length > 0 && (
+        <div className="mt-4 rounded-xl border border-gray-200 p-3 text-sm">
+          <p className="text-gray-800">On the calendar, but the old booking isn’t linked to it, so a reminder could go twice. Linking stops the old one’s; nothing else changes.</p>
+          <ul className="my-2 max-h-40 overflow-y-auto text-xs text-gray-600">
+            {link.map(l => (
+              <li key={l.id}>
+                {l.name}: {when(l.date, l.old_time)}, {l.venue}
+                {l.calendar_time && l.calendar_time.slice(0, 5) !== l.old_time.slice(0, 5) && ` (calendar: ${formatTeeTime(l.calendar_time).toUpperCase()})`}
+              </li>
+            ))}
+          </ul>
+          <AdminButton label={busy ? 'Working…' : `Link ${plural(link.length, 'old booking')}`} size="sm" disabled={busy} onClick={() => void linkThem()} />
+        </div>
       )}
       <div className="mt-4 flex justify-end gap-2">
         <AdminButton label="Close" variant="ghost" onClick={onClose} />

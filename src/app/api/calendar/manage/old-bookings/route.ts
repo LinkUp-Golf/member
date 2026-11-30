@@ -1,12 +1,13 @@
 export const dynamic = 'force-dynamic'
 
-// POST /api/calendar/manage/old-bookings   { keys?: string[] }
+// POST /api/calendar/manage/old-bookings   { keys?: string[], link?: string[] }
 //
 // Rounds from today on that are in the old booking list but not on the
 // calendar. Without `keys` it only previews. With them, each of those booked
 // tee times has its missing players put on the matching event (within 7
 // minutes), or on a new event where there's none. The booking rows are stamped
 // with the event so reminders don't go twice. No member is notified. Admins only.
+// `link` (booking ids the preview showed) only stamps those already on it.
 //
 // Rules: src/lib/events/old-bookings.ts.
 
@@ -18,8 +19,8 @@ import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import { captainHosts, memberNames } from '@/lib/events/manage'
 import { SEAT_COLUMNS } from '@/lib/events/move-seats'
-import { planOldBookings, type OldEvent, type OldReg, type OldSeat, type PlannedGroup } from '@/lib/events/old-bookings'
-import { FOURSOME } from '@/lib/events/rules'
+import { planOldBookings, seatsToLink, type OldEvent, type OldReg, type OldSeat, type PlannedGroup } from '@/lib/events/old-bookings'
+import { FOURSOME, effectiveTeeTime } from '@/lib/events/rules'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 
@@ -60,7 +61,7 @@ async function buildPlan(admin: Admin) {
       .select('id, event_id, member_id, guests, guest_names, status')
       .in('event_id', events.slice(i, i + 50).map(e => e.id))))
   }
-  return planOldBookings(seats, events, regs)
+  return { groups: planOldBookings(seats, events, regs), events }
 }
 
 async function apply(admin: Admin, g: PlannedGroup, adminId: string): Promise<number> {
@@ -128,7 +129,7 @@ async function apply(admin: Admin, g: PlannedGroup, adminId: string): Promise<nu
   }
   // Those added, and those already there under another tee time.
   for (const s of g.seats) {
-    const at = s.state === 'missing' ? eventId : s.state === 'on' ? s.eventId : null
+    const at = s.state === 'missing' ? eventId : s.state === 'on' && !s.waiting ? s.eventId : null
     if (!at) continue
     const { error } = await admin.from('bookings').update({ event_id: at }).eq('id', s.seat.id)
     if (error) throw new Error(error.message)
@@ -137,11 +138,22 @@ async function apply(admin: Admin, g: PlannedGroup, adminId: string): Promise<nu
 }
 
 export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => {
-  const body = (await req.json().catch(() => ({}))) as { keys?: unknown }
+  const body = (await req.json().catch(() => ({}))) as { keys?: unknown; link?: unknown }
   const keys = Array.isArray(body.keys) ? new Set(body.keys.filter((k): k is string => typeof k === 'string')) : null
   const admin = createAdminClient()
   try {
-    const groups = await buildPlan(admin)
+    const { groups, events } = await buildPlan(admin)
+
+    if (Array.isArray(body.link)) {
+      let linked = 0
+      for (const s of seatsToLink(groups)) {
+        if (!body.link.includes(s.seat.id)) continue
+        const { data, error } = await admin.from('bookings').update({ event_id: s.eventId }).eq('id', s.seat.id).is('event_id', null).select('id')
+        if (error) throw new Error(error.message)
+        linked += data?.length ?? 0
+      }
+      return NextResponse.json({ linked })
+    }
 
     if (keys) {
       let added = 0
@@ -164,10 +176,21 @@ export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => 
     const { data: courses } = await admin.from('courses').select('id, name').in('id', [...new Set(groups.map(g => g.course_id))])
     const courseName = new Map((courses ?? []).map(c => [c.id as string, c.name as string]))
     const captains = await captainHosts(admin)
+    const eventTime = new Map(events.map(e => [e.id, effectiveTeeTime(e)]))
+    const nameOf = (s: (typeof groups)[number]['seats'][number]) =>
+      s.guest === null ? names.get(s.owner) ?? 'Member' : `${s.guest} (guest of ${names.get(s.owner) ?? 'a member'})`
     return NextResponse.json({
       checked: groups.length,
+      link: seatsToLink(groups).map(s => ({
+        id: s.seat.id,
+        name: nameOf(s),
+        venue: courseName.get(s.seat.course_id) ?? '',
+        date: s.seat.booking_date,
+        old_time: s.seat.tee_time,
+        calendar_time: eventTime.get(s.eventId ?? '') ?? null,
+      })),
       groups: groups
-        .filter(g => g.seats.some(s => s.state !== 'on'))
+        .filter(g => g.seats.some(s => s.state !== 'on' || s.waiting))
         .map(g => ({
           key: g.key,
           venue: courseName.get(g.course_id) ?? '',
@@ -178,8 +201,8 @@ export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => 
           after: g.after,
           slots: g.slots,
           seats: g.seats.map(s => ({
-            name: s.guest === null ? names.get(s.owner) ?? 'Member' : `${s.guest} (guest of ${names.get(s.owner) ?? 'a member'})`,
-            state: s.state,
+            name: nameOf(s),
+            state: s.waiting ? 'waiting' : s.state,
           })),
         })),
     })

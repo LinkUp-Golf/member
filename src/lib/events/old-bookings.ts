@@ -43,6 +43,8 @@ export interface PlannedSeat {
   state: SeatState
   /** For 'on' and 'cancelled': the event they're on. */
   eventId: string | null
+  /** 'on' the event's waitlist only, so not playing: never linked to it. */
+  waiting: boolean
 }
 
 export interface PlannedGroup {
@@ -59,6 +61,11 @@ export interface PlannedGroup {
 }
 
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
+
+/** Seats on the calendar but not linked to it, whose players would be reminded twice. */
+export function seatsToLink(groups: readonly PlannedGroup[]): PlannedSeat[] {
+  return groups.flatMap(g => g.seats.filter(s => s.state === 'on' && !!s.eventId && !s.waiting))
+}
 
 export function planOldBookings(seats: readonly OldSeat[], events: readonly OldEvent[], regs: readonly OldReg[]): PlannedGroup[] {
   const groups = new Map<string, OldSeat[]>()
@@ -84,12 +91,13 @@ export function planOldBookings(seats: readonly OldSeat[], events: readonly OldE
       const player = playingMemberId(seat)
       const owner = player ?? seat.member_id
       const guest = player ? null : seat.guest_name ?? 'Guest'
-      const at = (state: SeatState, eventId: string | null = null) => ({ seat, owner, guest, state, eventId })
+      const at = (state: SeatState, eventId: string | null = null, waiting = false) => ({ seat, owner, guest, state, eventId, waiting })
       if (guest === null) {
         const hosting = day.find(e => e.host_member_id === owner)
         if (hosting) return at('on', hosting.id)
-        const live = dayRegs.find(r => r.member_id === owner && r.status !== 'cancelled')
-        if (live) return at('on', live.event_id)
+        const mine = dayRegs.filter(r => r.member_id === owner && r.status !== 'cancelled')
+        const live = mine.find(r => r.status === 'joined') ?? mine[0]
+        if (live) return at('on', live.event_id, live.status === 'waitlisted')
         const gone = dayRegs.find(r => r.member_id === owner)
         if (gone) return at('cancelled', gone.event_id)
         return at('missing')
