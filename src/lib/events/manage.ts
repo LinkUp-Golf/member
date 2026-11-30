@@ -77,6 +77,16 @@ export async function hostOptionsByVenue(
   )
 }
 
+/** Who hosts at each Captain venue unless it's changed by hand: its Captain. */
+export async function captainHosts(admin: AdminClient): Promise<Map<string, string>> {
+  const { data } = await admin
+    .from('communities')
+    .select('captain_member_id, captain_venue_id')
+    .not('captain_venue_id', 'is', null)
+    .not('captain_member_id', 'is', null)
+  return new Map((data ?? []).map(c => [c.captain_venue_id as string, c.captain_member_id as string]))
+}
+
 export async function memberNames(admin: AdminClient, ids: readonly string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map()
   const { data } = await admin.from('members').select('id, first_name, last_name, email').in('id', [...ids])

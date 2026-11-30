@@ -24,6 +24,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canManageEventsAt } from '@/lib/communities/permissions'
 import { todayAtVenue } from '@/lib/cancellation/policy'
+import { captainHosts } from '@/lib/events/manage'
 import { moveSeatsOntoEvent, SEAT_COLUMNS, type SeatRow } from '@/lib/events/move-seats'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import {
@@ -131,6 +132,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     targets.flatMap((t, i) => (t.existingId ? [[i, t.existingId] as [number, string]] : [])),
   )
   if (toCreate.length) {
+    const captain = (await captainHosts(admin)).get(venue.id) ?? null
     const { data: created, error } = await admin
       .from('events')
       .insert(toCreate.map(({ e }) => ({
@@ -138,7 +140,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         event_date: e.date,
         tee_time: e.tee_time,
         foursomes: e.foursomes,
-        host_member_id: venue.playing_host_member_id,
+        host_member_id: venue.playing_host_member_id ?? captain,
         confirmed_with_course: true,
         confirmed_at: now,
         confirmed_by: ctx.memberId,

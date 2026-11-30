@@ -15,6 +15,7 @@ import { parseClock } from '@/lib/events/import'
 import CalendarImportDialog from '@/components/admin/CalendarImportDialog'
 import CalendarLiveSwitch from '@/components/admin/CalendarLiveSwitch'
 import CalendarCopyDialog from '@/components/admin/CalendarCopyDialog'
+import { CalendarHostsDialog, CalendarOldBookingsDialog } from '@/components/admin/CalendarCheckDialogs'
 import EventPlayersPanel from '@/components/admin/EventPlayersPanel'
 
 interface ManagedEvent {
@@ -35,6 +36,7 @@ interface ManagedEvent {
   slots_taken: number
   waitlisted: number
   to_confirm: number
+  players: { name: string; guests: string[]; waitlisted: boolean; tentative: boolean }[]
 }
 interface Venue { id: string; name: string; max_players_per_day: number }
 interface Person { id: string; name: string }
@@ -90,6 +92,7 @@ export default function AdminCalendarPage() {
   const [events, setEvents] = useState<ManagedEvent[]>([])
   const [venues, setVenues] = useState<Venue[]>([])
   const [hostOptions, setHostOptions] = useState<Record<string, Person[]>>({})
+  const [defaultHosts, setDefaultHosts] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
@@ -97,6 +100,7 @@ export default function AdminCalendarPage() {
   const [seriesOpen, setSeriesOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [check, setCheck] = useState<'hosts' | 'old' | null>(null)
 
   const notify = (msg: string, ok = true) => {
     setToast({ msg, ok })
@@ -113,6 +117,7 @@ export default function AdminCalendarPage() {
       setEvents(json.events)
       setVenues(json.venues)
       setHostOptions(json.hostOptions)
+      setDefaultHosts(json.defaultHosts ?? {})
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the calendar')
@@ -181,11 +186,13 @@ export default function AdminCalendarPage() {
           <input type="checkbox" checked={showCancelled} onChange={e => setShowCancelled(e.target.checked)} />
           Show cancelled
         </label>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           {/* The members' calendar isn't in the member menu until the switch-over from Book. */}
           <a href="/calendar" target="_blank" rel="noreferrer" className="self-center px-2 text-sm font-medium text-green-800 underline">
             Members’ view
           </a>
+          <AdminButton label="Aviara hosts" variant="ghost" onClick={() => setCheck('hosts')} disabled={venues.length === 0} />
+          <AdminButton label="Check old bookings" variant="ghost" onClick={() => setCheck('old')} disabled={venues.length === 0} />
           <AdminButton label="Copy other rounds" variant="ghost" onClick={() => setCopyOpen(true)} disabled={venues.length === 0} />
           <AdminButton label="Import CSV" variant="ghost" onClick={() => setImportOpen(true)} disabled={venues.length === 0} />
           <AdminButton label="Repeating series" variant="ghost" onClick={() => setSeriesOpen(true)} disabled={venues.length === 0} />
@@ -219,11 +226,23 @@ export default function AdminCalendarPage() {
           event={editing === 'new' ? null : editing}
           venues={venues}
           hostOptions={hostOptions}
+          defaultHosts={defaultHosts}
+          onPlayersChanged={() => void load()}
           onClose={() => setEditing(null)}
           onSaved={msg => { setEditing(null); notify(msg); void load() }}
           onError={msg => notify(msg, false)}
         />
       )}
+      {check && (() => {
+        const Dialog = check === 'hosts' ? CalendarHostsDialog : CalendarOldBookingsDialog
+        return (
+          <Dialog
+            onClose={() => setCheck(null)}
+            onSaved={msg => { setCheck(null); notify(msg); void load() }}
+            onError={msg => { notify(msg, false); void load() }}
+          />
+        )
+      })()}
       {copyOpen && (
         <CalendarCopyDialog
           onClose={() => setCopyOpen(false)}
@@ -243,6 +262,7 @@ export default function AdminCalendarPage() {
         <SeriesDialog
           venues={venues}
           hostOptions={hostOptions}
+          defaultHosts={defaultHosts}
           onClose={() => setSeriesOpen(false)}
           onSaved={msg => { setSeriesOpen(false); notify(msg); void load() }}
           onError={msg => notify(msg, false)}
@@ -290,6 +310,21 @@ function EventRowCard({ event: e, onEdit, onCancel }: { event: ManagedEvent; onE
           <AdminButton label="Cancel" size="sm" variant="danger" onClick={onCancel} />
         </div>
       )}
+      {!cancelled && (e.host_name || e.players.length > 0) && (
+        <ul className="flex basis-full flex-wrap gap-1.5 text-xs" aria-label="Players">
+          {e.host_name && <li className="rounded-full border border-green-200 bg-white px-2.5 py-1 font-medium text-green-900">{e.host_name} (host)</li>}
+          {[...e.players].sort((a, b) => Number(a.waitlisted) - Number(b.waitlisted)).flatMap((p, i) => [
+            <li key={i} className={`rounded-full border px-2.5 py-1 ${p.waitlisted ? 'border-dashed border-gray-300 text-gray-500' : 'border-gray-200 bg-white text-gray-800'}`}>
+              {p.name}
+              {p.waitlisted && ' (waitlist)'}
+              {p.tentative && ' (to confirm)'}
+            </li>,
+            ...(p.waitlisted ? [] : p.guests.map((g, n) => (
+              <li key={`${i}-${n}`} className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-gray-800">{g} (guest of {p.name})</li>
+            ))),
+          ])}
+        </ul>
+      )}
     </div>
   )
 }
@@ -325,10 +360,12 @@ function HostSelect({ venueId, hostOptions, value, onChange }: {
   )
 }
 
-function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: {
+function EventDialog({ event, venues, hostOptions, defaultHosts, onPlayersChanged, onClose, onSaved, onError }: {
   event: ManagedEvent | null
+  onPlayersChanged: () => void
   venues: Venue[]
   hostOptions: Record<string, Person[]>
+  defaultHosts: Record<string, string>
   onClose: () => void
   onSaved: (msg: string) => void
   onError: (msg: string) => void
@@ -341,7 +378,7 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
   const actualTime = actual.trim() ? parseClock(actual) : null
   const [foursomes, setFoursomes] = useState(String(event?.foursomes ?? 1))
   const [price, setPrice] = useState(event?.price === null || event?.price === undefined ? '' : String(event.price))
-  const [host, setHost] = useState(event?.host_member_id ?? (hostOptions[venue]?.[0]?.id ?? ''))
+  const [host, setHost] = useState(event ? event.host_member_id ?? '' : defaultHosts[venue] ?? '')
   const [notes, setNotes] = useState(event?.notes ?? '')
   const [confirmed, setConfirmed] = useState(event?.confirmed_with_course ?? false)
   const [saving, setSaving] = useState(false)
@@ -377,7 +414,7 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
       <div className="space-y-3">
         <label className="block">
           <span className={labelText}>Venue</span>
-          <select className={field} value={venue} onChange={e => setVenue(e.target.value)}>
+          <select className={field} value={venue} onChange={e => { setVenue(e.target.value); if (!event) setHost(defaultHosts[e.target.value] ?? '') }}>
             {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </label>
@@ -406,7 +443,7 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
           )}
         </div>
 
-        {event && <EventPlayersPanel eventId={event.id} onError={onError} />}
+        {event && <EventPlayersPanel eventId={event.id} onError={onError} onChanged={onPlayersChanged} />}
 
         <label className="block"><span className={labelText}>Notes</span>
           <textarea rows={2} className={field} value={notes} onChange={e => setNotes(e.target.value)} /></label>
@@ -420,9 +457,10 @@ function EventDialog({ event, venues, hostOptions, onClose, onSaved, onError }: 
   )
 }
 
-function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
+function SeriesDialog({ venues, hostOptions, defaultHosts, onClose, onSaved, onError }: {
   venues: Venue[]
   hostOptions: Record<string, Person[]>
+  defaultHosts: Record<string, string>
   onClose: () => void
   onSaved: (msg: string) => void
   onError: (msg: string) => void
@@ -435,7 +473,7 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
   const teeTime = parseClock(tee)
   const [foursomes, setFoursomes] = useState('1')
   const [price, setPrice] = useState('')
-  const [host, setHost] = useState(hostOptions[venues[0]?.id ?? '']?.[0]?.id ?? '')
+  const [host, setHost] = useState(defaultHosts[venues[0]?.id ?? ''] ?? '')
   const [confirmedUntil, setConfirmedUntil] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -475,7 +513,7 @@ function SeriesDialog({ venues, hostOptions, onClose, onSaved, onError }: {
         <p className="text-xs text-gray-500">Creates one event per date. Each can be edited or cancelled on its own afterwards.</p>
         <label className="block">
           <span className={labelText}>Venue</span>
-          <select className={field} value={venue} onChange={e => setVenue(e.target.value)}>
+          <select className={field} value={venue} onChange={e => { setVenue(e.target.value); setHost(defaultHosts[e.target.value] ?? '') }}>
             {venues.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </label>
