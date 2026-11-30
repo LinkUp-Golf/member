@@ -197,7 +197,7 @@ export function noticeRosterChanged(
         ...details,
         hostName: host ? name(host) : null,
         atSyncedVenue: atCaptainVenue,
-        autoEntered: atCaptainVenue && await syncIsEntering(admin, event.course_id),
+        autoEntered: atCaptainVenue && await oneFoursomeThatDay(admin, event) && await syncIsEntering(admin, event.course_id),
       })))
     }
     if (host && host !== byMemberId && !(await isAdmin(admin, host))) {
@@ -205,6 +205,12 @@ export function noticeRosterChanged(
     }
     await Promise.all(sends)
   })
+}
+
+/** The sync enters only these days by itself. Unreadable = no. */
+async function oneFoursomeThatDay(admin: AdminClient, event: EventRow): Promise<boolean> {
+  const { data } = await admin.from('events').select('foursomes').eq('course_id', event.course_id).eq('event_date', event.event_date).eq('status', 'scheduled')
+  return data?.length === 1 && data[0]?.foursomes === 1
 }
 
 /** A host who is an admin already gets the admins' copy. Unreadable = send both. */

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 // Says when the tee sheet sync hasn't run (the computer is off, or signed out
 // of the club's portal): the one failure the extension can't report itself.
 // At 8 it also repeats what the last sync left for somebody to settle, and at
-// every check any change still not entered. If this can't be worked out, it
+// every check any change the sync should have entered itself. If this can't be worked out, it
 // says that: silence would read as "all in order".
 
 import type { NextRequest } from 'next/server'
@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ ok: true, sent: 'overdue' })
     }
 
-    const lines = needsYouLines(done?.pending ?? [], hour === 8 ? (done?.problems ?? []).filter(p => p.kind === 'attention') : [])
+    // Several foursomes that day: Greg's to enter when he chooses, so once a day.
+    const lines = needsYouLines((done?.pending ?? []).filter(c => hour === 8 || !c.manual), hour === 8 ? (done?.problems ?? []).filter(p => p.kind === 'attention') : [])
     if (lines.length) await notifyAdmins(NotificationTemplates.teeSheetNeedsYou(lines))
     return NextResponse.json({ ok: true, sent: lines.length ? 'needs_you' : false })
   } catch (err) {
