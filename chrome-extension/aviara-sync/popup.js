@@ -25,6 +25,29 @@ function list(title, items) {
   $('lists').append(h, ul)
 }
 
+// A sync may be running that this popup didn't start: the 3-hourly one, or one
+// from before the popup was closed.
+async function running() {
+  const { lockedAt = 0, progress = '' } = await chrome.storage.session.get(['lockedAt', 'progress'])
+  return Date.now() - lockedAt < 90000 ? progress || 'A sync is running…' : ''
+}
+
+let wasRunning = false
+async function watch() {
+  const now = await running()
+  if (now) {
+    $('check').disabled = true
+    $('enter').disabled = true
+    $('status').className = ''
+    $('status').textContent = now
+  } else if (wasRunning) {
+    $('enter').disabled = false
+    await show()
+  }
+  wasRunning = !!now
+}
+setInterval(watch, 700)
+
 async function show() {
   const s = await chrome.storage.local.get(DEFAULTS)
   const staging = s.app === STAGING
@@ -62,7 +85,7 @@ async function run(approvedOnly) {
   $('check').disabled = true
   $('enter').disabled = true
   $('status').className = ''
-  $('status').textContent = 'Reading the tee sheet. This takes about a minute.'
+  $('status').textContent = 'Opening the Aviara portal…'
   const answer = await chrome.runtime.sendMessage({ type: 'sync', approvedOnly })
   $('enter').disabled = false
   await show()

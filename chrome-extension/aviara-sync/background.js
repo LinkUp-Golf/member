@@ -8,7 +8,10 @@ const APPS = ['https://app.linkup.golf', 'https://app-dev.linkup.golf']
 const SYNC_MINUTES = 180
 const KEEP_MINUTES = 10
 const PAUSE_MS = 250
-const LOCK_MS = 15 * 60 * 1000
+// A run says it's alive at every step; one silent this long has been cut off
+// (Chrome stopped it), and the next may start.
+const LOCK_MS = 90 * 1000
+const STEP_MS = 45 * 1000
 
 const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, last: null }
 
@@ -58,11 +61,11 @@ async function withPortal(work) {
     if (!(await loaded(tab.id))) throw Object.assign(new Error('The portal did not open.'), { reason: 'error' })
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['portal.js'] })
     const run = async (name, ...args) => {
-      const [frame] = await chrome.scripting.executeScript({
+      const [frame] = await withinTime(chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: (n, a) => globalThis.linkupPortal[n](...a),
         args: [name, args],
-      })
+      }))
       if (!frame || !frame.result) throw Object.assign(new Error('The portal page went away.'), { reason: 'error' })
       return frame.result
     }
@@ -72,17 +75,25 @@ async function withPortal(work) {
   }
 }
 
+function withinTime(work) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Object.assign(new Error('The portal took too long to answer.'), { reason: 'error' })), STEP_MS)
+    work.then(v => { clearTimeout(timer); resolve(v) }, e => { clearTimeout(timer); reject(e) })
+  })
+}
+
 function need(answer) {
   if (!answer.ok) throw Object.assign(new Error(answer.detail || answer.reason), { reason: answer.reason })
   return answer
 }
 
 // Every reservation or none: a sheet with a piece missing isn't one to plan from.
-async function readSheet(run) {
+async function readSheet(run, label) {
   const { orders } = need(await run('orders'))
   if (!orders.length) throw Object.assign(new Error('No reservations found.'), { reason: 'unreadable' })
   const reservations = []
   for (const o of orders) {
+    await alive(label + ' ' + (reservations.length + 1) + ' of ' + orders.length + '…')
     reservations.push(need(await run('reservation', o.confirmation)).reservation)
     await pause(PAUSE_MS)
   }
@@ -109,8 +120,12 @@ async function tell(s, body) {
 async function lock() {
   const { lockedAt = 0 } = await chrome.storage.session.get('lockedAt')
   if (Date.now() - lockedAt < LOCK_MS) return false
-  await chrome.storage.session.set({ lockedAt: Date.now() })
+  await alive('Opening the Aviara portal…')
   return true
+}
+
+function alive(progress) {
+  return chrome.storage.session.set({ lockedAt: Date.now(), progress })
 }
 
 const sameChange = (a, b) => ['confirmation', 'slot', 'from', 'to'].every(k => a[k] === b[k])
@@ -134,7 +149,8 @@ async function sync(asked, approved) {
   let last
   try {
     last = await withPortal(async run => {
-      const { orders, reservations } = await readSheet(run)
+      const { orders, reservations } = await readSheet(run, 'Reading reservation')
+      await alive('Comparing with the calendar…')
       const plan = await tell(s, { action: 'plan', mode, automatic: !approved, reservations })
       if (mode === 'check' || plan.mode !== 'enter' || !plan.changes.length) return { mode, done: [], pending: plan.changes, problems: plan.problems }
       runId = plan.run_id
@@ -142,6 +158,7 @@ async function sync(asked, approved) {
       const results = []
       for (const change of plan.changes) {
         if (approved && !approved.some(a => sameChange(a, change))) continue
+        await alive('Entering change ' + (results.length + 1) + '…')
         const order = orders.find(o => o.confirmation === change.confirmation)
         const r = reservations.find(x => x.confirmation === change.confirmation)
         if (!order || !r) continue
@@ -151,7 +168,7 @@ async function sync(asked, approved) {
         await pause(PAUSE_MS)
       }
 
-      const after = await readSheet(run)
+      const after = await readSheet(run, 'Checking reservation')
       const end = await tell(s, { action: 'result', run_id: runId, results, reservations: after.reservations })
       runId = undefined
       const done = plan.changes.filter(c => results.some(x => x.ok && x.confirmation === c.confirmation && x.slot === c.slot))
@@ -165,7 +182,7 @@ async function sync(asked, approved) {
     }
     last = { mode, error: message }
   } finally {
-    await chrome.storage.session.set({ lockedAt: 0 })
+    await chrome.storage.session.set({ lockedAt: 0, progress: '' })
   }
   await remember(last)
   return last
