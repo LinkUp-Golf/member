@@ -169,7 +169,43 @@ describe('guest placeholders', () => {
   })
 })
 
+describe('several foursomes on one day', () => {
+  const early = (a?: string, b?: string, c?: string) => sheet(a, b, c, { confirmation: '99', time: '12:00' })
+  const first = event({ id: 'e0', tee_time: '12:00:00' })
+
+  it('does not add someone already at another of the day’s tee times', () => {
+    const p = plan([early(), sheet('Lee, Laura')], [first, event()], [reg('laura', { event_id: 'e0' })])
+    expect(p.changes).toEqual([])
+    expect(p.problems).toEqual([{ kind: 'tell', date: '2026-12-06', time: '12:00', text: 'Lee, Laura is signed up for this tee time but is at 12:08 PM on the tee sheet. Left alone.' }])
+  })
+
+  it('nor someone who may be, however their middle name was entered', () => {
+    const nameOf = () => 'Francis Gaetani, Christopher'
+    const p = planSync({
+      reservations: [early('Gaetani, Chris'), sheet()], events: [first, event()], registrations: [reg('chris')],
+      nameOf, captainId: 'greg', now: { date: '2026-11-29', time: '10:00' },
+    })
+    expect(p.changes).toEqual([])
+    expect(p.problems.map(x => x.text)).toEqual(['“Gaetani, Chris” at 12:00 PM on the tee sheet may be Francis Gaetani, Christopher, signed up for this tee time. Neither was changed.'])
+  })
+
+  it('adds one who is on both days’ lists but on the sheet only another day', () => {
+    const p = plan([sheet('Lee, Laura', P(3), P(4), { confirmation: '98', date: '2026-12-05' }), sheet()], [event()], [reg('laura')])
+    expect(p.changes.map(c => c.to)).toEqual(['Lee, Laura'])
+  })
+
+  it('moves a player who cancelled one tee time and joined the other', () => {
+    const p = plan([early('Lee, Laura'), sheet()], [first, event()], [reg('laura', { event_id: 'e0', status: 'cancelled' }), reg('laura')])
+    expect(p.changes.map(c => [c.confirmation, c.slot, c.to])).toEqual([['99', 2, P(2)], ['100', 2, 'Lee, Laura']])
+  })
+})
+
 describe('what needs Greg', () => {
+  it('reads the Captain signed up with no host as slot 1', () => {
+    expect(plan([sheet()], [event({ host_member_id: null })], [reg('greg')])).toEqual({ changes: [], problems: [] })
+    expect(plan([sheet()], [event({ host_member_id: 'jim' })], [reg('greg')]).problems).toHaveLength(2)
+  })
+
   it('says when somebody else hosts, without changing slot 1', () => {
     const p = plan([sheet()], [event({ host_member_id: 'jim' })], [])
     expect(p.changes).toEqual([])

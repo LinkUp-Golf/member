@@ -95,7 +95,9 @@ function distance(a: string, b: string): number {
 /** Not the same, but close enough that they may be one person. */
 export function mightBeSame(a: PersonName, b: PersonName): boolean {
   if (sameName(a, b)) return false
-  if (a.last === b.last) {
+  // "Francis Gaetani" and "Gaetani": middle names end up in either half.
+  const lastWord = (n: PersonName) => n.last.split(' ').at(-1)
+  if (a.last === b.last || lastWord(a) === lastWord(b)) {
     if (a.first.startsWith(b.first) || b.first.startsWith(a.first)) return true
     if (NICKNAMES.some(g => g.includes(a.first) && g.includes(b.first))) return true
     if (distance(a.first, b.first) <= 2 && Math.max(a.first.length, b.first.length) > 3) return true

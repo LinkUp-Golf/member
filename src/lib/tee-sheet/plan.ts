@@ -6,7 +6,11 @@
 // cancelled. Tee times are never created, removed or moved.
 //
 //   * Slot 1 is the Captain's and is never written, whoever hosts. When
-//     somebody else hosts, Greg is told to tell the club.
+//     somebody else hosts, Greg is told to tell the club. The Captain signed up
+//     as a player, with no host, is that slot.
+//   * Someone at another of the day's tee times on the sheet isn't added twice:
+//     on days with several foursomes the club's groups needn't be the app's.
+//     Greg is told, and neither is changed.
 //   * A name is taken off only when the app can say why: that person was signed
 //     up for that tee time and no longer is. Any other name is left alone and
 //     reported.
@@ -22,6 +26,7 @@
 //     alone if already there.
 
 import { effectiveTeeTime } from '@/lib/events/rules'
+import { formatTeeTime } from '@/lib/utils'
 import { guestSheetName, mightBeSame, readName, sameName, type PersonName } from './names'
 
 // ---- What the two sides say -------------------------------------------------
@@ -113,6 +118,28 @@ interface Person extends PersonName {
   sheet: string
 }
 
+interface Spot {
+  r: SheetReservation
+  slot: SheetSlot
+  /** Slot 1's name, which the club's empty slots and placeholders start with. */
+  base: string
+  who: PersonName | null
+}
+
+/** One tee time part way through: what its own slots haven't settled. */
+interface Open {
+  date: string
+  time: string
+  expected: Person[]
+  waiting: Person[]
+  former: Person[]
+  named: Spot[]
+  empties: Spot[]
+  placeholders: number
+  unnamed: number
+  problem: (text: string, kind?: SheetProblem['kind']) => void
+}
+
 const person = (sheet: string | null): Person | null => {
   const read = sheet ? readName(sheet) : null
   return sheet && read ? { ...read, sheet } : null
@@ -166,6 +193,7 @@ export function planSync(input: {
   const regsBy = new Map<string, AppRegistration[]>()
   for (const r of input.registrations) regsBy.set(r.event_id, [...(regsBy.get(r.event_id) ?? []), r])
 
+  const open: Open[] = []
   for (const key of [...byKey.keys()].sort()) {
     const group = byKey.get(key)
     if (!group) continue
@@ -179,7 +207,8 @@ export function planSync(input: {
     const former: Person[] = []
     let unnamed = 0
     for (const e of group.events) {
-      if (e.status === 'scheduled' && e.host_member_id && captainId && e.host_member_id !== captainId) {
+      const otherHost = !!e.host_member_id && !!captainId && e.host_member_id !== captainId
+      if (e.status === 'scheduled' && otherHost && e.host_member_id) {
         problem(`${nameOf(e.host_member_id) ?? 'Someone else'} is hosting. Let the club know it isn't the name in slot 1.`, 'tell')
       }
       for (const r of regsBy.get(e.id) ?? []) {
@@ -189,7 +218,8 @@ export function planSync(input: {
         if (r.status === 'cancelled' || e.status === 'cancelled') { former.push(...all); continue }
         if (r.status === 'waitlisted' || r.awaiting_confirmation) { waiting.push(...all); continue }
         if (r.member_id === captainId) {
-          problem('The name in slot 1 is also signed up as a player here. Check who should be on the tee sheet.')
+          // Slot 1 is theirs, unless it's standing in for another host.
+          if (otherHost) problem('The name in slot 1 is also signed up as a player here. Check who should be on the tee sheet.')
         } else if (!p.member) {
           problem('A member signed up here has no full name in the app, so was not added.')
         } else {
@@ -206,17 +236,18 @@ export function planSync(input: {
     }
 
     // ---- The club's slots
-    const empties: { r: SheetReservation; slot: SheetSlot; base: string }[] = []
-    const named: { r: SheetReservation; slot: SheetSlot; base: string; who: PersonName | null }[] = []
+    const empties: Spot[] = []
+    const named: Spot[] = []
     let placeholders = 0
     for (const r of reservations) {
       const base = r.slots.find(s => s.n === 1)?.name.trim() ?? ''
       for (const slot of [...r.slots].sort((a, b) => a.n - b.n)) {
         if (slot.n === 1) continue
         const state = slotState(slot.name, base)
-        if (state === 'empty') empties.push({ r, slot, base })
+        const spot = { r, slot, base, who: state === 'named' ? readName(slot.name) : null }
+        if (state === 'empty') empties.push(spot)
         else if (state === 'placeholder') placeholders++
-        else named.push({ r, slot, base, who: readName(slot.name) })
+        else named.push(spot)
       }
     }
 
@@ -237,8 +268,36 @@ export function planSync(input: {
       problem(`“${spot.slot.name}” on the tee sheet may be ${maybe.sheet} in the app. Neither was changed.`)
       named.splice(i, 1)
     }
+    open.push({ date, time, expected, waiting, former, named, empties, placeholders, unnamed, problem })
+  }
+
+  // ---- At another of the day's tee times: exact matches first, then maybes
+  for (const exact of [true, false]) {
+    for (const here of open) {
+      for (let i = here.expected.length - 1; i >= 0; i--) {
+        const p = here.expected[i]
+        if (!p) continue
+        for (const there of open) {
+          if (there === here || there.date !== here.date) continue
+          const spot = take(there.named, s => {
+            const who = s.who
+            if (!who || there.former.some(f => sameName(f, who))) return false
+            return exact ? sameName(p, who) : mightBeSame(p, who)
+          })
+          if (!spot) continue
+          const at = formatTeeTime(there.time).toUpperCase()
+          if (exact) here.problem(`${p.sheet} is signed up for this tee time but is at ${at} on the tee sheet. Left alone.`, 'tell')
+          else here.problem(`“${spot.slot.name}” at ${at} on the tee sheet may be ${p.sheet}, signed up for this tee time. Neither was changed.`)
+          here.expected.splice(i, 1)
+          break
+        }
+      }
+    }
+  }
+
+  for (const { date, time, expected, waiting, former, named, empties, placeholders, unnamed, problem } of open) {
     // ---- Not signed up
-    const freed: typeof empties = []
+    const freed: Spot[] = []
     for (const spot of named) {
       const who = spot.who
       if (who && former.some(p => sameName(p, who))) freed.push(spot)
@@ -246,7 +305,7 @@ export function planSync(input: {
       else problem(`“${spot.slot.name}” is on the tee sheet but not signed up in the app. Left alone.`)
     }
 
-    const change = (spot: { r: SheetReservation; slot: SheetSlot }, to: string, kind: ChangeKind) =>
+    const change = (spot: Spot, to: string, kind: ChangeKind) =>
       changes.push({ confirmation: spot.r.confirmation, slot: spot.slot.n, from: spot.slot.name, to, kind, date, time })
 
     // ---- Add the missing
@@ -271,6 +330,8 @@ export function planSync(input: {
     }
   }
 
+  const order = (p: SheetProblem) => `${p.date} ${p.time}`
+  problems.sort((a, b) => order(a).localeCompare(order(b)))
   return { changes, problems }
 }
 
