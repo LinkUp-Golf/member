@@ -365,7 +365,7 @@ export default function AdminDashboard() {
         </AdminCard>
 
         <AdminCard
-          title="Recent bookings"
+          title="Recent bookings (before the calendar)"
           action={
             <AdminButton
               label="View all"

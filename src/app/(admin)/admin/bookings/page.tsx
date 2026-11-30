@@ -275,7 +275,8 @@ type RowActions = {
   onRequestDelete: (b: BookingRow) => void
   onMove: (slot: TeeSlot) => void
   onReplaceHost: (b: BookingRow) => void
-  onAddPlayers: (preset: AddPlayersPreset) => void
+  /** Null once the calendar has replaced these bookings. */
+  onAddPlayers: ((preset: AddPlayersPreset) => void) | null
 }
 
 function TeeTimeCard({ group, showCourseName, actions }: { group: TeeTimeGroup; showCourseName: boolean; actions: RowActions }) {
@@ -341,10 +342,10 @@ function TeeTimeCard({ group, showCourseName, actions }: { group: TeeTimeGroup; 
 
         {/* Amount + count */}
         <div className="flex-shrink-0 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-right">
-          {venueId && (
+          {venueId && actions.onAddPlayers && (
             <button
               type="button"
-              onClick={() => actions.onAddPlayers({ courseId: venueId, date: group.booking_date, teeTime: group.tee_time })}
+              onClick={() => actions.onAddPlayers?.({ courseId: venueId, date: group.booking_date, teeTime: group.tee_time })}
               title="Add players to this tee time"
               className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 whitespace-nowrap"
             >
@@ -687,6 +688,15 @@ export default function AdminBookingsPage() {
   const [showNewBooking, setShowNewBooking] = useState(false)
   // Set when the drawer opens on an existing tee time ("+ Add player").
   const [addPlayersPreset, setAddPlayersPreset] = useState<AddPlayersPreset | null>(null)
+  // A round added here isn't on the calendar, so once that's live (or can't be
+  // told) nothing can be added. Switching the calendar off brings it back.
+  const [mayAdd, setMayAdd] = useState(false)
+  useEffect(() => {
+    fetch('/api/admin/calendar-live', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(d => setMayAdd(d.live === false))
+      .catch(() => {})
+  }, [])
   const noteRef = useRef<HTMLTextAreaElement>(null)
 
   const [activeTab, setActiveTab] = useState<'bookings' | 'access'>('bookings')
@@ -1117,7 +1127,7 @@ export default function AdminBookingsPage() {
     deletingBookingId, onRequestDelete: setDeleteTarget,
     onMove: setMoveTarget,
     onReplaceHost: setReplaceHostTarget,
-    onAddPlayers: preset => { setAddPlayersPreset(preset); setShowNewBooking(true) },
+    onAddPlayers: mayAdd ? preset => { setAddPlayersPreset(preset); setShowNewBooking(true) } : null,
   }
 
   // Shared between the desktop inline grid and the mobile drawer — id suffix
@@ -1316,24 +1326,32 @@ export default function AdminBookingsPage() {
         />
       )}
 
+      <p className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-gray-700">
+        Rounds booked before the calendar, some of which may still be ahead. Rounds moved to the calendar are managed there: changes here don’t reach it.
+        New rounds and players go in{' '}
+        <a href="/admin/calendar" className="font-medium text-green-800 underline">Calendar</a>.
+      </p>
+
       {/* Header row: title + view toggle */}
       <div className="flex items-start justify-between gap-3 mb-5">
         <AdminPageHeader
           title={courseFilter === 'all'
-            ? 'All Bookings'
+            ? 'Past bookings'
             : (courseList.find(c => c.id === courseFilter)?.name ?? 'Bookings')}
           description={courseList.length > 0
             ? `${courseList.length} active course${courseList.length !== 1 ? 's' : ''}`
             : undefined}
         />
         <div className="flex flex-col sm:flex-row items-end sm:items-start gap-2 flex-shrink-0">
-        <button
-          type="button"
-          onClick={() => { setAddPlayersPreset(null); setShowNewBooking(true) }}
-          className="px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-[10px] bg-green-900 text-white hover:bg-green-800 transition-colors whitespace-nowrap"
-        >
-          + New booking
-        </button>
+        {mayAdd && (
+          <button
+            type="button"
+            onClick={() => { setAddPlayersPreset(null); setShowNewBooking(true) }}
+            className="px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-[10px] bg-green-900 text-white hover:bg-green-800 transition-colors whitespace-nowrap"
+          >
+            + New booking
+          </button>
+        )}
         {/* Upcoming / Who's Playing / Past toggle — compact on mobile */}
         <div className="flex p-0.5 rounded-xl flex-shrink-0 self-start" style={{ background: 'rgba(0,38,105,0.06)' }}>
           {(['all', 'upcoming', 'whos-playing', 'past'] as const).map(v => (
