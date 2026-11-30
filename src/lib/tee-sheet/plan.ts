@@ -12,7 +12,10 @@
 //     tee times only reserve space: Greg pairs everyone up the evening before
 //     (and shuffles foursomes on the course). Then only the day matters: anyone
 //     at any of its tee times is there, and the missing fill it from the first
-//     tee time on. (Greg, 2026-11-30)
+//     tee time on. Those changes are only made when Greg clicks for them
+//     (`manual`). The Captain is in slot 1 of every booking, so the club's sheet
+//     is short of slots then; the players it has no room for are listed for the
+//     club. (Greg, 2026-11-30)
 //   * A name is taken off only when the app can say why: that person was signed
 //     up then (that tee time, or that day) and no longer is. Any other name is left alone and
 //     reported.
@@ -77,6 +80,8 @@ export interface SheetChange {
   kind: ChangeKind
   date: string
   time: string
+  /** A day with several foursomes: never made by the sync on its own. */
+  manual?: boolean
 }
 
 export interface SheetProblem {
@@ -175,6 +180,7 @@ export function planSync(input: {
     const problem = (text: string, kind: SheetProblem['kind'] = 'attention') => problems.push({ kind, date, time, text })
     const scheduled = events.filter(e => e.status === 'scheduled')
     const several = foursomes > 1
+    const manual = several || reservations.length > 1
 
     // ---- Who the app says is playing, and who it can say no longer is
     const expected: Person[] = []
@@ -285,15 +291,16 @@ export function planSync(input: {
     }
 
     const change = (spot: Spot, to: string, kind: ChangeKind) =>
-      changes.push({ confirmation: spot.r.confirmation, slot: spot.slot.n, from: spot.slot.name, to, kind, date, time: spot.r.time })
+      changes.push({ confirmation: spot.r.confirmation, slot: spot.slot.n, from: spot.slot.name, to, kind, date, time: spot.r.time, ...(manual ? { manual } : {}) })
 
     // ---- Add the missing
+    const noRoom: string[] = []
     for (const p of wrongTime ? [] : expected) {
       const spot = free.shift()
       const reuse = spot ? undefined : freed.shift()
       if (spot) change(spot, p.sheet, 'add')
       else if (reuse) change(reuse, p.sheet, 'replace')
-      else problem(`${p.sheet} is signed up but there is no free slot on the tee sheet.`)
+      else noRoom.push(p.sheet)
     }
     // ---- Take off the rest of those who cancelled
     for (const spot of freed) change(spot, `${spot.base}/Player ${spot.slot.n}`, 'remove')
@@ -302,7 +309,12 @@ export function planSync(input: {
     for (let i = placeholders; i < unnamed && !wrongTime; i++) {
       const spot = free.shift()
       if (spot) change(spot, `${spot.base}/Guest`, 'hold')
-      else { problem('A guest without a name yet has no free slot on the tee sheet.'); break }
+      else noRoom.push('a guest without a name yet')
+    }
+    if (noRoom.length && several) {
+      problem(`No room on the club’s tee sheet for ${noRoom.join('; ')}. Include them on the list you send.`, 'tell')
+    } else {
+      for (const who of noRoom) problem(`${who.startsWith('a guest') ? 'A guest without a name yet' : who} is signed up but there is no free slot on the tee sheet.`)
     }
     if (placeholders > unnamed) {
       problem(`The tee sheet holds ${placeholders} guest ${placeholders === 1 ? 'slot' : 'slots'} but the app has ${unnamed || 'no'} unnamed ${unnamed === 1 ? 'guest' : 'guests'} here. Left alone.`)

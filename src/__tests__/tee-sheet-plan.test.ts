@@ -239,6 +239,17 @@ describe('several foursomes on one day', () => {
     }
   })
 
+  it('marks every change as Greg’s to make, and only on those days', () => {
+    expect(plan([early('Lee, Laura'), sheet()], both, [reg('laura', { status: 'cancelled' }), reg('felix')]).changes.map(c => c.manual)).toEqual([true, true])
+    expect(plan([sheet()], [event()], [reg('felix')]).changes[0]?.manual).toBeUndefined()
+  })
+
+  it('lists those there is no room for once, for the club', () => {
+    const p = plan([early(GUEST, GUEST, GUEST), sheet(GUEST, GUEST, GUEST)], both, [reg('felix', { guests: 7 }), reg('andrew')])
+    expect(p.changes).toEqual([])
+    expect(p.problems).toMatchObject([{ kind: 'tell', text: 'No room on the club’s tee sheet for Cisneros, Felix; Paige, Andrew; a guest without a name yet. Include them on the list you send.' }])
+  })
+
   it('leaves the whole day alone once the first group is out', () => {
     expect(plan([sheet()], both, [reg('felix')], { date: '2026-12-06', time: '12:05' })).toEqual(quiet)
   })

@@ -115,7 +115,10 @@ export async function latestSyncs(admin: AdminClient, courseId: string, limit: n
 export async function startSync(admin: AdminClient, mode: SyncMode, reservations: readonly SheetReservation[], automatic = false) {
   const venue = await venueOrThrow(admin)
   const plan = await buildPlan(admin, venue, reservations)
-  const checkOnly = mode === 'check' || plan.changes.length === 0
+  // On its own it leaves days with several foursomes to Greg. With nothing else
+  // to enter, the extension is answered as for a check, so it shows them.
+  const enter = mode === 'check' ? [] : automatic ? plan.changes.filter(c => !c.manual) : plan.changes
+  const checkOnly = enter.length === 0
   const [before] = await latestSyncs(admin, venue.id, 1)
   const { data, error } = await admin
     .from('tee_sheet_syncs')
@@ -124,7 +127,7 @@ export async function startSync(admin: AdminClient, mode: SyncMode, reservations
       mode,
       automatic: mode === 'enter' && automatic,
       status: checkOnly ? 'done' : 'running',
-      changes: mode === 'enter' ? plan.changes : [],
+      changes: enter,
       pending: plan.changes,
       problems: plan.problems,
       reservations: reservations.length,
@@ -134,7 +137,7 @@ export async function startSync(admin: AdminClient, mode: SyncMode, reservations
     .single()
   if (error) throw new Error(error.message)
   if (checkOnly) tellIfNew(admin, before, plan.changes, plan.problems)
-  return { run_id: data.id as string, changes: plan.changes, problems: plan.problems }
+  return { run_id: data.id as string, mode: checkOnly ? ('check' as const) : mode, changes: checkOnly ? plan.changes : enter, problems: plan.problems }
 }
 
 export interface ChangeResult {
@@ -198,7 +201,7 @@ const when = (x: { date: string; time: string }) => `${noticeDate(x.date)}, ${no
 /** One line per thing still to settle: changes not entered, then problems. */
 export function needsYouLines(pending: readonly SheetChange[], problems: readonly SheetProblem[]): string[] {
   return [
-    ...pending.map(c => `${when(c)}: ${changeText(c)} (not entered yet)`),
+    ...pending.map(c => `${when(c)}: ${changeText(c)} (${c.manual ? 'several foursomes that day, so yours to enter' : 'not entered yet'})`),
     ...problems.map(p => `${when(p)}: ${p.text}`),
   ]
 }

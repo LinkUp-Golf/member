@@ -5,7 +5,9 @@ export const dynamic = 'force-dynamic'
 // <code>`, the code an admin made on Admin → Tee Sheet.
 //
 // POST { action: 'plan', mode: 'check'|'enter', automatic?, reservations }
-//   → { run_id, changes, problems }
+//   → { run_id, mode, changes, problems }
+//   Automatic, days with several foursomes are left out of the changes to make;
+//   when that leaves none, mode is 'check' and changes are those waiting.
 //   'enter' is honoured on production only: staging's test sign-ups must never
 //   reach the club's real tee sheet, so there it's answered as a check, with
 //   no changes to make.
@@ -61,7 +63,7 @@ export async function POST(req: NextRequest) {
 
     if (body.action === 'plan') {
       const mode = body.mode === 'enter' && process.env.NEXT_PUBLIC_APP_URL === PRODUCTION_URL ? 'enter' : 'check'
-      return NextResponse.json({ mode, ...(await startSync(admin, mode, reservations, body.automatic === true)) })
+      return NextResponse.json(await startSync(admin, mode, reservations, body.automatic === true))
     }
     if (body.action === 'result') {
       const results = parseResults(body.results)

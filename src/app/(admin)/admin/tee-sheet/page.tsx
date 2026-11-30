@@ -131,7 +131,7 @@ export default function AdminTeeSheetPage() {
                 <p className="mb-2 text-xs text-gray-500">As of the sync {formatRelativeTime(done.finished_at ?? done.started_at)}.</p>
                 <Lines
                   items={[
-                    ...done.pending.map((c, n) => ({ key: `c${n}`, when: when(c), text: changeText(c), note: 'Not entered yet' })),
+                    ...done.pending.map((c, n) => ({ key: `c${n}`, when: when(c), text: changeText(c), note: c.manual ? 'Several foursomes that day: yours to enter' : 'Not entered yet' })),
                     ...done.problems.map((p, n) => ({ key: `p${n}`, when: when(p), text: p.text })),
                   ]}
                 />
