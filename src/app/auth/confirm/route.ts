@@ -113,11 +113,20 @@ export async function GET(request: NextRequest) {
   }
 
   // ---- Suspension check --------------------------------------
-  const { data: memberRecord } = await adminClient
+  const { data: memberRecord, error: memberError } = await adminClient
     .from('members')
     .select('membership_status, home_course_id, is_admin')
     .eq('id', user.id)
     .maybeSingle()
+
+  // Nobody's account: the sync couldn't make them a member row (their GHL
+  // contact belongs to a member under another email). Every request would be
+  // refused, so say so here rather than open an empty app.
+  if (!memberRecord && !memberError) {
+    reqLog.error('Signed in with no member row — destroying session', { userId: user.id, ghlContactId: contact?.id })
+    await supabase.auth.signOut()
+    return NextResponse.redirect(new URL('/auth/error?reason=no_account', request.url))
+  }
 
   // A role tag (referral-partner / host) grants access independent of golf
   // membership status, so it overrides a 'suspended' membership at login too.

@@ -1,7 +1,7 @@
 'use client'
 
 // Who's coming to one hosted round — opened from the faces on a date row in the
-// host's My Events list.
+// host's Past rounds list.
 //
 // The member app answers the same question on /book with WhosPlayingSheet, and
 // this is deliberately the same gesture: tap the avatars, get the names. It's a

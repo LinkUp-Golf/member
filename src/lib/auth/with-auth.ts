@@ -37,7 +37,7 @@ import {
 } from '@/lib/errors/app-error'
 import { getCache } from '@/lib/cache'
 import { MEMBER_ROW_NS, MEMBER_ROW_TTL_MS, memberRowKey } from '@/lib/cache/keys'
-import { isGuestOnly } from '@/lib/ghl/tags'
+import { isGuestOnly, roleTagsChanged } from '@/lib/ghl/tags'
 import { getContactByIdStrict } from '@/lib/ghl/client'
 import { syncMember } from '@/lib/sync'
 import { repairContactId } from '@/lib/sync/contact-repair'
@@ -219,8 +219,9 @@ export function withAuth(
     // The member row is updated by the GHL webhook and the nightly reconcile.
     // When the live tags say a membership began or ended since, sync now: the
     // row is what the member directory and the former-member rule read, and
-    // neither should wait for the webhook or the night.
-    if (!options.skipGHLCheck && membershipChanged(member.ghl_tags, tags)) {
+    // neither should wait for the webhook or the night. A host or partner tag
+    // is the same: it is the whole of the grant, so the role's row is made now.
+    if (!options.skipGHLCheck && (membershipChanged(member.ghl_tags, tags) || roleTagsChanged(member.ghl_tags, tags))) {
       const resynced = await resyncMember(supabase, userId, member.ghl_contact_id, requestId)
       if (resynced) member = resynced
     }

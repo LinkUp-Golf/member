@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { AdminPageHeader, AdminTable, AdminTr, AdminTd, Badge } from '@/components/admin/AdminUI'
+import EventPhotosAdmin from '@/components/admin/EventPhotosAdmin'
 import HostedEventsAdmin from '@/components/admin/HostedEventsAdmin'
 import { errorMessage } from '@/lib/errors/error-message'
 import type { CreditSummary } from '@/types'
@@ -70,6 +71,8 @@ export default function AdminHostsPage() {
     }
   }, [showToast])
 
+  // The photo notice opens on the credits.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'events') setTab('events') }, [])
   useEffect(() => { if (tab === 'hosts') loadHosts() }, [tab, loadHosts])
 
   const memberName = (h: AdminHostRow) =>
@@ -213,7 +216,11 @@ export default function AdminHostsPage() {
       )}
 
       {tab === 'events' && (
-        <HostedEventsAdmin onToast={showToast} />
+        <>
+          <EventPhotosAdmin onToast={showToast} />
+          <h2 className="mb-3 text-sm font-semibold text-gray-700">Old rounds</h2>
+          <HostedEventsAdmin onToast={showToast} />
+        </>
       )}
 
       {toast && (

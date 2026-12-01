@@ -24,7 +24,7 @@ Who uses it:
 | --- | --- | --- |
 | **Members** | A GoHighLevel (GHL) contact carrying a membership tag for a club (e.g. `avi member - active`, `member-active-SD`) | Book tee times at venues, invite players, message members, read announcements and offers, join member events and Focus LinkUps, turn on Curated Introductions, refer people |
 | **Guests** | Brought onto a round by a member; the app creates their GHL contact with the `member-guest` tag | Sign in, answer their invitation, see their rounds |
-| **Hosts** | Members approved through "Become a Host" | List rounds at venues (`/host`), mark attendance, upload proof photos, earn credit |
+| **Hosts** | Members approved through "Become a Host" | Post and run their own calendar events (`/host/events`); mark attendance and upload proof photos for old rounds, earn credit |
 | **Referral partners** | Approved partners | Submit referrals, track conversions, earn monthly commission paid as credit (`/partner`) |
 | **Admins** | `members.is_admin = true` | Everything under `/admin`: bookings, courses, members, hosts, partners, announcements, moderation, matchmaking, analytics, credits, reviews |
 
@@ -106,7 +106,7 @@ GHL isn't only the membership list. Several things are decided in GHL, and the a
   - A referral prospect becomes a lead contact.
   - Admins can add or remove a tag across many members at once (`/api/admin/members/bulk-tags`).
 - **Calendars:** created when an admin sets up a venue or a host is approved. They're built with the fixed rules in `GHL_CALENDAR_RULES`, plus the booking form and calendar group ids in `src/lib/constants.ts`.
-- **Users and schedules:** each host gets a GHL user (needs `GHL_COMPANY_ID`) who staffs their venue calendars. An availability schedule narrows each calendar to the tee times that host listed.
+- **Users and schedules:** becoming a host no longer creates a GHL user, calendar or schedule (2026-11-30). Hosts who already had a GHL user keep it; it staffs the calendar an admin sets up for their venue.
 - **Coupons:** spending credit creates a single-use coupon. Refunding the code deletes it.
 - **Media:** an approved host proof photo is copied into the GHL media library.
 
@@ -163,7 +163,7 @@ The template is [`.env.local.example`](../.env.local.example). Locally they go i
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Bypasses row-level security. Server-only, never in client code |
 | `NEXT_PUBLIC_APP_URL` | Yes | `https://app.linkup.golf`. Used for absolute links in email and Stripe |
 | `GHL_API_KEY`, `GHL_LOCATION_ID` | Yes | GHL private integration key and sub-account (location) |
-| `GHL_COMPANY_ID` | For hosts | GHL agency id. Needed to create a GHL user when someone becomes a host |
+| `GHL_COMPANY_ID` | No | GHL agency id. Was needed to create a GHL user for each new host; nothing creates one since 2026-11-30 |
 | `GHL_AVIARA_CALENDAR_ID`, `GHL_AVIARA_CALENDAR_USER_ID` | Yes | Fallback calendar for the original venue (Aviara) |
 | `GHL_WEBHOOK_SECRET` | Yes | Verifies `POST /api/webhooks/ghl` |
 | `GHL_BOOKING_WEBHOOK_SECRET` | Yes | Verifies `POST /api/webhooks/ghl/bookings` (`x-linkup-secret` header) |

@@ -57,7 +57,7 @@ export const POST = withHostAuth(
 
     const { data: event } = await admin
       .from('hosted_events')
-      .select('id, status, event_date, course:courses(name)')
+      .select('id, status, event_date, event_id, course:courses(name)')
       .eq('id', id)
       .eq('host_id', ctx.host.id)
       .maybeSingle()
@@ -76,6 +76,12 @@ export const POST = withHostAuth(
       .from('hosted_event_proofs')
       .select('id, image_url, ghl_media_id')
       .eq('hosted_event_id', id)
+
+    // A round copied onto the calendar earns there instead, so one round can't
+    // earn twice. A photo already here stays, and can be replaced.
+    if (event.event_id && (priorProofs ?? []).length === 0) {
+      return NextResponse.json({ error: 'This round is on the calendar: send its photo from My Events.' }, { status: 409 })
+    }
 
     const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
     const objectPath = `host-proofs/${id}/${Date.now()}.${ext}`

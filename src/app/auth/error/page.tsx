@@ -22,6 +22,10 @@ const REASONS: Record<string, { title: string; body: string }> = {
     title: 'Account suspended',
     body: 'Your account has been suspended and cannot be used to log in. Please contact your LinkUp Golf coordinator if you believe this is an error.',
   },
+  no_account: {
+    title: 'We couldn’t match your account',
+    body: 'This email didn’t match your LinkUp Golf account. Please try signing in again, or contact your LinkUp Golf coordinator.',
+  },
   default: {
     title: 'Something went wrong',
     body: "We couldn't complete your login. Please try again from the login page.",

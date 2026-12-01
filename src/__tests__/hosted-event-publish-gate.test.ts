@@ -1,59 +1,22 @@
 import { describe, it, expect, vi } from 'vitest'
 
-// The gate protects one thing: a round must not be bookable before the club
-// behind it is set up. So where the club IS set up — an active course, with a
-// calendar, taking bookings today — a host's round publishes as it's created, and
-// where it isn't, the round waits and approving the venue releases it. That split
-// is newEventStatus; the rules below are what the waiting half is held by.
-//
-// This gate has been removed twice before under other names ('pending_review',
-// 'draft'). These tests are what makes its absence a failing test rather than a
-// silently republished event — and what stops the half that still needs it from
-// going with the half that doesn't.
+// Old-style hosted rounds (hosted_events). Nothing creates one any more — hosts
+// post calendar events — so these hold the rules the remaining rounds are kept by.
 
 vi.mock('@/lib/supabase-server', () => ({ createAdminClient: vi.fn() }))
 
 import {
   APPROVABLE_STATUSES,
   canMarkAttendance,
-  newEventStatus,
   REJECTABLE_STATUSES,
   canApproveEvent,
   canRejectEvent,
   canUploadProof,
   isMemberVisible,
-  loadHostStats,
 } from '@/lib/hosts/events'
 import { NotificationTemplates } from '@/lib/push'
 
 const today = '2026-08-14'
-
-describe('newEventStatus', () => {
-  it('publishes a round at a venue already on LinkUp', () => {
-    // The club has a calendar and takes bookings today, so there was nothing for
-    // a review to decide.
-    expect(newEventStatus({ approval_status: 'active' })).toBe('upcoming')
-  })
-
-  it('holds a round at a club we do not have yet', () => {
-    // Proposed from the host form's New LinkUp tab: no calendar, no agreed rate,
-    // nobody at the club expecting anyone.
-    expect(newEventStatus({ approval_status: 'pending' })).toBe('pending_approval')
-  })
-
-  it('holds a round at a venue in any other state', () => {
-    // A venue in a state we haven't thought of is not a venue to publish against.
-    expect(newEventStatus({ approval_status: 'rejected' })).toBe('pending_approval')
-    expect(newEventStatus({ approval_status: null })).toBe('pending_approval')
-    expect(newEventStatus({})).toBe('pending_approval')
-    expect(newEventStatus(null)).toBe('pending_approval')
-  })
-
-  it('opens at a status an admin can still publish from', () => {
-    // The waiting half has to stay inside the gate it is held by.
-    expect(APPROVABLE_STATUSES).toContain(newEventStatus({ approval_status: 'pending' }))
-  })
-})
 
 describe('canApproveEvent', () => {
   it('publishes an event awaiting approval', () => {
@@ -192,78 +155,7 @@ describe('NotificationTemplates for the gate', () => {
 
     expect(payload.body).toContain('Aviara Golf Club')
     expect(payload.body).toContain('2026-08-20')
-    expect(payload.url).toBe('/host/events')
+    expect(payload.url).toBe('/host/rounds')
   })
 
-  it('asks admins to approve rather than announcing a live listing', () => {
-    // The submission push used to read "New hosted event is live". With the gate
-    // in place that is false, and it's the message that decides whether anyone
-    // treats the queue as work.
-    const payload = NotificationTemplates.hostedEventNeedsReview('Wren', 'Aviara Golf Club', '2026-08-20')
-
-    expect(payload.title).not.toContain('live')
-    expect(payload.body).toContain('Wren')
-    expect(payload.url).toBe('/admin/hosts')
-  })
-
-  it('counts the batch when a host submits several dates at once', () => {
-    // A host picks their dates in one go and gets one push for the set. Naming
-    // only the first date would understate what is actually waiting.
-    const one = NotificationTemplates.hostedEventNeedsReview('Wren', 'Aviara Golf Club', '2026-08-20')
-    const many = NotificationTemplates.hostedEventNeedsReview('Wren', 'Aviara Golf Club', '2026-08-20', 4)
-
-    expect(one.body).toContain('a round')
-    expect(many.body).toContain('4 rounds')
-    // Same tag either way, so a second submission replaces the first rather
-    // than stacking notifications an admin has to dismiss one by one.
-    expect(many.tag).toBe(one.tag)
-  })
-})
-
-describe('loadHostStats', () => {
-  // Minimal stand-in for the two queries loadHostStats makes: the host's event
-  // statuses, and (via loadCreditSummary) an empty credit ledger.
-  function fakeAdmin(statuses: string[]) {
-    return {
-      from: (table: string) => ({
-        select: () => ({
-          eq: () => Promise.resolve({
-            data: table === 'hosted_events' ? statuses.map(status => ({ status })) : [],
-            error: null,
-          }),
-        }),
-      }),
-    }
-  }
-
-  it('counts events awaiting approval in their own bucket', async () => {
-    // Without this a host whose events are all pending sees zero upcoming, zero
-    // completed, zero cancelled — and reasonably concludes they were lost.
-    const stats = await loadHostStats(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fakeAdmin(['pending_approval', 'pending_approval', 'upcoming', 'completed', 'cancelled']) as any,
-      'host-1',
-      'member-1',
-    )
-
-    expect(stats.pendingCount).toBe(2)
-    expect(stats.upcomingCount).toBe(1)
-    expect(stats.completedCount).toBe(1)
-    expect(stats.cancelledCount).toBe(1)
-    expect(stats.totalEvents).toBe(5)
-  })
-
-  it('does not count a pending event as upcoming', async () => {
-    // 'Upcoming' on the host dashboard says "open for reservations", which a
-    // pending event is not — the reserve RPC refuses it.
-    const stats = await loadHostStats(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fakeAdmin(['pending_approval']) as any,
-      'host-1',
-      'member-1',
-    )
-
-    expect(stats.upcomingCount).toBe(0)
-    expect(stats.pendingCount).toBe(1)
-  })
 })

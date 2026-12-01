@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   validateProposedClub,
   validateHostApplicationPayload,
-  parseVenueRef,
 } from '@/lib/validation'
 
 // The host application form, the hosted-event new-club path and
@@ -114,70 +113,9 @@ describe('validateHostApplicationPayload', () => {
   // Rounds proposed with the application become real hosted_events on approval,
   // so they're held to the event form's rules here — a proposal that passes must
   // not be able to fail at creation time.
-  describe('proposed rounds', () => {
-    // `venue` rather than `course_id`: a round may sit at an existing course or at
-    // a club created by this same request, which has no id yet.
-    const round = {
-      venue: '3f2504e0-4f89-11d3-9a0c-0305e82c3301',
-      event_date: '2099-06-01',
-      tee_time: '08:30',
-      total_spots: 4,
-      member_guest_rate: 150,
-      dinner: false,
-    }
-
-    it('accepts an application with no rounds at all', () => {
-      expect(validateHostApplicationPayload(base).valid).toBe(true)
-      expect(validateHostApplicationPayload({ ...base, events: [] }).valid).toBe(true)
-    })
-
-    it('accepts well-formed rounds', () => {
-      expect(validateHostApplicationPayload({ ...base, events: [round] }).valid).toBe(true)
-    })
-
-    it('rejects a non-array events value', () => {
-      expect(validateHostApplicationPayload({ ...base, events: 'nope' }).valid).toBe(false)
-    })
-
-    it('rejects more than 20 rounds', () => {
-      const many = Array.from({ length: 21 }, () => round)
-      expect(validateHostApplicationPayload({ ...base, events: many }).valid).toBe(false)
-    })
-
-    it('rejects a round with spots outside 1-200', () => {
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, total_spots: 0 }] }).valid).toBe(false)
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, total_spots: 201 }] }).valid).toBe(false)
-    })
-
-    it('rejects a negative guest rate but allows zero', () => {
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, member_guest_rate: -1 }] }).valid).toBe(false)
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, member_guest_rate: 0 }] }).valid).toBe(true)
-    })
-
-    it('rejects a malformed date', () => {
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, event_date: '06/01/2099' }] }).valid).toBe(false)
-    })
-
-    it('refuses a round with no tee time, or one that is not a time of day', () => {
-      // Each proposed round becomes a real event on approval, and a round with
-      // no tee time is one nobody can turn up to.
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, tee_time: null }] }).valid).toBe(false)
-      expect(validateHostApplicationPayload({ ...base, events: [{ ...round, tee_time: 'morning' }] }).valid).toBe(false)
-    })
-
-    it('names which round failed so a list stays actionable', () => {
-      const result = validateHostApplicationPayload({
-        ...base,
-        events: [round, { ...round, total_spots: 0 }],
-      })
-      expect(result.valid).toBe(false)
-      expect(result.errors[0]).toMatch(/^Round 2:/)
-    })
-
-    it('rejects a round with no venue', () => {
-      const { venue: _venue, ...noVenue } = round
-      expect(validateHostApplicationPayload({ ...base, events: [noVenue] }).valid).toBe(false)
-    })
+  it('ignores rounds an older client still sends', () => {
+    // Hosts post events from their own screen once they are hosts.
+    expect(validateHostApplicationPayload({ ...base, events: 'anything' }).valid).toBe(true)
   })
 
   // Hosting is offered at venues already on LinkUp. An application naming a club
@@ -199,26 +137,5 @@ describe('validateHostApplicationPayload', () => {
       })
       expect(r.valid).toBe(true)
     })
-  })
-})
-
-describe('parseVenueRef', () => {
-  const uuid = '3f2504e0-4f89-11d3-9a0c-0305e82c3301'
-
-  it('reads a UUID as an existing course', () => {
-    expect(parseVenueRef(uuid)).toEqual({ courseId: uuid })
-  })
-
-  it('rejects a missing or non-string ref', () => {
-    expect(parseVenueRef(undefined).error).toBeTruthy()
-    expect(parseVenueRef('').error).toBeTruthy()
-    expect(parseVenueRef(42).error).toBeTruthy()
-  })
-
-  it('rejects anything that is not a course id', () => {
-    // Hosting is offered at listed venues only, so the `new:<index>` reference
-    // an applicant's unlisted club used to carry is no longer a valid venue.
-    expect(parseVenueRef('not-a-uuid').error).toBeTruthy()
-    expect(parseVenueRef('new:0').error).toBeTruthy()
   })
 })

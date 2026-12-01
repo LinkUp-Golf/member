@@ -50,7 +50,7 @@ export async function hostOptionsByVenue(
   if (ids.length === 0) return {}
 
   const [{ data: hosted }, { data: communities }] = await Promise.all([
-    admin.from('host_venues').select('course_id, hosts!inner(member_id)').in('course_id', ids).eq('status', 'approved'),
+    admin.from('host_venues').select('course_id, hosts!inner(member_id, status)').in('course_id', ids).eq('status', 'approved').eq('hosts.status', 'active'),
     communityIds.length
       ? admin.from('communities').select('id, captain_member_id').in('id', communityIds)
       : Promise.resolve({ data: [] as { id: string; captain_member_id: string | null }[] }),

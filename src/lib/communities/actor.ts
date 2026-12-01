@@ -17,8 +17,10 @@ export async function loadActor(admin: AdminClient, memberId: string, isAdmin: b
     admin.from('communities').select('id').eq('captain_member_id', memberId).eq('active', true),
     admin
       .from('host_venues')
-      .select('course_id, hosts!inner(member_id)')
+      .select('course_id, hosts!inner(member_id, status)')
       .eq('hosts.member_id', memberId)
+      // A suspended host keeps their venues and loses the rights.
+      .eq('hosts.status', 'active')
       .eq('status', 'approved'),
   ])
 

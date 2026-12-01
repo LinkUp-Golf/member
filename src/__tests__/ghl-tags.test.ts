@@ -14,6 +14,7 @@ import {
   isGuestOnly,
   MEMBER_GUEST_TAG,
   tagsOverlap,
+  roleTagsChanged,
 } from '@/lib/ghl/tags'
 
 // The tag map is the gate on login, home course, course_memberships and
@@ -158,5 +159,18 @@ describe('isGuestOnly — who the guest gate refuses', () => {
 
   it('treats access without a membership as a guest', () => {
     expect(isGuestOnly(['nbd client'])).toBe(true)
+  })
+})
+
+describe('roleTagsChanged', () => {
+  it('notices a host or partner tag given or taken away in GHL', () => {
+    expect(roleTagsChanged(['member-active-SD'], ['member-active-SD', 'host'])).toBe(true)
+    expect(roleTagsChanged(['member-active-SD', 'host'], ['member-active-SD'])).toBe(true)
+    expect(roleTagsChanged([], ['referral-partner'])).toBe(true)
+  })
+
+  it('ignores spelling and tags that are not roles', () => {
+    expect(roleTagsChanged(['host'], [' Host ', 'member-active-SD'])).toBe(false)
+    expect(roleTagsChanged([], ['santaluz host', 'hosts'])).toBe(false)
   })
 })

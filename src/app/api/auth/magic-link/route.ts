@@ -17,6 +17,8 @@ import { validateEmail } from '@/lib/validation'
 import { logger, auditLog } from '@/lib/logger'
 import { hasPartnerTag, hasHostTag } from '@/lib/ghl/tags'
 import { createAdminClient } from '@/lib/supabase-server'
+import { adoptChangedEmail } from '@/lib/sync/email-change'
+import { moveSignInEmail } from '@/lib/sync/sign-in-email'
 import { becomesFormerMember, formerMemberShutOut, FORMER_MEMBER_STATUS } from '@/lib/auth/former-member'
 
 // Intentionally vague — prevents email enumeration
@@ -111,10 +113,21 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
-        type: 'magiclink',
-        email: normalizedEmail,
-      })
+      const link = () => adminClient.auth.admin.generateLink({ type: 'magiclink', email: normalizedEmail })
+      let { data: linkData, error: linkError } = await link()
+
+      // The address signs in as someone other than this member: their email
+      // was changed in GHL before the sign-in moved with it. Move it now.
+      if (linkData?.user && linkData.user.id !== existingMember.id) {
+        if (existingMember.is_admin || !(await moveSignInEmail(adminClient, existingMember.id, normalizedEmail))) {
+          reqLog.error('Sign-in address belongs to a different account', { metadata: { memberId: existingMember.id } })
+          return NextResponse.json(
+            { error: 'We couldn’t match that email to your account. Please contact LinkUp Golf.' },
+            { status: 409, headers: { 'X-Request-Id': requestId } }
+          )
+        }
+        ;({ data: linkData, error: linkError } = await link())
+      }
 
       if (!linkError && linkData?.properties?.hashed_token) {
         auditLog('SILENT_LOGIN', { requestId, metadata: { method: 'returning_member' } })
@@ -139,6 +152,16 @@ export async function POST(request: NextRequest) {
     if (!hasAccess) {
       auditLog('LOGIN_DENIED', { requestId, metadata: { reason: 'no_ghl_contact' } })
       return NextResponse.json(GENERIC_DENY, { headers: { 'X-Request-Id': requestId } })
+    }
+
+    // A member under another address: move their sign-in to this one first, or
+    // Supabase would make them an empty second account.
+    if ((await adoptChangedEmail(adminClient, contact, normalizedEmail, requestId)) === 'failed') {
+      reqLog.error('Member’s changed email could not be moved', { ghlContactId: contact.id })
+      return NextResponse.json(
+        { error: 'We couldn’t match that email to your account. Please contact LinkUp Golf.' },
+        { status: 409, headers: { 'X-Request-Id': requestId } }
+      )
     }
 
     auditLog('LOGIN_SUCCESS', { requestId, ghlContactId: contact?.id, metadata: { method: 'magic_link_gate' } })

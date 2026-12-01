@@ -122,6 +122,15 @@ export function hasHostTag(tags: string[]): boolean {
   return holds(tags, HOST_ROLE_TAG)
 }
 
+/**
+ * Whether two tag lists disagree on a role (host or referral partner). withAuth
+ * re-syncs the member when they do, so a role tag given in GHL to someone
+ * already signed in reaches the app at their next request.
+ */
+export function roleTagsChanged(stored: string[], live: string[]): boolean {
+  return hasHostTag(stored) !== hasHostTag(live) || hasPartnerTag(stored) !== hasPartnerTag(live)
+}
+
 /** Whether the person came in as a member's guest rather than as a member. */
 export function hasMemberGuestTag(tags: string[]): boolean {
   return holds(tags, MEMBER_GUEST_TAG)

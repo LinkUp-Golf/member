@@ -7,9 +7,13 @@
 //     any event.
 //   * A Captain acts only in their own community: approves its venues and its
 //     hosts, and adds, changes or deletes any event at any of its venues.
-//   * A Host adds, changes or deletes events only at venues they've been
-//     approved for (`host_venues.status = 'approved'`). A venue may have several
-//     hosts, and each event names its own.
+//   * A Host posts events only at venues they've been approved for
+//     (`host_venues.status = 'approved'`). A venue may have several hosts, and
+//     each event names its own.
+//   * (2026-11-30) A Host changes, confirms or cancels only the events they host
+//     themselves, names only themselves as host, and sees the players without
+//     changing them: adding, removing and late bookings are for admins and the
+//     Captain.
 //   * Approving a host or a venue is the Captain's (or an admin's) call, never
 //     the host's.
 //
@@ -52,9 +56,45 @@ export function canApproveHostAt(actor: Actor, venue: VenueRef): boolean {
   return canManageCommunity(actor, venue.community_id)
 }
 
-/** Adds, changes or deletes an event at this venue. */
+/** Posts events at this venue, and sees the ones there. */
 export function canManageEventsAt(actor: Actor, venue: VenueRef): boolean {
   return canManageCommunity(actor, venue.community_id) || actor.hostVenueIds.includes(venue.id)
+}
+
+/** Changes, confirms or cancels this event. */
+export function canEditEvent(actor: Actor, venue: VenueRef, event: { host_member_id: string | null }): boolean {
+  if (canManageCommunity(actor, venue.community_id)) return true
+  return actor.hostVenueIds.includes(venue.id) && event.host_member_id === actor.memberId
+}
+
+/** Adds or removes players on this venue's events, and answers late requests. */
+export function canManagePlayers(actor: Actor, venue: VenueRef): boolean {
+  return canManageCommunity(actor, venue.community_id)
+}
+
+/**
+ * Why this person can't be named as an event's host, or null when they can.
+ * Admins and the Captain name nobody (a public course), one of `allowed` (the
+ * venue's approved hosts and the Captain) or whoever already hosts it there. A
+ * Host names themselves.
+ */
+export function namedHostProblem(
+  actor: Actor,
+  venue: VenueRef,
+  hostId: string | null,
+  allowed: readonly string[],
+  current: string | null = null,
+): string | null {
+  if (!canManageCommunity(actor, venue.community_id)) {
+    return hostId === actor.memberId ? null : 'You can only post events you host yourself.'
+  }
+  if (!hostId || hostId === current || allowed.includes(hostId)) return null
+  return 'That person isn’t an approved host at this venue.'
+}
+
+/** Whether a date is closed to this member: a Host can't post or change a past event. */
+export function isPastForHost(actor: Actor, venue: VenueRef, date: string, today: string): boolean {
+  return !canManageCommunity(actor, venue.community_id) && date < today
 }
 
 /** Whether this member sees the admin module at all (whole or community-scoped). */

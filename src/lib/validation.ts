@@ -190,29 +190,6 @@ export function validateReferralPartnerPayload(
 // A member's application to become a host: a proposed host name, a pitch, the
 // venues they want, and optionally the first rounds they'd run.
 
-/** Bound on rounds proposed in one application — the form is not a bulk importer. */
-export const MAX_PROPOSED_EVENTS = 20
-
-/**
- * The venue an application's proposed round sits at. Always an existing course:
- * an applicant used to be able to name a club LinkUp didn't have, which meant a
- * round could reference a venue by its position in the payload before any course
- * existed. Hosting is now offered at listed venues only, so a venue reference is
- * just a course id.
- */
-export function parseVenueRef(
-  value: unknown
-): { courseId?: string; error?: string } {
-  if (typeof value !== 'string' || !value.trim()) {
-    return { error: 'Choose which venue this round is at' }
-  }
-  const ref = value.trim()
-
-  const uuid = validateUUID(ref, 'Venue')
-  if (!uuid.valid) return { error: uuid.errors[0] }
-  return { courseId: ref }
-}
-
 export function validateHostApplicationPayload(body: unknown): ValidationResult {
   if (typeof body !== 'object' || body === null) {
     return { valid: false, errors: ['Invalid request body'] }
@@ -251,37 +228,6 @@ export function validateHostApplicationPayload(body: unknown): ValidationResult 
     errors.push('One of the selected venues is invalid')
   }
 
-  // Rounds proposed alongside the application. Optional — an applicant can name
-  // their clubs and fill dates in later — but each one has to be a valid event,
-  // because approval turns these into real hosted_events.
-  if (b.events !== undefined) {
-    if (!Array.isArray(b.events)) {
-      errors.push('Proposed rounds must be a list')
-    } else if (b.events.length > MAX_PROPOSED_EVENTS) {
-      errors.push(`At most ${MAX_PROPOSED_EVENTS} proposed rounds`)
-    } else {
-      b.events.forEach((ev, i) => {
-        const round = (ev ?? {}) as Record<string, unknown>
-
-        // The round names its venue in `venue`, not `course_id`, so the shared
-        // event validator below is told not to look for a course.
-        const venue = parseVenueRef(round.venue)
-        if (venue.error) {
-          errors.push(`Round ${i + 1}: ${venue.error}`)
-          return
-        }
-
-        // Everything else follows the real event form's rules, so a proposal that
-        // validates here can't fail when it's created on approval.
-        const result = validateHostedEventPayload(round, { requireCourse: false })
-        if (!result.valid) {
-          // Number the round so a list of them stays actionable.
-          errors.push(`Round ${i + 1}: ${result.errors[0]}`)
-        }
-      })
-    }
-  }
-
   return { valid: errors.length === 0, errors }
 }
 
@@ -292,12 +238,8 @@ export function validateHostApplicationPayload(body: unknown): ValidationResult 
 // no website field at all — so the same club proposed from two places produced
 // two different rows.
 //
-// There is one caller now: POST /api/courses/request. The become-a-host
-// application and the host event form's "New LinkUp" tab both go through it
-// rather than carrying a proposed club in their own payloads, which is what
-// keeps the rule single by construction rather than by agreement. The rounds a
-// host wants at the proposed club are a separate POST to /api/host/events, held
-// to validateHostedEventPayload like any other.
+// There is one caller: POST /api/courses/request. Become a Host and the Host's
+// Add a club both go through it.
 //
 // `requireWebsite` is left as a parameter and nobody passes it. The website is
 // asked for and not demanded: an admin reviews every one of these by hand, and
