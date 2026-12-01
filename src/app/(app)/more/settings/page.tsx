@@ -16,7 +16,6 @@ interface NotifPrefs {
   messages:        boolean
   focus_linkup:    boolean
   play_suggestion: boolean
-  visiting_member: boolean
 }
 
 const DEFAULT_PREFS: NotifPrefs = {
@@ -25,7 +24,6 @@ const DEFAULT_PREFS: NotifPrefs = {
   messages:        true,
   focus_linkup:    true,
   play_suggestion: true,
-  visiting_member: true,
 }
 
 const PREF_LABELS: Record<keyof NotifPrefs, { label: string; desc: string }> = {
@@ -34,7 +32,6 @@ const PREF_LABELS: Record<keyof NotifPrefs, { label: string; desc: string }> = {
   messages:        { label: 'Messages',             desc: 'New direct and group messages' },
   focus_linkup:    { label: 'Focus LinkUps',        desc: '2-week and 1-week reminders for subscribed categories' },
   play_suggestion: { label: 'Play suggestions',     desc: 'When we suggest a member you haven\'t played with yet' },
-  visiting_member: { label: 'Visiting members',     desc: 'When a guest member arrives in your community' },
 }
 
 export default function SettingsPage() {

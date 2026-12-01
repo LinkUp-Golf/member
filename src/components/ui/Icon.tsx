@@ -10,7 +10,6 @@ import {
   UserPlus,
   CalendarClock,
   Flag,
-  Plane,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -25,7 +24,6 @@ const ICONS: Record<string, LucideIcon> = {
   'new-member': UserPlus,
   'next-round': CalendarClock,
   'tee-time': Flag,
-  'visiting-member': Plane,
 }
 
 export type IconName = keyof typeof ICONS

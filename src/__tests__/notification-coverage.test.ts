@@ -41,12 +41,9 @@ const KNOWN_UNSENT: Record<string, string> = {
   // Their cron routes were deliberately deleted; CLAUDE.md says to reintroduce
   // the functionality fresh rather than resurrect them.
   focusLinkup: 'cron/daily was removed',
-  // No approval flow exists — the admin route only revokes, expires, extends.
-  guestAccessApproved: 'no guest-access approval endpoint',
   // Community broadcasts: written, but nobody decided who receives them.
   newMember: 'no call site; audience undecided',
   bookingAnnouncement: 'no call site; audience undecided',
-  visitingMember: 'no call site; audience undecided',
   referralJoined: 'no referral-conversion hook',
   // Superseded by hostedEventApproved, which admin/hosted-events sends.
   hostedEventPublished: 'superseded by hostedEventApproved',

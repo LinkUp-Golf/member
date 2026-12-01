@@ -61,7 +61,7 @@ describe('activityForPath', () => {
 
   it('returns null for untracked and admin paths', () => {
     expect(activityForPath('/admin/analytics')).toBeNull()
-    expect(activityForPath('/more/guest-access')).toBeNull()
+    expect(activityForPath('/more/install')).toBeNull()
     expect(activityForPath('/')).toBeNull()
   })
 })

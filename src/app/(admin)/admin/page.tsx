@@ -27,7 +27,6 @@ interface DashboardData {
   roundsThisMonth: number;
   maxRounds: number;
   reservedRounds: number;
-  pendingGuestAccess: number;
   recentMembers: Array<{
     id: string;
     first_name: string;
@@ -106,7 +105,6 @@ export default function AdminDashboard() {
       waitlistRes,
       pendingRes,
       roundsRes,
-      guestRes,
       recentMembersRes,
       recentBookingsRes,
     ] = await Promise.all([
@@ -132,11 +130,6 @@ export default function AdminDashboard() {
         .eq("status", "confirmed")
         .gte("booking_date", monthStart)
         .lte("booking_date", monthEnd),
-      supabase
-        .from("guest_access_requests")
-        .select("id", { count: "exact" })
-        .in("target_course_id", courseIds)
-        .eq("status", "pending"),
       supabase
         .from("members")
         .select("id, first_name, last_name, created_at, membership_status")
@@ -170,7 +163,6 @@ export default function AdminDashboard() {
       roundsThisMonth: roundsRes.count ?? 0,
       maxRounds,
       reservedRounds,
-      pendingGuestAccess: guestRes.count ?? 0,
       recentMembers: recentMembersRes.data ?? [],
       recentBookings: (recentBookingsRes.data ??
         []) as unknown as DashboardData["recentBookings"],
@@ -213,7 +205,7 @@ export default function AdminDashboard() {
 
   // Non-member guests used to queue here for an admin to set up. They're
   // provisioned at booking time now, so there is no queue and nothing to count.
-  const pendingActions = data.pendingGuestAccess + data.pendingCount;
+  const pendingActions = data.pendingCount;
 
   return (
     <div className="p-4 sm:p-8">
@@ -231,18 +223,13 @@ export default function AdminDashboard() {
               your attention
             </p>
             <p className="text-xs text-yellow-600 mt-0.5">
-              {data.pendingGuestAccess > 0 &&
-                `${data.pendingGuestAccess} guest access · `}
-              {data.pendingCount > 0 &&
-                `${data.pendingCount} member applications`}
+              {data.pendingCount} member application{data.pendingCount !== 1 ? "s" : ""}
             </p>
           </div>
         </div>
       )}
 
-      {/* Stats grid — three since the non-member booking queue went away, so
-          the desktop track count follows rather than leaving a dead column. */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-2 gap-4 mb-8">
         <StatCard
           label="Active members"
           value={data.activeMembers}
@@ -262,12 +249,6 @@ export default function AdminDashboard() {
           colour={
             data.roundsThisMonth >= data.maxRounds * 0.9 ? "red" : "green"
           }
-        />
-        <StatCard
-          label="Guest access requests"
-          value={data.pendingGuestAccess}
-          sub="Travel requests awaiting approval"
-          colour={data.pendingGuestAccess > 0 ? "gold" : "gray"}
         />
       </div>
 
