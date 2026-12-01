@@ -39,8 +39,9 @@ import {
   ensureCourseCalendar,
   syncHostAvailability,
 } from '@/lib/hosts/provisioning'
-import { addTagToContact } from '@/lib/ghl/client'
-import { HOST_ROLE_TAG } from '@/lib/ghl/tags'
+import { addTagToContact, getContactById } from '@/lib/ghl/client'
+import { HOST_ROLE_TAG, hasHostTag } from '@/lib/ghl/tags'
+import { ensureHostRow } from '@/lib/sync/roles.sync'
 import type { AuthContext } from '@/lib/auth/types'
 import type { Course, Host, HostApplicationEventInput } from '@/types'
 
@@ -76,14 +77,38 @@ async function venuesForHost(
 // skipGHLCheck: this is a status read, and the live GHL round-trip made it 503
 // whenever GHL was unavailable — which the page turned into a blank "apply" form
 // for someone who is already a host. The host workspace routes skip it too.
+//
+// Someone with no hosts row gets one look at their GHL contact first: the host
+// tag is enough on its own (docs/decisions.md), so a tag that hasn't reached
+// the app yet makes them a host here instead of showing them an application.
+// getContactById answers null when GHL is down, which just means no change.
 export const GET = withAuth(async (_req: NextRequest, ctx: AuthContext) => {
   const admin = createAdminClient()
 
-  const { data: host } = await admin
-    .from('hosts')
-    .select('id, name, status, venues_unrestricted')
-    .eq('member_id', ctx.memberId)
-    .maybeSingle()
+  const loadHost = () =>
+    admin
+      .from('hosts')
+      .select('id, name, status, venues_unrestricted')
+      .eq('member_id', ctx.memberId)
+      .maybeSingle()
+
+  let { data: host, error: hostError } = await loadHost()
+
+  if (!host && !hostError && ctx.ghlContactId) {
+    const contact = await getContactById(ctx.ghlContactId)
+    if (contact && hasHostTag(contact.tags ?? [])) {
+      await ensureHostRow(ctx.memberId, contact, { supabase: admin, requestId: ctx.requestId })
+      ;({ data: host, error: hostError } = await loadHost())
+    }
+  }
+  if (hostError) {
+    logger.error('Host status could not be read', {
+      action: 'host.status.read_failed',
+      userId: ctx.userId,
+      errorMessage: hostError.message,
+    })
+    return NextResponse.json({ error: 'Could not load your host status.' }, { status: 500 })
+  }
 
   // `application` is still in the response, always null, so a client that
   // hasn't been reloaded doesn't read undefined and render a broken card.

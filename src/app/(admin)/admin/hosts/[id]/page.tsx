@@ -1,6 +1,7 @@
 'use client'
 
-// Admin host detail: credit summary, ledger history, and a manual adjustment.
+// Admin host detail: the venues they host at, credit summary, ledger history,
+// and a manual adjustment.
 
 import { useState, useEffect, useCallback } from 'react'
 import { useParams } from 'next/navigation'
@@ -95,6 +96,8 @@ export default function AdminHostDetailPage() {
               gap from their container, or they render edge to edge as one
               undifferentiated block. */}
           <div className="space-y-6">
+          <VenuesCard hostId={id} onDone={(msg) => showToast(msg)} onError={(msg) => showToast(msg, false)} />
+
           <RoundsCard hostId={id} onError={(msg) => showToast(msg, false)} />
 
           <AdjustCard hostId={id} onDone={(msg) => { showToast(msg); load() }} onError={(msg) => showToast(msg, false)} />
@@ -140,6 +143,120 @@ export default function AdminHostDetailPage() {
         </div>
       )}
     </div>
+  )
+}
+
+// ---- Venues -------------------------------------------------
+// Where this host hosts. The GHL host tag grants the role and no venue, so
+// this is the other half: it puts them in the host list on Admin → Calendar
+// for events at these venues.
+
+interface VenueChoice {
+  id: string
+  name: string
+  city: string | null
+  active?: boolean
+  approval_status: string
+}
+
+function VenuesCard({ hostId, onDone, onError }: {
+  hostId: string
+  onDone: (msg: string) => void
+  onError: (msg: string) => void
+}) {
+  const [venues, setVenues] = useState<VenueChoice[]>([])
+  const [saved, setSaved] = useState<string[]>([])
+  const [picked, setPicked] = useState<string[]>([])
+  const [unrestricted, setUnrestricted] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const read = async (path: string) => {
+      const r = await fetch(path)
+      const json = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(errorMessage(json, 'Failed to load venues.'))
+      return json
+    }
+    Promise.all([read('/api/admin/courses'), read(`/api/admin/hosts/${hostId}/venues`)])
+      .then(([all, mine]) => {
+        if (cancelled) return
+        const granted = (mine.venues as VenueChoice[]).map(v => v.id)
+        // What can be granted, as the route decides it, plus anything already
+        // granted that no longer could be, so saving never drops it unseen.
+        const list = (all.courses as VenueChoice[]).filter(c =>
+          granted.includes(c.id) || (c.active !== false && ['active', 'pending'].includes(c.approval_status)),
+        )
+        setVenues(list.sort((a, b) => a.name.localeCompare(b.name)))
+        setSaved(granted)
+        setPicked(granted)
+        setUnrestricted(mine.venues_unrestricted === true)
+      })
+      .catch((e: Error) => { if (!cancelled) { setFailed(true); onError(e.message) } })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+    // onError is recreated each render by the parent; refetching on it would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostId])
+
+  const changed = picked.length !== saved.length || picked.some(v => !saved.includes(v))
+
+  async function save() {
+    if (saving) return
+    setSaving(true)
+    try {
+      const res = await fetch(`/api/admin/hosts/${hostId}/venues`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ course_ids: picked }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) { onError(errorMessage(json, 'Could not save the venues.')); return }
+      setSaved(picked)
+      onDone('Venues saved.')
+    } catch {
+      onError('Could not save the venues.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <AdminCard title="Venues they host at">
+      {loading ? (
+        <p className="text-sm text-gray-400 py-6 text-center">Loading…</p>
+      ) : failed ? (
+        <p className="text-sm text-red-500 py-6 text-center">Could not load the venues. Refresh the page to try again.</p>
+      ) : (
+        <>
+          <p className="text-xs text-gray-500 mb-3">
+            They can be picked as the host of calendar events at these venues.
+            {saved.length === 0 && !unrestricted && ' None yet: a host tag in GHL doesn’t give them one.'}
+            {unrestricted && ' They may list old-style rounds anywhere, but the calendar only goes by the venues ticked here.'}
+          </p>
+          <div className="space-y-1 max-h-72 overflow-y-auto">
+            {venues.map(v => (
+              <label key={v.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5 cursor-pointer hover:bg-gray-50">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-gray-300"
+                  checked={picked.includes(v.id)}
+                  onChange={e => setPicked(p => e.target.checked ? [...p, v.id] : p.filter(id => id !== v.id))}
+                />
+                <span className="text-sm text-gray-800">{v.name}</span>
+                {v.city && <span className="text-xs text-gray-400">{v.city}</span>}
+                {v.approval_status === 'pending' && <Badge label="Pending" colour="yellow" />}
+              </label>
+            ))}
+          </div>
+          <button onClick={save} disabled={saving || !changed} className="btn btn-sm bg-green-900 text-white disabled:opacity-50 mt-3">
+            {saving ? 'Saving…' : 'Save venues'}
+          </button>
+        </>
+      )}
+    </AdminCard>
   )
 }
 
