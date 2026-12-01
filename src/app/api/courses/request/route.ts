@@ -5,18 +5,12 @@ export const dynamic = 'force-dynamic'
 // and lands in the admin golf-events "Pending" queue for an admin to set up and
 // approve into a live, bookable course.
 //
-// Both host surfaces that can name a club call this one endpoint — the New
-// LinkUp on the become-a-host application and the "New LinkUp" tab on the host's
-// own event form, which share their fields (NewLinkupFields) — so the same club
-// proposed from either place produces the same row. Neither submits a proposed
-// club as part of its own payload: they propose it here first, which is why the
-// application and event validators can insist on a real course id.
-//
-// Then each sends the rounds against the course id this returns: the event form
-// to /api/host/events, the application inside its own POST (as rounds at that
-// venue, carrying the applicant's number of guests and rate). That's what ties
-// the host to the events: real rows from the start, waiting on the same admin
-// approval as any other, rather than a note for someone to retype.
+// Asked by the Host's events screen (Add a club) and by Become a Host, through
+// the same fields (NewClubFields). Neither submits a proposed club as part of
+// its own payload: they propose it here first, which is why the application
+// validator can insist on a real course id. No dates come with it: the host
+// posts events once the club is approved (Greg, 2026-11-30). Admins are told of
+// a club nobody had asked for yet.
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
@@ -25,6 +19,9 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { validateProposedClub } from '@/lib/validation'
 import { requestPendingCourse } from '@/lib/courses/request-course'
 import { parsePaymentOptions } from '@/lib/bookings/payment-options'
+import { notifyAdmins } from '@/lib/notify'
+import { NotificationTemplates } from '@/lib/push'
+import { memberNames } from '@/lib/events/manage'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 
@@ -44,7 +41,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
   const website = typeof body.website === 'string' && body.website.trim() ? body.website.trim() : null
 
-  // Optional — the applicant's New LinkUp sends how members will pay there. If
+  // Optional — Add a club sends how members will pay there. If
   // sent it has to be a real set, since it's written onto the course.
   const paymentOptions = body.payment_options === undefined ? null : parsePaymentOptions(body.payment_options)
   if (body.payment_options !== undefined && !paymentOptions) {
@@ -66,8 +63,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
   // A host who proposes a club is proposing somewhere to host, so grant them
   // the venue. Without this the club they just added isn't in their own venue
-  // list and POST /api/host/events refuses it — a pending course is only
-  // hostable by a host with an explicit host_venues row. The course itself is
+  // list once it's approved. The course itself is
   // still pending, so this grants nothing an admin hasn't yet approved: it's
   // the same grant course approval already makes for hosts with events there.
   // Best-effort — the club is requested either way.
@@ -94,6 +90,11 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       userId: ctx.userId,
       metadata: { course_id: result.course.id, error: String(err) },
     })
+  }
+
+  if (!result.alreadyRequested) {
+    const name = (await memberNames(admin, [ctx.memberId])).get(ctx.memberId) ?? 'A member'
+    void notifyAdmins(NotificationTemplates.venueProposedForAdmins(name, result.course.name)).catch(() => {})
   }
 
   logger.info('Course requested by member', {

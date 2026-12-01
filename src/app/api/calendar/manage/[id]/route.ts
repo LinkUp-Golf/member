@@ -8,6 +8,9 @@ export const dynamic = 'force-dynamic'
 // DELETE /api/calendar/manage/[id] — cancels the event (kept, status
 //   'cancelled', so members' sign-ups and history stay readable).
 //
+// Who may: canEditEvent (admins; the Captain in their community; a Host only an
+// event they host, and not once it's past).
+//
 // Members signed up are told (src/lib/events/notify.ts): the confirmation with
 // any changes called out, a change notice, or the cancellation; more foursomes
 // tell the waitlist.
@@ -17,9 +20,11 @@ import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
-import { canManageEventsAt } from '@/lib/communities/permissions'
+import { canEditEvent, canManageEventsAt, isPastForHost, namedHostProblem } from '@/lib/communities/permissions'
 import { exceedsDailyCap, parseEventPatch } from '@/lib/events/input'
-import { postedSlotsByDate } from '@/lib/events/manage'
+import { todayAtVenue } from '@/lib/cancellation/policy'
+import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
+import { hostOptionsByVenue, postedSlotsByDate } from '@/lib/events/manage'
 import { eventChanges, isMaterialChange, openSlots, teeTimeShiftNeedsWarning, type EventRow } from '@/lib/events/rules'
 import { loadEventForJoin } from '@/lib/events/join'
 import { noticeCancelled, noticeEdited, noticeSlotOpen } from '@/lib/events/notify'
@@ -34,12 +39,15 @@ async function loadForManage(admin: ReturnType<typeof createAdminClient>, ctx: A
   if (!event) return { ok: false as const, error: NextResponse.json({ error: 'That event no longer exists.' }, { status: 404 }) }
   const { data: venue } = await admin
     .from('courses')
-    .select('id, community_id, max_players_per_day')
+    .select('id, name, community_id, timezone, max_players_per_day')
     .eq('id', event.course_id)
     .maybeSingle()
   const actor = await loadActor(admin, ctx.memberId, ctx.isAdmin)
-  if (!venue || !canManageEventsAt(actor, venue)) {
+  if (!venue || !canEditEvent(actor, venue, event as EventRow)) {
     return { ok: false as const, error: NextResponse.json({ error: 'You can’t manage this event.' }, { status: 403 }) }
+  }
+  if (isPastForHost(actor, venue, event.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE))) {
+    return { ok: false as const, error: NextResponse.json({ error: 'That event has already happened.' }, { status: 409 }) }
   }
   return { ok: true as const, event: event as EventRow & Record<string, unknown>, venue, actor }
 }
@@ -60,16 +68,25 @@ export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   if (patch.course_id && patch.course_id !== event.course_id) {
     const { data: target } = await admin
       .from('courses')
-      .select('id, community_id, max_players_per_day')
+      .select('id, name, community_id, timezone, max_players_per_day, approval_status')
       .eq('id', patch.course_id)
       .maybeSingle()
-    if (!target || !canManageEventsAt(actor, target)) {
+    if (!target || target.approval_status !== 'active' || !canManageEventsAt(actor, target)) {
       return NextResponse.json({ error: 'You can’t move this event to that venue.' }, { status: 403 })
     }
     venue = target
   }
 
   const after = { ...event, ...patch } as EventRow
+  if (isPastForHost(actor, venue, after.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE))) {
+    return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
+  }
+  const moved = after.course_id !== event.course_id
+  if (moved || after.host_member_id !== event.host_member_id) {
+    const options = await hostOptionsByVenue(admin, [{ ...venue, max_players_per_day: venue.max_players_per_day ?? DEFAULT_MAX_PLAYERS_PER_DAY }])
+    const problem = namedHostProblem(actor, venue, after.host_member_id, (options[venue.id] ?? []).map(p => p.id), moved ? null : event.host_member_id)
+    if (problem) return NextResponse.json({ error: problem }, { status: 403 })
+  }
   if (patch.event_date || patch.foursomes || patch.course_id) {
     const posted = await postedSlotsByDate(admin, after.course_id, [after.event_date], event.id)
     const cap = venue.max_players_per_day ?? 15

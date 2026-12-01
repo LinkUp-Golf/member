@@ -40,7 +40,7 @@ describe('coverage of the template set', () => {
     NotificationTemplates.groupChatInvite('Dana', 'Finance', 'c1'),
     NotificationTemplates.memberEventRejected('Event', 'no'),
     NotificationTemplates.hostedEventPublished('Aviara', 'Sat'),
-    NotificationTemplates.hostedEventNeedsReview('Dana', 'Aviara', 'Sat'),
+    NotificationTemplates.venueProposedForAdmins('Dana', 'Aviara'),
     NotificationTemplates.hostedEventApproved('Aviara', 'Sat'),
     NotificationTemplates.venueApproved('Aviara'),
     NotificationTemplates.hostedEventDatesHeld('Aviara', 2),

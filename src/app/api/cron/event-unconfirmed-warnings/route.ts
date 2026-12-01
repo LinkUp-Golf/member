@@ -81,16 +81,21 @@ export async function GET(request: NextRequest) {
 
     try {
       const { data: regs } = await admin.from('event_registrations').select('member_id, guests, status').eq('event_id', event.id)
-      await notifyMembers(
-        recipients,
-        NotificationTemplates.eventUnconfirmed(
+      // A host who isn't an admin can't open Admin → Calendar.
+      const { data: admins } = await admin.from('members').select('id').in('id', recipients).eq('is_admin', true)
+      const hostOnly = recipients.filter(id => id === event.host_member_id && !(admins ?? []).some(a => a.id === id))
+      for (const forHost of [true, false]) {
+        const to = recipients.filter(id => hostOnly.includes(id) === forHost)
+        if (to.length === 0) continue
+        await notifyMembers(to, NotificationTemplates.eventUnconfirmed(
           course.name,
           noticeDate(event.event_date),
           noticeTime(effectiveTeeTime(event)),
           daysUntil(event.event_date, venueToday),
           takenSlots(event, regs ?? []),
-        ),
-      )
+          forHost,
+        ))
+      }
       results.sent++
     } catch (err) {
       results.errors++

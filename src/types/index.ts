@@ -553,21 +553,6 @@ export interface HostApplicationEvent {
   course?: { id: string; name: string; city?: string | null; approval_status?: string } | null
 }
 
-/**
- * What the applicant submits per proposed round (no ids yet).
- *
- * At a listed venue, total_spots and member_guest_rate are the server's to set —
- * capacity from what the venue has open that day, the rate from the fixed term —
- * exactly as they are for an event a host creates directly, and anything sent is
- * ignored. At a club we don't have yet (a pending course, proposed through the
- * application's New LinkUp) nothing else can supply them, so the applicant does.
- */
-export type HostApplicationEventInput = Pick<
-  HostApplicationEvent,
-  'course_id' | 'event_date' | 'tee_time' | 'dinner'
-> &
-  Partial<Pick<HostApplicationEvent, 'total_spots' | 'member_guest_rate'>>
-
 export type HostedEventStatus =
   /**
    * Created by the host, not yet visible to members. Waiting on an admin to
@@ -778,15 +763,6 @@ export interface CreditCoupon {
   // Enriched
   course?: { id: string; name: string; payment_url?: string | null } | null
   member?: { first_name: string; last_name: string; email?: string } | null
-}
-
-export interface HostStats {
-  pendingCount: number
-  upcomingCount: number
-  completedCount: number
-  cancelledCount: number
-  totalEvents: number
-  credits: CreditSummary
 }
 
 export type ReferralPartnerWithStats = ReferralPartner & ReferralPartnerStats

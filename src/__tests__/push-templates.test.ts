@@ -17,7 +17,7 @@ describe('NotificationTemplates.venueApproved', () => {
 
     expect(payload.title).toBe('Your venue is live')
     expect(payload.body).toContain('Torrey Pines')
-    expect(payload.body).toContain('list rounds')
+    expect(payload.body).toContain('post events')
     expect(payload.url).toBe('/host/events')
     expect(payload.tag).toBe('venue-approved')
   })

@@ -654,10 +654,11 @@ export const NotificationTemplates = {
     cta: 'Take the slot',
   }),
 
-  eventUnconfirmed: (courseName: string, date: string, time: string, daysAway: number, signedUp: number): PushPayload => ({
+  // Admins and the Captain confirm on Admin → Calendar; a Host on their own screen.
+  eventUnconfirmed: (courseName: string, date: string, time: string, daysAway: number, signedUp: number, forHost = false): PushPayload => ({
     title: 'Round not confirmed yet',
     body: `Your event at ${courseName} on ${date} at ${time} is ${daysAway === 0 ? 'today' : `${daysAway} day${daysAway === 1 ? '' : 's'} away`} and still isn't confirmed with the course. ${signedUp} signed up. Confirm it with the course, then tick Confirmed with course in the calendar.`,
-    url: '/admin/calendar',
+    url: forHost ? '/host/events' : '/admin/calendar',
     tag: 'event-unconfirmed',
     subject: `Not confirmed yet: ${courseName}, ${date} at ${time}`,
     cta: 'Open the calendar',
@@ -764,62 +765,21 @@ export const NotificationTemplates = {
   hostedEventPublished: (courseName: string, date: string): PushPayload => ({
     title: 'Your event is live',
     body:  `Your event at ${courseName} on ${date} is now open for members to reserve spots.`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   'hosted-event-created',
     subject: `Your ${courseName} event on ${date} is live`,
     cta:   'View the round',
   }),
 
-  /**
-   * A host asking for a club we don't have yet — the only hosted round that
-   * still waits on an admin.
-   *
-   * Nothing is visible to members until the venue is set up and approved, so this
-   * push is the only thing that says there's a queue. A round at a venue already
-   * on LinkUp publishes on creation and sends hostedEventListed instead.
-   *
-   * `dateCount` covers the batch case: a host picks their dates in one go, and
-   * naming only the first would understate what's waiting.
-   */
-  hostedEventNeedsReview: (
-    hostName: string,
-    courseName: string,
-    date: string,
-    dateCount = 1,
-  ): PushPayload => ({
-    title: 'A host wants to run a round',
-    body: dateCount > 1
-      ? `${titleCaseName(hostName)} wants to host ${dateCount} rounds at ${courseName}, from ${date}. Set up the calendar, then approve them to put them in front of members.`
-      : `${titleCaseName(hostName)} wants to host a round at ${courseName} on ${date}. Set up the calendar, then approve it to put it in front of members.`,
-    url:   '/admin/hosts',
-    tag:   'hosted-event-review',
-    subject: `${titleCaseName(hostName)} wants to host a round at ${courseName}`,
-    cta:   'Review it now',
-  }),
-
-  /**
-   * A round that is already live, for admins to know about rather than action.
-   *
-   * At a venue already on LinkUp a host's round publishes as it's created —
-   * nothing was waiting on a decision — so this is the after-the-fact heads-up,
-   * and the only thing left to decide is whether to take one down. Deliberately
-   * worded as news, not as a task: a queue that is really an inbox stops being
-   * read.
-   */
-  hostedEventListed: (
-    hostName: string,
-    courseName: string,
-    date: string,
-    dateCount = 1,
-  ): PushPayload => ({
-    title: 'A host listed a round',
-    body: dateCount > 1
-      ? `${titleCaseName(hostName)} listed ${dateCount} rounds at ${courseName}, from ${date}. Members can reserve them now.`
-      : `${titleCaseName(hostName)} listed a round at ${courseName} on ${date}. Members can reserve it now.`,
-    url:   '/admin/hosts',
-    tag:   'hosted-event-listed',
-    subject: `${titleCaseName(hostName)} listed a round at ${courseName}`,
-    cta:   'See the round',
+  // A host asked for a club that isn't on LinkUp yet (Add a club, or Become a
+  // Host). Nothing else says there's one to set up.
+  venueProposedForAdmins: (hostName: string, courseName: string): PushPayload => ({
+    title: 'A host asked for a new club',
+    body:  `${titleCaseName(hostName)} wants to host at ${courseName}, which isn't on LinkUp yet. Set it up under Courses and approve it; they're told when it's live.`,
+    url:   '/admin/golf-events',
+    tag:   'venue-proposed',
+    subject: `${titleCaseName(hostName)} asked for a new club: ${courseName}`,
+    cta:   'Set it up',
   }),
 
   // Sent to the host when an admin publishes their event. Until this lands the
@@ -827,7 +787,7 @@ export const NotificationTemplates = {
   hostedEventApproved: (courseName: string, date: string): PushPayload => ({
     title: 'Your event is live',
     body:  `Your ${courseName} event on ${date} has been approved — members can reserve a spot now.`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   'hosted-event-approved',
     subject: `Your ${courseName} event on ${date} is live`,
     cta:   'View your round',
@@ -839,11 +799,11 @@ export const NotificationTemplates = {
   // and more, and two pushes for one approval is one too many.
   venueApproved: (courseName: string): PushPayload => ({
     title: 'Your venue is live',
-    body:  `${courseName} is set up on LinkUp — you can list rounds there now.`,
+    body:  `${courseName} is set up on LinkUp — you can post events there now.`,
     url:   '/host/events',
     tag:   'venue-approved',
     subject: `${courseName} is live on LinkUp`,
-    cta:   'View the venue',
+    cta:   'Post an event',
   }),
 
   // Sent when a venue goes live but some of the dates the host asked for can't
@@ -853,12 +813,12 @@ export const NotificationTemplates = {
   hostedEventDatesHeld: (courseName: string, count: number): PushPayload => ({
     title: count === 1 ? 'One date needs changing' : `${count} dates need changing`,
     body:  count === 1
-      ? `${courseName} is live, but the date you asked for has nothing open. Pick another and we'll put it in front of members.`
-      : `${courseName} is live, but ${count} of the dates you asked for have nothing open. Pick others and we'll put them in front of members.`,
+      ? `${courseName} is live, but the date you asked for has nothing open. Post an event on another date.`
+      : `${courseName} is live, but ${count} of the dates you asked for have nothing open. Post events on other dates.`,
     url:   '/host/events',
     tag:   'hosted-event-dates-held',
     subject: `${count === 1 ? 'A date' : `${count} dates`} at ${courseName} need changing`,
-    cta:   'Review your dates',
+    cta:   'Post an event',
   }),
 
   // Sent to the host when an admin takes their event down. It's cancelled,
@@ -866,7 +826,7 @@ export const NotificationTemplates = {
   hostedEventRejected: (courseName: string, date: string, reason: string): PushPayload => ({
     title: 'Your event was taken down',
     body:  `Your ${courseName} event on ${date} was taken down and anyone who reserved has been released. ${reason}`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   'hosted-event-rejected',
     subject: `Your ${courseName} event on ${date} was taken down`,
     cta:   'View details',
@@ -875,7 +835,7 @@ export const NotificationTemplates = {
   hostedEventJoined: (memberName: string, courseName: string, date: string): PushPayload => ({
     title: 'New reservation',
     body:  `${titleCaseName(memberName)} reserved a spot at your ${courseName} event on ${date}.`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   'hosted-event-joined',
     subject: `${titleCaseName(memberName)} reserved a spot at your ${courseName} event`,
     cta:   'View your event',
@@ -887,7 +847,7 @@ export const NotificationTemplates = {
   hostedEventProofReminder: (courseName: string, date: string, eventId: string): PushPayload => ({
     title: 'Upload your round photo',
     body:  `Your ${courseName} round on ${date} is under way — upload a photo of the group as proof to earn your host credit.`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   `hosted-event-proof-reminder-${eventId}`,
     subject: `Upload proof for your ${courseName} round`,
     cta:   'Upload your proof',
@@ -914,7 +874,7 @@ export const NotificationTemplates = {
   hostCreditRejected: (reason: string): PushPayload => ({
     title: 'Event credits not approved',
     body:  `Your event's credits weren't approved. ${reason} You can upload new proof.`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   'host-credit-rejected',
     subject: 'About the credits for your LinkUp event',
     cta:   'View details',
@@ -979,7 +939,7 @@ export const NotificationTemplates = {
   hostedEventMemberCancelled: (memberName: string, courseName: string, date: string): PushPayload => ({
     title: 'A spot opened up',
     body:  `${titleCaseName(memberName)} released their spot at your ${courseName} event on ${date}.`,
-    url:   '/host/events',
+    url:   '/host/rounds',
     tag:   'hosted-event-joined',
     subject: `A spot opened up at your ${courseName} event on ${date}`,
     cta:   'View your event',

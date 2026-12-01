@@ -23,15 +23,15 @@ export const dynamic = 'force-dynamic'
 // books the club themselves (noticeRosterChanged), unless the host made it.
 // At the Captain venue the tee sheet sync picks it up (src/lib/tee-sheet).
 //
-// Who may: canManageEventsAt (admins; the Captain in their community; the
-// venue's hosts).
+// Who may: canManagePlayers (admins; the Captain in their community). A Host
+// sees who's playing on their own screen and asks an admin for changes.
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
-import { canManageEventsAt } from '@/lib/communities/permissions'
+import { canManagePlayers } from '@/lib/communities/permissions'
 import { validateUUID } from '@/lib/validation'
 import { nameOrEmail } from '@/lib/utils'
 import { noticeJoined, noticeRequestAnswered, noticeRosterChanged } from '@/lib/events/notify'
@@ -52,7 +52,7 @@ async function authorise(admin: Admin, ctx: AuthContext, eventId: string) {
   if (!event) return { ok: false as const, res: NextResponse.json({ error: 'That event no longer exists.' }, { status: 404 }) }
   const { data: venue } = await admin.from('courses').select('id, community_id').eq('id', event.course_id).maybeSingle()
   const actor = await loadActor(admin, ctx.memberId, ctx.isAdmin)
-  if (!venue || !canManageEventsAt(actor, venue)) {
+  if (!venue || !canManagePlayers(actor, venue)) {
     return { ok: false as const, res: NextResponse.json({ error: 'You can’t manage this event.' }, { status: 403 }) }
   }
   return { ok: true as const, event: event as EventRow }

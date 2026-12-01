@@ -5,10 +5,8 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { normaliseTeeTime } from '@/lib/hosts/tee-time'
 import { PLAYING_STATUSES, playingMemberId } from '@/lib/bookings/players'
-import type { EventPlayer, HostedEvent, HostStats } from '@/types'
-import { loadCreditSummary } from '@/lib/credits'
+import type { EventPlayer, HostedEvent } from '@/types'
 
 type AdminClient = SupabaseClient
 
@@ -52,37 +50,6 @@ export async function hostCanUseCourse(admin: AdminClient, hostId: string, cours
   return !!data
 }
 
-/**
- * The tee time each date being listed should be stored with.
- *
- * A host picks dates and gives each one its own time, because two days at a
- * club rarely tee off at the same time — and each date becomes its own
- * hosted_events row, so each stores the time it was given. `tee_times` is that
- * map, keyed by date; `tee_time` is the one-for-all form an older client sends,
- * filling any date the map doesn't name.
- *
- * Every date has one by the time this runs — validateHostedEventPayload insists
- * — so null is only reachable for a caller that skipped it. Normalising rather
- * than sanitising is what makes that safe: what comes out is "HH:MM" or nothing,
- * never text that has to be escaped.
- */
-export function resolveTeeTimes(
-  dates: string[],
-  body: { tee_time?: unknown; tee_times?: unknown },
-): Map<string, string | null> {
-  const clean = (v: unknown) => normaliseTeeTime(v) || null
-
-  const shared = clean(body.tee_time)
-  const perDate =
-    body.tee_times && typeof body.tee_times === 'object' && !Array.isArray(body.tee_times)
-      ? (body.tee_times as Record<string, unknown>)
-      : {}
-
-  return new Map(
-    dates.map(date => [date, date in perDate ? clean(perDate[date]) : shared]),
-  )
-}
-
 /** Statuses in which a member can still reserve a spot. */
 export const JOINABLE_STATUSES = ['upcoming'] as const
 
@@ -92,25 +59,6 @@ export const JOINABLE_STATUSES = ['upcoming'] as const
  * so re-approving something already live would mean nothing.
  */
 export const APPROVABLE_STATUSES = ['pending_approval'] as const
-
-/**
- * What status a hosted round opens at — and so whether anyone has to approve it.
- *
- * The gate protects one thing: a round must not be bookable before the club
- * behind it is set up. At a venue that is already active that is already true, so
- * the round is published as it's created and nobody is asked to confirm a fact
- * the database already has. A club proposed through the host form has no calendar
- * and no agreed rate, so its rounds wait, and approving the venue is what
- * releases them.
- *
- * Anything other than an active course is treated as waiting. A venue in some
- * state we haven't thought of is not a venue to publish against.
- */
-export function newEventStatus(
-  course: { approval_status?: string | null } | null | undefined,
-): 'upcoming' | 'pending_approval' {
-  return course?.approval_status === 'active' ? 'upcoming' : 'pending_approval'
-}
 
 /**
  * A listing can be taken down while it waits for approval or while it's live. An
@@ -554,36 +502,4 @@ export async function enrichHostedEvents(
         : {}),
     }
   })
-}
-
-/**
- * Event counts by lifecycle bucket plus the credit summary, for a dashboard.
- * Events are the host's; credit belongs to the member behind that host, since
- * the wallet is member-scoped and can also hold non-hosting credit.
- */
-export async function loadHostStats(
-  admin: AdminClient,
-  hostId: string,
-  memberId: string
-): Promise<HostStats> {
-  const [{ data: events }, credits] = await Promise.all([
-    admin.from('hosted_events').select('status').eq('host_id', hostId),
-    loadCreditSummary(admin, memberId),
-  ])
-
-  const rows = (events ?? []) as { status: string }[]
-  // An event "happened" once it's completed, awaiting credit, or credited.
-  const OCCURRED = new Set(['completed', 'pending_credit_approval', 'credits_awarded'])
-
-  return {
-    // Submitted but not published. Its own bucket because otherwise a host whose
-    // events are all waiting on approval sees zero everywhere and a non-zero
-    // total, which reads as if their events vanished.
-    pendingCount: rows.filter(r => r.status === 'pending_approval').length,
-    upcomingCount: rows.filter(r => r.status === 'upcoming').length,
-    completedCount: rows.filter(r => OCCURRED.has(r.status)).length,
-    cancelledCount: rows.filter(r => r.status === 'cancelled').length,
-    totalEvents: rows.length,
-    credits,
-  }
 }

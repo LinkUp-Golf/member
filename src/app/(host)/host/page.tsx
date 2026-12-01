@@ -10,7 +10,8 @@ import {
   AdminCard,
 } from "@/components/admin/AdminUI";
 import { ContentLoader } from "@/components/ui/Loading";
-import type { Host, HostStats } from "@/types";
+import type { HostEventCounts } from "@/lib/events/host-counts";
+import type { CreditSummary, Host } from "@/types";
 
 const fmtMoney = (n: number) =>
   n.toLocaleString("en-US", {
@@ -22,7 +23,8 @@ const fmtMoney = (n: number) =>
 
 interface OverviewResponse {
   host: Host;
-  stats: HostStats;
+  events: HostEventCounts;
+  credits: CreditSummary;
 }
 
 export default function HostOverviewPage() {
@@ -64,30 +66,27 @@ export default function HostOverviewPage() {
         <>
           <p className="section-label mb-3">Events</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
-            {/* Awaiting approval sits first because it's the only one the host
-                may need to chase. Total was the sum of the other three, so it
-                gave up its slot rather than crowd the row to five. */}
             <StatCard
-              label="Awaiting approval"
-              value={data.stats.pendingCount}
-              sub="Not published yet"
+              label="To confirm"
+              value={data.events.unconfirmed}
+              sub="Not confirmed with the club"
               colour="gold"
             />
             <StatCard
               label="Upcoming"
-              value={data.stats.upcomingCount}
-              sub="Open for reservations"
+              value={data.events.upcoming}
+              sub="On the calendar"
               colour="green"
             />
             <StatCard
-              label="Completed"
-              value={data.stats.completedCount}
-              sub="Rounds that ran"
+              label="Played"
+              value={data.events.played}
+              sub="Events that ran"
               colour="blue"
             />
             <StatCard
               label="Cancelled"
-              value={data.stats.cancelledCount}
+              value={data.events.cancelled}
               sub="Called off"
               colour="gray"
             />
@@ -97,19 +96,19 @@ export default function HostOverviewPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
             <StatCard
               label="Earned"
-              value={fmtMoney(data.stats.credits.earned)}
+              value={fmtMoney(data.credits.earned)}
               sub="Approved to date"
               colour="green"
             />
             <StatCard
               label="Redeemed"
-              value={fmtMoney(data.stats.credits.redeemed)}
+              value={fmtMoney(data.credits.redeemed)}
               sub="Spent"
               colour="gray"
             />
             <StatCard
               label="Available"
-              value={fmtMoney(data.stats.credits.balance)}
+              value={fmtMoney(data.credits.balance)}
               sub="Balance"
               colour="gold"
               large
@@ -118,9 +117,8 @@ export default function HostOverviewPage() {
 
           <AdminCard title="How credits work">
             <ul className="text-sm text-gray-600 space-y-2 list-disc pl-5">
-              <li>Create an event, then run it on the day.</li>
               <li>
-                Upload a pic of the round from the event&apos;s page.
+                Send a photo of a round you hosted, from Past rounds.
               </li>
               <li>
                 An admin reviews your proof and approves the credit — based on
