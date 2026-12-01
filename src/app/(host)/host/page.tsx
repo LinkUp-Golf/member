@@ -118,7 +118,9 @@ export default function HostOverviewPage() {
           <AdminCard title="How credits work">
             <ul className="text-sm text-gray-600 space-y-2 list-disc pl-5">
               <li>
-                Send a photo of a round you hosted, from Past rounds.
+                After an event you hosted, send a photo of the group from My
+                Events. One credit per day at a venue, when at least one member
+                played.
               </li>
               <li>
                 An admin reviews your proof and approves the credit — based on

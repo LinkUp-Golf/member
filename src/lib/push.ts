@@ -862,6 +862,34 @@ export const NotificationTemplates = {
     cta:   'Review the proof',
   }),
 
+  // Calendar events (src/lib/events/host-credit.ts).
+  eventPhotoReminder: (courseName: string, date: string, amount: number, eventId: string): PushPayload => ({
+    title: 'Send your group photo',
+    body:  `Send a photo of the group from your event at ${courseName} on ${date} to earn your $${amount} host credit.`,
+    url:   '/host/events',
+    tag:   `event-photo-reminder-${eventId}`,
+    subject: `Send your group photo: ${courseName}, ${date}`,
+    cta:   'Send the photo',
+  }),
+
+  eventPhotoSubmittedForAdmins: (hostName: string, courseName: string, date: string, eventId: string): PushPayload => ({
+    title: 'Host photo to approve',
+    body:  `${titleCaseName(hostName)} sent a photo from their event at ${courseName} on ${date}. Pay the credit or turn it down.`,
+    url:   '/admin/hosts?tab=events',
+    tag:   `event-photo-submitted-${eventId}`,
+    subject: `Host photo to approve: ${titleCaseName(hostName)}, ${courseName}, ${date}`,
+    cta:   'See the photo',
+  }),
+
+  eventPhotoDeclined: (reason: string, eventId: string): PushPayload => ({
+    title: 'Your photo wasn’t accepted',
+    body:  `Your event's credit wasn't approved: ${reason} You can send another photo.`,
+    url:   '/host/events',
+    tag:   `event-photo-declined-${eventId}`,
+    subject: 'About the photo from your LinkUp event',
+    cta:   'Send another photo',
+  }),
+
   hostCreditApproved: (amount: number): PushPayload => ({
     title: 'Credits awarded',
     body:  `${amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' })} in host credits has been added to your balance.`,

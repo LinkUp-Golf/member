@@ -157,6 +157,8 @@ export async function mirrorProofToGhl(params: {
   courseName: string | null
   eventDate: string
   actorId?: string | null
+  /** Where the photo's row is; calendar events have their own table. */
+  table?: 'hosted_event_proofs' | 'event_host_proofs'
 }): Promise<{ mirrored: boolean }> {
   const { admin, proof } = params
 
@@ -198,7 +200,7 @@ export async function mirrorProofToGhl(params: {
     if (!media) return { mirrored: false }
 
     const { error: linkError } = await admin
-      .from('hosted_event_proofs')
+      .from(params.table ?? 'hosted_event_proofs')
       .update({ ghl_media_id: media.fileId, ghl_media_url: media.url })
       .eq('id', proof.id)
 
