@@ -4,9 +4,11 @@
 //
 // The same grid members knew from Book before the switch-over — month
 // navigation, a day per cell, how full the day is (a bar below md, "3/12" from
-// md up), one dot per venue below md and the venue's name from md up — fed by
-// community calendar events instead of GHL tee times. It only picks a day: the
-// page shows that day's events underneath it, where joining happens.
+// md up), the faces of who's signed up above the date (below md, a dot per
+// venue where nobody is yet) and the venue's name from md up — fed by community
+// calendar events instead of GHL tee times. The faces aren't a control: the
+// whole cell picks the day, and hovering them names everyone. The page shows
+// that day's players and events underneath it, where joining happens.
 //
 // Pure presentation: the page hands in one entry per venue per day, already
 // filtered, and the grid draws what it's given.
@@ -25,6 +27,8 @@ import {
 } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/Loading";
+import { DayFaces } from "@/components/calendar/EventFaces";
+import type { DayPlayer } from "@/lib/events/day-players";
 import {
   VENUE_DOT as DOT,
   VENUE_TEXT as TEXT,
@@ -70,6 +74,7 @@ const OCCUPANCY_FILL: Record<OccupancyLevel, string> = {
 };
 
 const EMPTY: EventDayVenue[] = [];
+const NOBODY: DayPlayer[] = [];
 const iso = (d: Date) => format(d, "yyyy-MM-dd");
 
 interface DayCellProps {
@@ -80,6 +85,7 @@ interface DayCellProps {
   past: boolean;
   selected: boolean;
   venues: EventDayVenue[];
+  players: DayPlayer[];
   colourByVenue: Map<string, number>;
   onSelect: (dayIso: string) => void;
 }
@@ -92,6 +98,7 @@ const DayCell = memo(function DayCell({
   past,
   selected,
   venues,
+  players,
   colourByVenue,
   onSelect,
 }: DayCellProps) {
@@ -109,7 +116,9 @@ const DayCell = memo(function DayCell({
     has
       ? `${venues.length} venue${venues.length === 1 ? "" : "s"} with events`
       : "no events"
-  }${showTally ? `, ${occupancyLabel(occupancy)}` : ""}${mine ? ", you're playing" : ""}`;
+  }${showTally ? `, ${occupancyLabel(occupancy)}` : ""}${
+    players.length ? `, ${players.length} member${players.length === 1 ? "" : "s"} signed up` : ""
+  }${mine ? ", you're playing" : ""}`;
 
   const shown = venues.length > 3 ? venues.slice(0, 2) : venues;
   const extra = venues.length - shown.length;
@@ -118,8 +127,8 @@ const DayCell = memo(function DayCell({
     <div
       className={cn(
         "relative flex flex-col rounded-lg transition-colors",
-        "min-h-[3rem]",
-        "md:min-h-[6.5rem] md:border md:border-green-900/[0.07]",
+        "min-h-[3.75rem]",
+        "md:min-h-[7.5rem] md:border md:border-green-900/[0.07]",
         !inMonth && "invisible",
         past && inMonth && "opacity-40",
         selected && "md:border-green-900 md:bg-green-50/40",
@@ -135,7 +144,7 @@ const DayCell = memo(function DayCell({
         onClick={() => onSelect(dayIso)}
         className={cn(
           "flex-1 flex flex-col text-left rounded-lg",
-          "p-1 items-center",
+          "py-1 items-center",
           "md:p-1.5 md:items-stretch",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-1",
         )}
@@ -152,10 +161,34 @@ const DayCell = memo(function DayCell({
           )}
         </span>
 
+        {/* Who's signed up. Below md a day with events and nobody on them yet
+            keeps a dot per venue, so it still reads as a day to join. */}
+        <span className="h-5 flex-shrink-0 flex items-center justify-center md:justify-start md:mb-1">
+          {selectable && players.length > 0 ? (
+            <DayFaces players={players} />
+          ) : (
+            <span aria-hidden className="md:hidden flex items-center gap-0.5">
+              {shown.map((v) => (
+                <span
+                  key={v.venueId}
+                  className={cn(
+                    "w-1.5 h-1.5 rounded-full",
+                    DOT[colourByVenue.get(v.venueId) ?? 0],
+                    openingIsFull(v) && "opacity-40",
+                  )}
+                />
+              ))}
+              {extra > 0 && (
+                <span className="text-[9px] font-medium leading-none text-green-900/50">+{extra}</span>
+              )}
+            </span>
+          )}
+        </span>
+
         <span className="flex-1 flex items-center justify-center md:flex-none md:justify-between md:mb-1">
           <span
             className={cn(
-              "w-6 h-6 rounded-full flex items-center justify-center",
+              "relative w-6 h-6 rounded-full flex items-center justify-center",
               "text-[11px] md:text-xs leading-none tabular-nums",
               selected
                 ? "bg-green-900 text-white font-semibold"
@@ -167,28 +200,18 @@ const DayCell = memo(function DayCell({
             )}
           >
             {format(date, "d")}
+            {/* A round the member is in: a small navy tick by the date. */}
+            {mine && selectable && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -right-2 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-green-900"
+              />
+            )}
           </span>
           {showTally && (
             <span aria-hidden className="hidden md:inline text-[10px] font-semibold tabular-nums text-green-900/55">
               {tally}
             </span>
-          )}
-        </span>
-
-        {/* Below md: a dot per venue. */}
-        <span className="md:hidden h-2.5 flex items-center justify-center gap-0.5">
-          {shown.map((v) => (
-            <span
-              key={v.venueId}
-              className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                DOT[colourByVenue.get(v.venueId) ?? 0],
-                openingIsFull(v) && "opacity-40",
-              )}
-            />
-          ))}
-          {extra > 0 && (
-            <span className="text-[9px] font-medium leading-none text-green-900/50">+{extra}</span>
           )}
         </span>
 
@@ -216,13 +239,6 @@ const DayCell = memo(function DayCell({
         </span>
       </button>
 
-      {/* A round the member is in: a small navy tick in the corner. */}
-      {mine && selectable && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute right-1 top-3 md:top-1.5 md:right-auto md:left-8 w-1.5 h-1.5 rounded-full bg-green-900"
-        />
-      )}
     </div>
   );
 });
@@ -232,6 +248,8 @@ interface EventMonthGridProps {
   month: Date;
   /** 'YYYY-MM-DD' → that day's venues. */
   days: Record<string, EventDayVenue[]>;
+  /** 'YYYY-MM-DD' → who's signed up that day, in the order to show them. */
+  faces: Record<string, DayPlayer[]>;
   colourByVenue: Map<string, number>;
   loading: boolean;
   todayIso: string;
@@ -244,6 +262,7 @@ interface EventMonthGridProps {
 function EventMonthGrid({
   month,
   days,
+  faces,
   colourByVenue,
   loading,
   todayIso,
@@ -263,7 +282,7 @@ function EventMonthGrid({
   const onCurrentMonth = isSameMonth(month, new Date(`${todayIso}T12:00:00`));
 
   return (
-    <div className="card card-pad">
+    <div className="card p-2 sm:p-5">
       <div className="flex items-center justify-between mb-3">
         <button
           type="button"
@@ -317,7 +336,7 @@ function EventMonthGrid({
             <Spinner className="w-5 h-5 text-green-900" />
           </div>
         )}
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-7 gap-0.5 md:gap-1">
           {gridDays.map((d) => {
             const dayIso = iso(d);
             const inMonth = isSameMonth(d, month);
@@ -331,6 +350,7 @@ function EventMonthGrid({
                 past={dayIso < todayIso}
                 selected={selectedDate === dayIso}
                 venues={inMonth ? (days[dayIso] ?? EMPTY) : EMPTY}
+                players={inMonth ? (faces[dayIso] ?? NOBODY) : NOBODY}
                 colourByVenue={colourByVenue}
                 onSelect={onSelectDate}
               />

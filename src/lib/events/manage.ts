@@ -95,6 +95,20 @@ export async function memberNames(admin: AdminClient, ids: readonly string[]): P
   )
 }
 
+/** Profile photos, for those who have one. An unreadable table is no photos, not an error. */
+export async function memberPhotos(admin: AdminClient, ids: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await admin
+      .from('member_profiles')
+      .select('member_id, avatar_url')
+      .in('member_id', ids.slice(i, i + 100))
+      .not('avatar_url', 'is', null)
+    for (const p of data ?? []) if (p.avatar_url) out.set(p.member_id as string, p.avatar_url as string)
+  }
+  return out
+}
+
 /** Slots already posted at a venue on each date (scheduled events only). */
 export async function postedSlotsByDate(
   admin: AdminClient,

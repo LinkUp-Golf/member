@@ -3,7 +3,9 @@
 // The members' community calendar (Release 2/3 of the community calendar).
 // The top of the screen is the month: every event in the member's community
 // on one grid (EventMonthGrid — the same grid Book had before the switch-over).
-// Tapping a day shows that day's events underneath, where members join. Blue =
+// Dates carry the faces of who's signed up; tapping a day shows one "Who's
+// playing" list per venue (every foursome together, WhosPlayingList) and that
+// day's events underneath, where members join. Blue =
 // confirmed with the course, grey = tentative but bookable. Filters (venue,
 // open slots, group size, a member's name, My rounds) narrow the grid and the
 // day together. Join, bring guests (2+ foursomes), join the waitlist when full,
@@ -23,11 +25,12 @@ import AppShell from '@/components/layout/AppShell'
 import { MY_BOOKINGS_PATH } from '@/lib/constants'
 import CommunityFilter from '@/components/communities/CommunityFilter'
 import EventMonthGrid, { type EventDayVenue } from '@/components/calendar/EventMonthGrid'
+import { WhosPlayingList } from '@/components/calendar/EventFaces'
 import { buildVenueColours } from '@/components/calendar/venue-colours'
+import { dayFaces, venueDays, type DayPlayer, type EventPlayer } from '@/lib/events/day-players'
 import { formatTeeTime } from '@/lib/utils'
 import { JOIN_REFUSAL_MESSAGES, LATE_REQUEST_MESSAGE, type JoinRefusal } from '@/lib/events/rules'
 
-interface Player { id: string; name: string; host: boolean; guests: number; tentative?: boolean }
 interface CalendarEvent {
   id: string
   event_date: string
@@ -43,7 +46,7 @@ interface CalendarEvent {
   slots_taken: number
   slots_open: number
   waitlisted: number
-  players: Player[]
+  players: EventPlayer[]
   guests_allowed: boolean
   max_guests: number
   mine: null | {
@@ -85,6 +88,7 @@ export default function CalendarPage() {
   const [mineOnly, setMineOnly] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [events, setEvents] = useState<CalendarEvent[]>([])
+  const [selfId, setSelfId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
@@ -103,6 +107,7 @@ export default function CalendarPage() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Could not load the calendar')
       setEvents(json.events)
+      setSelfId(json.member_id ?? null)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the calendar')
@@ -152,6 +157,15 @@ export default function CalendarPage() {
     return out
   }, [shown])
 
+  // Who's on each date, for the faces above it.
+  const faces = useMemo(() => {
+    const byDate: Record<string, CalendarEvent[]> = {}
+    for (const e of shown) (byDate[e.event_date] ??= []).push(e)
+    const out: Record<string, DayPlayer[]> = {}
+    for (const date of Object.keys(byDate)) out[date] = dayFaces(byDate[date]!, selfId)
+    return out
+  }, [shown, selfId])
+
   // Land on a day: keep the one picked while it's in this month, otherwise the
   // first day from today with an event, so there's something under the grid
   // before the first tap.
@@ -166,6 +180,8 @@ export default function CalendarPage() {
     () => (selected ? shown.filter(e => e.event_date === selected) : []),
     [shown, selected],
   )
+
+  const dayVenues = useMemo(() => venueDays(dayEvents, selfId), [dayEvents, selfId])
 
   const activeFilters = [venue !== '', slots !== 'any', size !== 'any', who.trim() !== ''].filter(Boolean).length
   const narrowed = mineOnly || activeFilters > 0
@@ -273,6 +289,7 @@ export default function CalendarPage() {
           <EventMonthGrid
             month={month}
             days={days}
+            faces={faces}
             colourByVenue={colourByVenue}
             loading={loading}
             todayIso={today}
@@ -299,7 +316,13 @@ export default function CalendarPage() {
               <h2 className="mb-2 text-sm font-bold" style={{ color: 'var(--color-green-900)' }}>{fmtDate(selected)}</h2>
               {dayEvents.length > 0 ? (
                 <>
-                  <div className="mb-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs" style={muted}>
+                  <div className="space-y-2.5">
+                    {dayVenues.map(v => <WhosPlayingList key={`${selected}:${v.venueId}`} day={v} />)}
+                  </div>
+                  {narrowed && (
+                    <p className="mt-2 text-xs" style={muted}>Showing only the tee times that match your filters.</p>
+                  )}
+                  <div className="mb-2.5 mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs" style={muted}>
                     <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> Confirmed with the course</span>
                     <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gray-400" /> Tentative: time may change</span>
                   </div>
@@ -379,11 +402,6 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
         {e.slots_taken} signed up · {e.slots_open} slot{e.slots_open === 1 ? '' : 's'} open
         {e.waitlisted > 0 && ` · ${e.waitlisted} waiting`}
       </p>
-      {e.players.length > 0 && (
-        <p className="mt-1 text-xs" style={muted}>
-          {e.players.map(p => `${p.name}${p.host ? ' (host)' : ''}${p.guests ? ` +${p.guests}` : ''}${p.tentative ? ' (tentative)' : ''}`).join(', ')}
-        </p>
-      )}
       {e.notes && <p className="mt-1 text-xs italic" style={muted}>{e.notes}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
