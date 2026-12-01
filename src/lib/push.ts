@@ -171,19 +171,6 @@ export const NotificationTemplates = {
     }
   },
 
-  visitingMember: (firstName: string, lastName: string, from: string, until: string, memberId?: string): PushPayload => {
-    const full = titleCaseName(`${firstName} ${lastName}`)
-    return {
-      title: `${full} is visiting`,
-      body:  `Visiting from ${from} to ${until}. Tap to invite them to play.`,
-      url:   memberId ? `/members/${memberId}` : '/members',
-      // Lower-cased on purpose: the tag is a dedup key, not copy.
-      tag:   `visit-${firstName.toLowerCase()}`,
-      subject: `${full} is visiting from ${from}`,
-      cta:   'Invite them to play',
-    }
-  },
-
   newMessage: (senderName: string, preview: string, conversationId: string): PushPayload => {
     // As a push this reads like a chat notification — the sender's name over
     // the message. As an email the same two lines become the heading and the
@@ -223,15 +210,6 @@ export const NotificationTemplates = {
     tag:   'suggestion-new',
     subject: count > 1 ? `You have ${count} new Curated Introductions` : 'You have a new Curated Introduction match',
     cta:   count > 1 ? 'See your matches' : 'See your match',
-  }),
-
-  guestAccessApproved: (courseName: string, from: string, until: string): PushPayload => ({
-    title: 'Guest access approved',
-    body:  `Your request to visit ${courseName} from ${from} to ${until} has been approved.`,
-    url:   '/more/guest-access',
-    tag:   'guest-access',
-    subject: `Your guest access to ${courseName} is approved`,
-    cta:   'View your guest access',
   }),
 
   referralPartnerApproved: (percentage: number): PushPayload => ({

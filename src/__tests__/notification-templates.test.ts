@@ -12,12 +12,10 @@ describe('coverage of the template set', () => {
   const rendered = [
     NotificationTemplates.newMember('Dana', 'McBride', 'Aviara', 'm1'),
     NotificationTemplates.bookingAnnouncement('Dana', 'Sat 27 Sep', '1:30pm', 'm1'),
-    NotificationTemplates.visitingMember('Dana', 'McBride', 'Mon', 'Fri', 'm1'),
     NotificationTemplates.newMessage('Dana', 'hello', 'c1'),
     NotificationTemplates.focusLinkup('Finance', 'Sat', 2),
     NotificationTemplates.curatedIntroduction(),
     NotificationTemplates.curatedIntroduction(3),
-    NotificationTemplates.guestAccessApproved('Aviara', 'Mon', 'Fri'),
     NotificationTemplates.referralPartnerApproved(10),
     NotificationTemplates.referralListImported(3, 5),
     NotificationTemplates.referralListRejected('bad file'),
@@ -216,11 +214,5 @@ describe('names in subject lines', () => {
 
     const message = NotificationTemplates.newMessage('dana mcbride', 'hi', 'c1')
     expect(message.title).toBe('Dana Mcbride')
-  })
-
-  it('leaves the dedup tag lower-cased, since it is a key and not copy', () => {
-    expect(NotificationTemplates.visitingMember('Dana', 'McBride', 'Mon', 'Fri').tag).toBe(
-      'visit-dana',
-    )
   })
 })

@@ -70,7 +70,6 @@ export const MORE_ITEMS: MoreGroup[] = [
       { href: '/more/referrals', label: 'Refer a Member', icon: svgIcon('new-member'), desc: 'Invite someone to the community' },
       PARTNER_APPLY_ITEM,
       HOST_APPLY_ITEM,
-      { href: '/more/guest-access', label: 'Guest Access', icon: svgIcon('visiting-member'), desc: 'Request access to another city' },
       { href: '/more/payments', label: 'Payments', icon: <CreditCard className="w-5 h-5" strokeWidth={1.9} />, desc: 'Cancellation fees and invoices' },
     ],
   },

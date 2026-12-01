@@ -25,7 +25,6 @@ export type AnnouncementType =
   | 'promotion'
 export type ModerationStatus = 'pending_review' | 'published' | 'rejected'
 export type ReferralStatus = 'pending' | 'interviewed' | 'approved' | 'declined' | 'joined'
-export type GuestAccessStatus = 'pending' | 'approved' | 'denied' | 'revoked'
 export type ConversationType = 'direct' | 'group'
 export type ParticipantRole = 'member' | 'moderator'
 export type ParticipantStatus = 'pending' | 'active'
@@ -34,12 +33,10 @@ export type NotificationType =
   | 'booking'
   | 'booking_invite'
   | 'payment_ready'
-  | 'visiting_member'
   | 'message'
   | 'group_invite'
   | 'focus_linkup'
   | 'play_suggestion'
-  | 'guest_access'
   | 'referral'
   | 'member_event'
   | 'host_application'
@@ -899,19 +896,6 @@ export interface AdminAuditLog {
   target_type: string
   target_id: string
   payload: Record<string, unknown>
-  created_at: string
-}
-
-export interface GuestAccessRequest {
-  id: string
-  requesting_member_id: string
-  target_course_id: string
-  reason: string
-  visit_from: string
-  visit_until: string
-  location_verified: boolean
-  status: GuestAccessStatus
-  reviewed_by: string | null
   created_at: string
 }
 

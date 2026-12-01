@@ -3,7 +3,7 @@ import {
   mockMembers, mockCourse, mockCourseMemberships,
   mockBookings, mockAnnouncements, mockPromotions,
   mockConversations, mockParticipants, mockMessages,
-  mockReferrals, mockFocusLinkups, mockGuestAccessRequests,
+  mockReferrals, mockFocusLinkups,
   mockBookingSlots, MOCK_USER_ID,
 } from './data'
 
@@ -195,15 +195,6 @@ export const handlers = [
 
   http.delete(/\/rest\/v1\/focus_linkup_subscriptions/, () => {
     return new HttpResponse(null, { status: 204 })
-  }),
-
-  // ---- guest_access_requests ----------------------------------
-  http.get(/\/rest\/v1\/guest_access_requests/, () => {
-    return HttpResponse.json(mockGuestAccessRequests)
-  }),
-
-  http.post(/\/rest\/v1\/guest_access_requests/, () => {
-    return HttpResponse.json({ id: 'gar-mock-new' }, { status: 201 })
   }),
 
   // ---- push_subscriptions -------------------------------------

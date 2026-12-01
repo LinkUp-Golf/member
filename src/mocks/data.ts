@@ -2,7 +2,7 @@ import type {
   Course, Member, MemberProfile, MemberWithProfile,
   Booking, Announcement, Promotion, Conversation,
   ConversationParticipant, Message, Referral,
-  FocusLinkup, GuestAccessRequest, CourseMembership,
+  FocusLinkup, CourseMembership,
 } from '@/types'
 
 // ---- Stable IDs ------------------------------------------------
@@ -459,22 +459,6 @@ export const mockFocusLinkups: FocusLinkup[] = [
     notification_sent_2w: false,
     notification_sent_1w: false,
     created_at: '2024-03-05T00:00:00Z',
-  },
-]
-
-// ---- Guest access requests ------------------------------------
-export const mockGuestAccessRequests: GuestAccessRequest[] = [
-  {
-    id: 'gar-001',
-    requesting_member_id: MOCK_USER_ID,
-    target_course_id: MOCK_COURSE_ID,
-    reason: 'Visiting San Diego for a conference next month.',
-    visit_from: futureDate(30),
-    visit_until: futureDate(33),
-    location_verified: false,
-    status: 'pending',
-    reviewed_by: null,
-    created_at: new Date().toISOString(),
   },
 ]
 

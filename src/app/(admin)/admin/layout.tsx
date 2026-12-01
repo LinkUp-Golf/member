@@ -28,7 +28,6 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: s
       { href: '/admin/members',          label: 'Members',            icon: '▪' },
       { href: '/admin/matching',         label: 'Matchmaking',        icon: '▪' },
       { href: '/admin/events',           label: 'Member Events',      icon: '▪', badge: true },
-      { href: '/admin/guest-access',     label: 'Guest Access',       icon: '▪', badge: true },
       { href: '/admin/referrals',        label: 'Referral Partners',  icon: '▪', badge: true },
       { href: '/admin/hosts',            label: 'Hosts',              icon: '▪', badge: true },
       { href: '/admin/credits',          label: 'Credit Codes',       icon: '▪' },
@@ -59,7 +58,6 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: s
 
 function NavContent({
   pathname,
-  guestCount,
   eventsCount,
   golfEventsCount,
   partnerApplicationsCount,
@@ -70,7 +68,6 @@ function NavContent({
   onNavigate,
 }: {
   pathname: string
-  guestCount: number
   eventsCount: number
   golfEventsCount: number
   partnerApplicationsCount: number
@@ -119,9 +116,7 @@ function NavContent({
                 pathname === item.href ||
                 (item.href !== '/admin' && pathname.startsWith(item.href))
               const count = item.badge
-                ? item.href.includes('guest')
-                  ? guestCount
-                  : item.href.includes('/admin/events')
+                ? item.href.includes('/admin/events')
                   ? eventsCount
                   : item.href.includes('golf-events')
                   ? golfEventsCount
@@ -247,7 +242,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, profile, loading, isAdmin, refetch } = useProfile()
   const router = useRouter()
   const pathname = usePathname()
-  const [guestCount, setGuestCount] = useState(0)
   const [eventsCount, setEventsCount] = useState(0)
   const [golfEventsCount, setGolfEventsCount] = useState(0)
   const [partnerApplicationsCount, setPartnerApplicationsCount] = useState(0)
@@ -300,15 +294,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       .in('slug', COURSE_SLUGS)
     if (!courses?.length) return
     const courseIds = courses.map(c => c.id)
-    const [guestRes, eventsRes, golfEventsRes] = await Promise.all([
-      supabase.from('guest_access_requests').select('id', { count: 'exact', head: true })
-        .in('target_course_id', courseIds).eq('status', 'pending'),
+    const [eventsRes, golfEventsRes] = await Promise.all([
       supabase.from('member_events').select('id', { count: 'exact', head: true })
         .in('course_id', courseIds).eq('status', 'pending_review'),
       supabase.from('courses').select('id', { count: 'exact', head: true })
         .eq('approval_status', 'pending'),
     ])
-    setGuestCount(guestRes.count ?? 0)
     setEventsCount(eventsRes.count ?? 0)
     setGolfEventsCount(golfEventsRes.count ?? 0)
 
@@ -388,7 +379,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <aside className="hidden md:flex md:w-56 lg:w-60 bg-green-950 flex-col flex-shrink-0 h-screen overflow-hidden">
         <NavContent
           pathname={pathname}
-          guestCount={guestCount}
           eventsCount={eventsCount}
           golfEventsCount={golfEventsCount}
           partnerApplicationsCount={partnerApplicationsCount}
@@ -437,7 +427,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </button>
             <NavContent
               pathname={pathname}
-              guestCount={guestCount}
               eventsCount={eventsCount}
               golfEventsCount={golfEventsCount}
               partnerApplicationsCount={partnerApplicationsCount}

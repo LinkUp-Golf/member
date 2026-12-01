@@ -203,8 +203,7 @@ the one sending (decision 13).
 
 The app treats a member's home course as their community, and the course is
 Aviara, so "Aviara" appears in places that mean the community (e.g. the admin
-announcement confirmation "visible to all Aviara members", the guest-access
-page "Aviara is currently the first LinkUp community", the settings screen's
+announcement confirmation "visible to all Aviara members", the settings screen's
 home-course line, the promotions "Aviara only" badge). Other places mean the
 venue itself (Park Hyatt Aviara on /book, the group-dinner rule) and stay.
 Doing it properly means giving the app a community name separate from the

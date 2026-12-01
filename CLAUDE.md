@@ -79,11 +79,11 @@ src/app/
 │   ├── home/  members/[id]  messages/[id] + new/  book/ + invitations/[id]
 │   └── more/     # profile, settings, payments (cancellation fees), match-profile
 │                 # (Curated Introductions), notifications, announcements, promotions,
-│                 # events, focus-linkups, guest-access, referrals, referral-partner,
+│                 # events, focus-linkups, referrals, referral-partner,
 │                 # host (Become a Host), install
 ├── (admin)/admin/  # is_admin only (middleware): analytics, announcements, bookings,
 │                   # credits, events, focus-linkups, golf-events (labelled "Courses"),
-│                   # guest-access, hosts/[id], matching, members, messaging, promotions,
+│                   # hosts/[id], matching, members, messaging, promotions,
 │                   # referrals/[id], reports/nonprofits, reviews
 ├── (host)/host/    # Hosts: dashboard, events (calendar events), rounds (Past rounds), credits
 ├── (partner)/partner/  # Referral partners: referrals, submissions (CSV), payments, credits
@@ -91,9 +91,9 @@ src/app/
 ├── auth/           # confirm, error (the sign-in callback is /api/auth/callback)
 ├── become-a-member/  membership-required/  install/  offline/
 ├── .well-known/vercel/flags  # Vercel toolbar flag discovery
-└── api/            # 148 routes: admin/*, auth/*, bookings/*, cancellation-fees/*,
+└── api/            # 171 routes: admin/*, auth/*, bookings/*, cancellation-fees/*,
                     # conversations/*, courses/*, credits/*, cron/* (7, see vercel.json),
-                    # email/*, events/*, focus-linkups/*, guest-access/*, host/*,
+                    # email/*, events/*, focus-linkups/*, host/*,
                     # hosted-events/*, match-survey, members/*, notifications/*,
                     # partner/*, profile/*, promotions/*, push/*, recommendations/*,
                     # referral-partner/*, referrals/*, surveys/*,
@@ -134,7 +134,6 @@ Core entities in `src/types/index.ts`:
 - **MemberEvent**: Member-organized events with RSVP
 - **FocusLinkup**: Industry-specific group rounds
 - **Referral**: Member referral tracking
-- **GuestAccessRequest**: Request to visit another course
 - **Promotion**: Partner promotions/badges
 
 **Enrich patterns**: `MemberWithProfile` joins Member + MemberProfile + Course; `ConversationWithDetails` includes participants & last message.
