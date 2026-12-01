@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 // GET /api/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD
 //
 // The members' community calendar: scheduled events in the range, each with
-// its venue, host, price, slots, who's playing (for "search by member"), the
+// its venue, host, price, slots, who's playing (with their photos), the
 // caller's own sign-up and what they may do (join, waitlist, claim, cancel and
 // on what terms). Any signed-in member; every community is visible (the
 // community filter is greyed out until there's a second one).
@@ -15,7 +15,7 @@ import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { todayAtVenue } from '@/lib/cancellation/policy'
-import { memberNames } from '@/lib/events/manage'
+import { memberNames, memberPhotos } from '@/lib/events/manage'
 import {
   cancelTerms,
   canClaimFromWaitlist,
@@ -71,11 +71,12 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const people = new Set<string>()
   list.forEach(e => e.host_member_id && people.add(e.host_member_id))
   ;(regs ?? []).forEach(r => r.status === 'joined' && people.add(r.member_id as string))
-  const names = await memberNames(admin, [...people])
+  const [names, photos] = await Promise.all([memberNames(admin, [...people]), memberPhotos(admin, [...people])])
 
   return NextResponse.json({
     from,
     to,
+    member_id: ctx.memberId,
     events: list.map(e => {
       const c = courseById.get(e.course_id) as Record<string, unknown> | undefined
       const timezone = (c?.timezone as string) || AVIARA_TIMEZONE
@@ -94,10 +95,10 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         now: new Date(),
       })
       const players = [
-        ...(e.host_member_id ? [{ id: e.host_member_id, name: names.get(e.host_member_id) ?? 'Member', host: true, guests: 0 }] : []),
+        ...(e.host_member_id ? [{ id: e.host_member_id, name: names.get(e.host_member_id) ?? 'Member', avatar_url: photos.get(e.host_member_id) ?? null, host: true, guests: 0 }] : []),
         ...eventRegs
           .filter(r => r.status === 'joined' && r.member_id !== e.host_member_id)
-          .map(r => ({ id: r.member_id, name: names.get(r.member_id) ?? 'Member', host: false, guests: r.guests, tentative: !!r.awaiting_confirmation })),
+          .map(r => ({ id: r.member_id, name: names.get(r.member_id) ?? 'Member', avatar_url: photos.get(r.member_id) ?? null, host: false, guests: r.guests, tentative: !!r.awaiting_confirmation })),
       ]
       return {
         id: e.id,
