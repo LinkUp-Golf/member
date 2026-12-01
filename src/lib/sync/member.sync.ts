@@ -8,6 +8,7 @@ import { withoutGenderTags } from '@/lib/ghl/profile-fields'
 import { becomesFormerMember, FORMER_MEMBER_STATUS } from '@/lib/auth/former-member'
 import { getCache } from '@/lib/cache'
 import { COURSE_MEMBERS_NS, courseMembersPrefix } from '@/lib/cache/keys'
+import { moveSignInEmail } from './sign-in-email'
 import type { GHLContact } from '@/types'
 import type { SyncContext, SyncResult } from './types'
 
@@ -38,7 +39,7 @@ export async function upsertMember({
   const base = {
     id: userId,
     ghl_contact_id: contact.id,
-    email: (contact.email ?? '').toLowerCase(),
+    email: (contact.email ?? '').trim().toLowerCase(),
     first_name: contact.firstName ?? '',
     last_name: contact.lastName ?? '',
     phone: contact.phone ?? null,
@@ -53,9 +54,21 @@ export async function upsertMember({
   // which directory they were listed in.
   const { data: prior } = await ctx.supabase
     .from('members')
-    .select('membership_status, membership_start_date, home_course_id')
+    .select('membership_status, membership_start_date, home_course_id, email, is_admin')
     .eq('id', userId)
     .maybeSingle()
+
+  // An email changed in GHL moves the sign-in address with it. Where it can't
+  // be moved (it's another member's) the old one is kept on both sides, so the
+  // row never shows an address they can't sign in with. An admin's isn't moved
+  // at all: anyone who can edit a GHL contact could otherwise point an admin's
+  // account at their own inbox. A blank in GHL never clears it.
+  if (prior?.email && base.email !== prior.email) {
+    const move = !!base.email && base.email !== prior.email.toLowerCase()
+    if (move && prior.is_admin) log.warn('Email changed in GHL for an admin — not moved')
+    const moved = move && !prior.is_admin && (await moveSignInEmail(ctx.supabase, userId, base.email))
+    if (!moved) base.email = prior.email
+  }
 
   // Membership fields track GHL (the source of truth):
   //  - has a course tag  → golf member: set the home course, mark active

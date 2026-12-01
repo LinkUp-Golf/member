@@ -17,6 +17,8 @@ import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { magicLinkSendRateLimit } from '@/lib/rateLimit'
 import { validateEmail } from '@/lib/validation'
+import { getContactByEmail } from '@/lib/ghl/client'
+import { adoptChangedEmail } from '@/lib/sync/email-change'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 
@@ -75,6 +77,18 @@ export const POST = withAuth(
         { error: 'Cannot generate a login link for a suspended member.' },
         { status: 400 }
       )
+    }
+
+    // Not an address the app knows: a member's, changed in GHL, has its sign-in
+    // moved first, or this would make them an empty second account.
+    if (!existing) {
+      const contact = await getContactByEmail(normalizedEmail)
+      if (contact && (await adoptChangedEmail(admin, contact, normalizedEmail)) === 'failed') {
+        return NextResponse.json(
+          { error: 'This person has an account under another email, and it could not be moved to this one.' },
+          { status: 409 }
+        )
+      }
     }
 
     const generate = () =>

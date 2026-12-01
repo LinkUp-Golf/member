@@ -74,12 +74,26 @@ export async function runBulkGhlSync(
         continue
       }
 
-      // Check if a member row already exists (by email)
-      const { data: existing } = await adminClient
+      // Check if a member row already exists: by contact first, so a member
+      // whose email was changed in GHL is synced (which moves their sign-in,
+      // ./sign-in-email) rather than given a second account; then by email,
+      // for a contact GHL has given a new id.
+      const { data: byContact, error: byContactError } = await adminClient
         .from('members')
         .select('id')
-        .eq('email', contact.email.toLowerCase())
-        .single()
+        .eq('ghl_contact_id', contact.id)
+        .maybeSingle()
+      if (byContactError) {
+        errors.push(`${contact.email}: ${byContactError.message}`)
+        continue
+      }
+      const { data: existing } = byContact
+        ? { data: byContact }
+        : await adminClient
+            .from('members')
+            .select('id')
+            .eq('email', contact.email.toLowerCase())
+            .maybeSingle()
 
       let userId: string
 
