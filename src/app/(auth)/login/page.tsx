@@ -1,21 +1,62 @@
 "use client";
 
+// Sign in: an email, then the 6-digit code sent to it. Nothing here holds a
+// sign-in token; the server sets the session (see @/lib/auth/sign-in).
+
 import { Suspense, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { MailCheck } from "lucide-react";
 import { Spinner } from "@/components/ui/Loading";
 import Logo from "@/components/ui/Logo";
-import { createClient } from "@/lib/supabase";
-import { DEFAULT_LANDING_PATH } from "@/lib/constants";
+import { DEFAULT_LANDING_PATH, MEMBERSHIP_JOIN_URL } from "@/lib/constants";
 
 const LAST_EMAIL_KEY = "linkup_last_email";
+// Phones often restart the installed app while the member is in their mail
+// app, so the code screen is remembered for as long as the code lasts.
+const PENDING_KEY = "linkup_login_pending";
+const PENDING_MS = 10 * 60_000;
 
-type State = "idle" | "loading" | "sent" | "error";
+type State = "idle" | "loading" | "code" | "verifying" | "error";
 
-type GateResponse =
-  | { returning: true; token_hash: string }
-  | { allowed: boolean; revoked?: true; suspended?: true };
+type SignInReply = {
+  signedIn?: true;
+  redirectTo?: string;
+  codeSent?: true;
+  suspended?: true;
+  revoked?: true;
+  error?: string;
+};
+
+// Private windows can refuse storage; signing in must still work.
+function store(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {}
+}
+
+function pendingEmail(): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null");
+    return saved && Date.now() - saved.at < PENDING_MS ? saved.email : null;
+  } catch {
+    return null;
+  }
+}
+
+async function post(path: string, body: unknown): Promise<SignInReply> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as SignInReply;
+  if (!res.ok) {
+    return { error: data.error ?? "Something went wrong. Please try again." };
+  }
+  return data;
+}
 
 export default function LoginPage() {
   return (
@@ -28,105 +69,75 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [state, setState] = useState<State>("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    const saved = localStorage.getItem(LAST_EMAIL_KEY);
-    if (saved) setEmail(saved);
+    const pending = pendingEmail();
+    if (pending) {
+      setEmail(pending);
+      setState("code");
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(LAST_EMAIL_KEY);
+      if (saved) setEmail(saved);
+    } catch {}
   }, []);
-  const [errorMessage, setErrorMessage] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setState("loading");
+  /** True when the reply took them off this screen. */
+  function leave(reply: SignInReply): boolean {
+    if (reply.suspended) router.replace("/auth/error?reason=suspended");
+    else if (reply.revoked) router.replace("/membership-required");
+    else if (reply.signedIn) {
+      // A full load, so the browser client starts from the new session.
+      window.location.replace(reply.redirectTo ?? DEFAULT_LANDING_PATH);
+    } else return false;
+    store(PENDING_KEY, null);
+    return true;
+  }
 
+  async function sendCode(resend: boolean) {
     const normalizedEmail = email.trim().toLowerCase();
-    localStorage.setItem(LAST_EMAIL_KEY, normalizedEmail);
+    if (!normalizedEmail) return;
+    setState(resend ? "verifying" : "loading");
+    setErrorMessage("");
+    setNotice("");
+    store(LAST_EMAIL_KEY, normalizedEmail);
 
     try {
-      const gateRes = await fetch("/api/auth/magic-link", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: normalizedEmail }),
-      });
-
-      if (!gateRes.ok) {
-        const data = await gateRes.json().catch(() => ({}));
-        setErrorMessage(
-          (data as { error?: string }).error ??
-            "Something went wrong. Please try again.",
-        );
-        setState("error");
+      const reply = await post("/api/auth/magic-link", { email: normalizedEmail });
+      if (leave(reply)) return;
+      if (!reply.codeSent) {
+        setErrorMessage(reply.error ?? "Something went wrong. Please try again.");
+        setState(resend ? "code" : "error");
         return;
       }
-
-      const gate = (await gateRes.json()) as GateResponse;
-
-      // Account suspended — redirect to error page before attempting sign-in.
-      if ("suspended" in gate && gate.suspended) {
-        router.replace("/auth/error?reason=suspended");
-        return;
-      }
-
-      // Membership revoked — redirect before attempting sign-in.
-      if ("revoked" in gate && gate.revoked) {
-        router.replace("/membership-required");
-        return;
-      }
-
-      // Returning member — server generated a token silently, no email sent.
-      // Verify it client-side to establish a session, then redirect.
-      if ("returning" in gate && gate.returning) {
-        const supabase = createClient();
-        const { error: verifyError } = await supabase.auth.verifyOtp({
-          token_hash: gate.token_hash,
-          type: "email",
-        });
-        if (verifyError) {
-          setErrorMessage("Could not sign you in. Please try again.");
-          setState("error");
-          return;
-        }
-        router.replace(DEFAULT_LANDING_PATH);
-        return;
-      }
-
-      // New user — not yet in members table.
-      if (!("allowed" in gate && gate.allowed)) {
-        // Generic response — do not reveal whether email exists in GHL.
-        setState("sent");
-        return;
-      }
-
-      // New member passed GHL gate — send magic link email.
-      // Browser stores the PKCE code_verifier for the callback exchange.
-      const supabase = createClient();
-      const { error: otpError } = await supabase.auth.signInWithOtp({
-        email: normalizedEmail,
-        options: {
-          emailRedirectTo: `${window.location.origin}/api/auth/callback`,
-          shouldCreateUser: true,
-        },
-      });
-
-      if (otpError) {
-        setErrorMessage(
-          otpError.message === "email rate limit exceeded"
-            ? "Too many requests. Please wait a moment and try again."
-            : "Failed to send login link. Please try again.",
-        );
-        setState("error");
-        return;
-      }
-
-      setState("sent");
+      store(PENDING_KEY, JSON.stringify({ email: normalizedEmail, at: Date.now() }));
+      setCode("");
+      if (resend) setNotice("A new code is on its way. Only the latest one works.");
+      setState("code");
     } catch {
-      setErrorMessage(
-        "Unable to connect. Please check your connection and try again.",
-      );
-      setState("error");
+      setErrorMessage("Unable to connect. Please check your connection and try again.");
+      setState(resend ? "code" : "error");
     }
+  }
+
+  async function checkCode(e: React.FormEvent) {
+    e.preventDefault();
+    setState("verifying");
+    setErrorMessage("");
+    setNotice("");
+    try {
+      const reply = await post("/api/auth/verify-code", { code });
+      if (leave(reply)) return;
+      setErrorMessage(reply.error ?? "Something went wrong. Please try again.");
+    } catch {
+      setErrorMessage("Unable to connect. Please check your connection and try again.");
+    }
+    setState("code");
   }
 
   return (
@@ -148,9 +159,10 @@ function LoginForm() {
           style={{ background: "rgba(133,187,101,0.3)" }}
         />
 
-        {state === "sent" ? (
+        {state === "code" || state === "verifying" ? (
           <motion.div
-            className="text-center"
+            key="code"
+            className="w-full max-w-sm text-center"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
@@ -164,25 +176,83 @@ function LoginForm() {
             <h2 className="font-sans font-black text-2xl text-white mb-3">
               Check your email
             </h2>
-            <p className="text-sm text-white/50 leading-relaxed max-w-xs mx-auto">
-              If your email address is registered with LinkUp Golf, you&apos;ll
-              receive a login link shortly. Tap it to access your member portal.
+            <p className="text-sm text-white/50 leading-relaxed max-w-xs mx-auto mb-6 break-words">
+              If {email || "your email"} is registered with LinkUp Golf, a
+              6-digit code is on its way. Enter it here within 10 minutes.
             </p>
-            <p className="text-xs text-white/25 mt-6">
+
+            <form onSubmit={checkCode} className="space-y-4">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                aria-label="6-digit code"
+                autoFocus
+                required
+                maxLength={7}
+                placeholder="000000"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className="w-full px-4 py-3.5 rounded-xl text-2xl text-center tracking-[0.3em] outline-none transition-all focus:bg-white/[0.1] focus:border-white/25"
+                style={{
+                  background: "rgba(255,255,255,0.07)",
+                  border: "0.5px solid rgba(255,255,255,0.12)",
+                  color: "white",
+                }}
+                disabled={state === "verifying"}
+              />
+
+              {errorMessage && (
+                <p role="alert" className="text-xs text-red-400">
+                  {errorMessage}
+                </p>
+              )}
+              {notice && <p className="text-xs text-white/50">{notice}</p>}
+
+              <button
+                type="submit"
+                disabled={state === "verifying" || code.replace(/\D/g, "").length !== 6}
+                className="focus-ring w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-50"
+                style={{ background: "var(--color-gold)", color: "var(--color-green-950)" }}
+              >
+                {state === "verifying" ? (
+                  <Spinner className="text-green-900" />
+                ) : (
+                  "Sign in"
+                )}
+              </button>
+            </form>
+
+            <p className="text-xs text-white/40 mt-6">
               Didn&apos;t receive it? Check your spam folder or contact your
               LinkUp coordinator.
             </p>
-            <button
-              onClick={() => {
-                setState("idle");
-                setEmail("");
-                setErrorMessage("");
-                localStorage.removeItem(LAST_EMAIL_KEY);
-              }}
-              className="focus-ring mt-6 text-xs underline text-white/30 hover:text-white/50 transition-colors rounded"
-            >
-              Try a different email
-            </button>
+            <div className="mt-4 flex items-center justify-center gap-6">
+              <button
+                type="button"
+                onClick={() => sendCode(true)}
+                disabled={state === "verifying"}
+                className="focus-ring text-xs underline text-white/50 hover:text-white/70 transition-colors rounded"
+              >
+                Send a new code
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setState("idle");
+                  setEmail("");
+                  setCode("");
+                  setErrorMessage("");
+                  setNotice("");
+                  store(LAST_EMAIL_KEY, null);
+                  store(PENDING_KEY, null);
+                }}
+                disabled={state === "verifying"}
+                className="focus-ring text-xs underline text-white/50 hover:text-white/70 transition-colors rounded"
+              >
+                Try a different email
+              </button>
+            </div>
           </motion.div>
         ) : (
           <motion.div
@@ -195,11 +265,17 @@ function LoginForm() {
               Sign in
             </h2>
             <p className="text-sm text-center text-white/40 mb-8">
-              Enter your email to receive a secure login link. No password
-              required.
+              Enter your email and we&apos;ll send you a sign-in code. No
+              password required.
             </p>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendCode(false);
+              }}
+              className="space-y-4"
+            >
               <input
                 type="email"
                 autoComplete="email"
@@ -241,10 +317,14 @@ function LoginForm() {
       </div>
 
       <div className="px-8 pb-10 text-center">
-        <p className="text-xs text-white/15 leading-relaxed">
-          LinkUp Golf is a private, invitation-only community.
+        {/* Public and indexed: AI assistants read this page, and "referral
+            only" told them a newcomer couldn't join (2026-12-02). */}
+        <p className="text-xs text-white/40 leading-relaxed">
+          LinkUp Golf is a private, curated community. No referral needed.
           <br />
-          Membership by referral only.
+          <a href={MEMBERSHIP_JOIN_URL} className="underline underline-offset-2 hover:text-white/70">
+            Learn about membership
+          </a>
         </p>
       </div>
     </div>

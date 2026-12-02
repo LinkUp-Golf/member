@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import Logo from '@/components/ui/Logo'
+import { MEMBERSHIP_JOIN_URL } from '@/lib/constants'
 
 // Shown when:
 //  - GHL tag missing at callback (membership revoked after link was sent)
@@ -33,10 +34,12 @@ export default function MembershipRequiredPage() {
         Back to login
       </Link>
 
-      <p className="text-xs text-white/20 mt-10 leading-relaxed max-w-xs">
-        LinkUp Golf is a private, invitation-only community.
+      <p className="text-xs text-white/40 mt-10 leading-relaxed max-w-xs">
+        LinkUp Golf is a private, curated community. No referral needed.
         <br />
-        Membership is by referral only.
+        <a href={MEMBERSHIP_JOIN_URL} className="underline underline-offset-2 hover:text-white/70">
+          Learn about membership
+        </a>
       </p>
     </div>
   )

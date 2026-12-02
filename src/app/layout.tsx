@@ -42,6 +42,9 @@ const caveatBrush = localFont({
 export const metadata: Metadata = {
   title: 'LinkUp Golf',
   description: 'The LinkUp Golf member community',
+  // The member app stays out of search and AI indexes; linkup.golf is the
+  // public site (see src/app/robots.ts).
+  robots: { index: false, follow: true },
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
