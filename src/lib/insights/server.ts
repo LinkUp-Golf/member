@@ -117,7 +117,8 @@ export async function loadCommunityMembers(admin: Admin, community: CommunityRow
       'id, first_name, last_name, email, ghl_tags, ' +
       'profile:member_profiles(role_title, business_name, industry_category), ' +
       'match:member_match_profiles(industry, company_size), ' +
-      'mix:member_mix_profiles(level, company_stage), ' +
+      // Named: the table also points at members through classified_by.
+      'mix:member_mix_profiles!member_mix_profiles_member_id_fkey(level, company_stage), ' +
       'slots:member_mix_slots(slot_id)'
     )
     .eq('membership_status', 'active')
