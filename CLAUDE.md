@@ -516,6 +516,22 @@ fit a member, and the admin chooses who to recommend, with a note.
   `hasPlayedWith` badge now reads it (it read `play_history`, which nothing
   writes).
 
+### Business dashboard (/insights, 2026-12-02)
+
+Admins and dashboard-only viewers (`dashboard_viewers`, by email; may hold no
+membership). `/insights` is outside `/admin`, in `NOT_GUEST_GATED`, and its
+server layout is the gate; a viewer lands there (`workspaceLandingPath`). The
+API (`/api/insights`) sends member names and classifying data to admins only.
+First widget, **Community Mix**: a community's active members (those carrying
+its `membership_tag`) against `community_slots` (category, target,
+`watch = 'strict'`). An admin places members in slots (`member_mix_slots`, more
+than one allowed) with a level and company stage (`member_mix_profiles`). Only
+saved classifications count; suggestions are shown pre-ticked. Limits are on
+`communities.mix_*`. Rules in `src/lib/insights/mix.ts` (pure, tested): balance
+is judged on shares of the plan, strict slots say "Stop recruiting", and
+decision-makers should be at least 60%. Migration `20261202000001` seeds San
+Diego from Greg's targets sheet. The why is in `docs/decisions.md`.
+
 ### Scheduled Jobs (Vercel Cron)
 
 Configured in `vercel.json`:

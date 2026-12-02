@@ -61,9 +61,13 @@ const PARTNER_ROUTES = ['/partner']
 // approves a host application — same row-is-the-role model as /partner.
 const HOST_ROUTES = ['/host']
 
+// The business dashboard. Its own layout is the gate (admins, and the
+// dashboard-only viewers in dashboard_viewers, who may hold no membership).
+const INSIGHTS_ROUTES = ['/insights']
+
 // Workspaces with gates of their own (above), and the API, which gates guests
 // itself in withAuth. The guest redirect is for the member app's pages.
-const NOT_GUEST_GATED = ['/api', ...ADMIN_ROUTES, ...PARTNER_ROUTES, ...HOST_ROUTES]
+const NOT_GUEST_GATED = ['/api', ...ADMIN_ROUTES, ...PARTNER_ROUTES, ...HOST_ROUTES, ...INSIGHTS_ROUTES]
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname
