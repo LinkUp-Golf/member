@@ -19,6 +19,8 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: s
     items: [
       { href: '/admin',                  label: 'Dashboard',         icon: '▪' },
       { href: '/admin/analytics',        label: 'Utilization',       icon: '▪' },
+      // The business dashboard lives outside /admin so dashboard-only viewers can open it.
+      { href: '/insights',               label: 'Insights',          icon: '▪' },
     ],
   },
   {
