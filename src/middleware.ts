@@ -29,9 +29,11 @@ const PUBLIC_ROUTES = [
   '/auth/confirm',                // admin-generated copy-paste magic links (token_hash verify)
   '/auth/switch-account',         // shown by /auth/confirm when the device is already signed in
   '/membership-required',
-  '/api/auth/magic-link',         // unauthenticated users request magic links
+  '/api/auth/magic-link',         // step one of signing in: emails a code
+  '/api/auth/verify-code',        // step two: checks it and sets the session
   '/api/auth/callback',           // Supabase redirects here after magic link click
   '/api/auth/signout',            // clears session cookie server-side
+  '/robots.txt',                  // crawlers must reach it to read it (src/app/robots.ts)
   '/api/version',                 // which build is deployed (UpdateWatcher); a commit hash, nothing more
   '/api/webhooks',                // GHL and Resend webhooks: secured by signature, not session
   '/api/tee-sheet-sync',          // the Chrome extension: checks its own code (src/lib/tee-sheet/sync.ts)
@@ -43,9 +45,10 @@ const PUBLIC_ROUTES = [
   // does (see docs/decisions.md, 2026-11-28).
   '/api/cron/slot-release-notices',
   '/api/cron/event-unconfirmed-warnings', // checks CRON_SECRET itself
-  '/api/cron/tee-sheet-reminders',        // checks CRON_SECRET itself
   '/api/cron/event-photo-reminders',      // checks CRON_SECRET itself; Greg, 2026-11-30
+  '/api/cron/tee-sheet-reminders',        // checks CRON_SECRET itself
   '/api/cron/booking-reminders',          // checks CRON_SECRET itself; opened 2026-11-28 (Greg)
+  '/api/cron/ai-visibility',              // checks CRON_SECRET itself; 2026-12-02
   '/api/.well-known/vercel/flags', // Vercel toolbar flag discovery (public by design)
   '/.well-known/vercel/flags',    // RFC 8615 path the toolbar actually fetches
 ]

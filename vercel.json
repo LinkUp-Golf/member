@@ -43,6 +43,10 @@
     {
       "path": "/api/cron/event-unconfirmed-warnings",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/cron/ai-visibility",
+      "schedule": "0 15 1 * *"
     }
   ]
 }
