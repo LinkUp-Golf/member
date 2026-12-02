@@ -46,8 +46,11 @@ export default function CommunityMix({
   onShowClassifying: () => void
 }) {
   const { totals } = mix
+  const placed = totals.placed > 0
   return (
     <div className="space-y-5">
+      <MixChart mix={mix} />
+
       {/* Headline numbers */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Stat label="Members" value={totals.members} />
@@ -88,6 +91,7 @@ export default function CommunityMix({
                 <SlotRow
                   key={s.id}
                   slot={s}
+                  showStatus={placed}
                   editing={editing && isAdmin}
                   edit={edits[s.id] ?? { target: s.target, watch: s.watch }}
                   onEdit={e => onEdit(s.id, e)}
@@ -98,6 +102,111 @@ export default function CommunityMix({
         ))}
       </div>
     </div>
+  )
+}
+
+// ---- The chart at the top: target against members now ------------------------
+// A bullet bar per row: the pale bar is the target, the dark bar inside it is
+// the members now, both on one scale so rows compare. "Mix %" redraws the same
+// rows as shares (of the plan, of the members placed), which is what balance
+// means; "Numbers" shows how far the community is from full.
+
+type ChartGroup = 'category' | 'slot'
+type ChartMeasure = 'count' | 'share'
+
+interface ChartRow { key: string; label: string; sub?: string; target: number; actual: number; stop: boolean }
+
+function MixChart({ mix }: { mix: Mix }) {
+  const [group, setGroup] = useState<ChartGroup>('category')
+  const [measure, setMeasure] = useState<ChartMeasure>('count')
+  const { placed, target: targetTotal } = mix.totals
+
+  const rows: ChartRow[] = group === 'category'
+    ? mix.categories.map(c => ({
+        key: c.name, label: c.name, target: c.target, actual: c.actual,
+        stop: c.slots.some(s => s.status === 'stop'),
+      }))
+    : mix.categories.flatMap(c => c.slots.map(s => ({
+        key: s.id, label: s.name, sub: c.name, target: s.target, actual: s.actual, stop: s.status === 'stop',
+      })))
+
+  // Shares: of the plan for the target, of the members placed for actual.
+  const value = (r: ChartRow, which: 'target' | 'actual') => {
+    if (measure === 'count') return r[which]
+    const of = which === 'target' ? targetTotal : placed
+    return of > 0 ? (r[which] / of) * 100 : 0
+  }
+  const max = Math.max(1, ...rows.flatMap(r => [value(r, 'target'), value(r, 'actual')]))
+  const fmt = (n: number) => (measure === 'count' ? String(n) : `${Math.round(n)}%`)
+
+  const toggle = (on: boolean) => cn('rounded-full px-3 py-1 text-xs font-semibold',
+    on ? 'bg-green-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200')
+
+  return (
+    <section className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900">Target and members now</h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {measure === 'count'
+              ? 'How many members each group has, against its target.'
+              : 'Each group’s share of the members placed, against its share of the plan.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={toggle(group === 'category')} onClick={() => setGroup('category')}>Categories</button>
+          <button type="button" className={toggle(group === 'slot')} onClick={() => setGroup('slot')}>All slots</button>
+          <span className="w-2" aria-hidden />
+          <button type="button" className={toggle(measure === 'count')} onClick={() => setMeasure('count')}>Numbers</button>
+          <button type="button" className={toggle(measure === 'share')} onClick={() => setMeasure('share')}>Mix %</button>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-700" aria-hidden>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-green-900" />Members now</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-green-100" />Target</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-red-500" />Watch list, stop recruiting</span>
+      </div>
+
+      {measure === 'share' && placed === 0 ? (
+        <p className="mt-4 text-sm text-gray-500">Nobody is placed in a slot yet, so there is no mix to compare.</p>
+      ) : (
+        <table className="mt-4 w-full border-separate border-spacing-y-2.5">
+          <caption className="sr-only">Target and members now, by {group === 'category' ? 'category' : 'slot'}</caption>
+          <thead className="sr-only">
+            <tr><th>Group</th><th>Members now</th><th>Target</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(r => {
+              const t = value(r, 'target')
+              const a = value(r, 'actual')
+              return (
+                <tr key={r.key} title={`${r.label}: ${fmt(a)} now, target ${fmt(t)}`}>
+                  <th scope="row" className="w-[38%] sm:w-[30%] pr-3 text-left align-middle font-normal">
+                    <span className="block text-sm text-gray-800 leading-tight">{r.label}</span>
+                    {r.sub && <span className="block text-[11px] text-gray-400">{r.sub}</span>}
+                  </th>
+                  <td className="align-middle">
+                    <div className="relative h-4">
+                      <div className="absolute inset-y-0 left-0 rounded-r-[4px] bg-green-100" style={{ width: `${(t / max) * 100}%` }} />
+                      {a > 0 && (
+                        <div
+                          className={cn('absolute left-0 top-1 bottom-1 rounded-r-[4px]', r.stop ? 'bg-red-500' : 'bg-green-900')}
+                          style={{ width: `${(a / max) * 100}%` }}
+                        />
+                      )}
+                    </div>
+                  </td>
+                  <td className="w-20 sm:w-24 pl-3 text-right align-middle text-xs tabular-nums text-gray-600 whitespace-nowrap">
+                    <span className="font-semibold text-gray-900">{fmt(a)}</span> / {fmt(t)}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
   )
 }
 
@@ -114,8 +223,10 @@ function Stat({ label, value, tone, onClick }: { label: string; value: number; t
     : <div className={cls}>{body}</div>
 }
 
-function SlotRow({ slot, editing, edit, onEdit }: {
+function SlotRow({ slot, showStatus, editing, edit, onEdit }: {
   slot: SlotResult
+  /** Off until somebody is placed: every slot would read "Balanced" at 0 of 0. */
+  showStatus: boolean
   editing: boolean
   edit: TargetEdit
   onEdit: (e: TargetEdit) => void
@@ -157,7 +268,7 @@ function SlotRow({ slot, editing, edit, onEdit }: {
           ) : (
             <>
               <span className="text-xs text-gray-600 tabular-nums">{slot.actual} / {slot.target}</span>
-              <StatusPill status={slot.status} />
+              {showStatus && <StatusPill status={slot.status} />}
             </>
           )}
         </div>
