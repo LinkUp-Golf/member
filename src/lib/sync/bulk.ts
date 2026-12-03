@@ -1,10 +1,11 @@
 // ============================================================
 // Bulk GHL → Supabase reconcile, treating GHL as the source of truth:
-//   1. Import/update every GHL contact holding an access tag
-//      (creating auth users for new contacts).
-//   2. Reconcile existing members GHL no longer tags — a member whose access
+//   1. Reconcile existing members GHL no longer tags — a member whose access
 //      tag was removed (or whose contact was deleted) in GHL is deactivated,
-//      so a cancellation propagates.
+//      so a cancellation propagates. First, because it's the part that must
+//      not be lost when a run is cut short.
+//   2. Import/update every GHL contact holding an access tag
+//      (creating auth users for new contacts).
 //
 // Idempotent: safe to run repeatedly, and safe to be cut short — a truncated
 // run just leaves the remaining contacts for the next one.
@@ -43,7 +44,10 @@ export async function runBulkGhlSync(
 
   for (const tag of ALL_LOGIN_TAGS) {
     try {
-      const page = await listContactsByTag(tag)
+      // GHL stores tags in lower case and its tag search matches case exactly:
+      // asked for 'member-active-SD' it returned nobody (2026-12-03), so the
+      // San Diego members were never imported from this list.
+      const page = await listContactsByTag(tag.trim().toLowerCase())
       for (const c of page) contactMap.set(c.id, c)
     } catch (err) {
       log.warn('Failed to fetch contacts for tag', { metadata: { tag, error: String(err) } })
@@ -53,10 +57,63 @@ export async function runBulkGhlSync(
   contacts = Array.from(contactMap.values())
   log.info('GHL contacts fetched', { metadata: { total: contacts.length } })
 
-  // ---- 2. Sync each contact ---------------------------------
+  // ---- 2. Reconcile members GHL no longer tags --------------
+  // Runs before the import below, which is the long part: a run cut short by
+  // the function's time limit used to end inside the import, and someone whose
+  // tag was removed (Brian Riehle, Bill King, 2026-12-03) stayed in the
+  // directory however many nights it ran.
+  // The fetch above only sees contacts that still hold an access tag.
+  // A member whose tag was removed (cancelled) — or whose contact was deleted
+  // — in GHL never appears there, so their status would stay 'active' forever.
+  // Re-check exactly those members against GHL and deactivate the ones that
+  // no longer qualify, so a cancellation in the source of truth propagates.
+  let deactivated = 0
+  const errors: string[] = []
+  const seenContactIds = new Set(contacts.map(c => c.id))
+
+  const { data: existingMembers } = await adminClient
+    .from('members')
+    .select('id, ghl_contact_id, membership_status')
+    .neq('membership_status', 'suspended')
+
+  // Only members we didn't already sync this run, and only those we can look
+  // up in GHL (a member with no ghl_contact_id can't be reconciled here).
+  const stale = (existingMembers ?? []).filter(
+    m => m.ghl_contact_id && !seenContactIds.has(m.ghl_contact_id)
+  )
+
+  if (stale.length) {
+    // Already-former members are re-checked too (a tag put back makes them
+    // active again) but aren't counted as deactivated a second time.
+    const newlyCheckedIds = stale
+      .filter(m => m.membership_status !== FORMER_MEMBER_STATUS)
+      .map(m => m.id)
+    const { failed } = await refreshMembersFromGhl(
+      stale.map(m => ({ id: m.id, ghl_contact_id: m.ghl_contact_id })),
+      { supabase: adminClient, requestId }
+    )
+
+    // Count what actually got deactivated rather than inferring it: none of
+    // these was suspended or former before this run, so any that is now was
+    // made so by this reconcile — a removed tag makes a former member
+    // (@/lib/auth/former-member), a deleted contact a suspended one.
+    // refreshMembersFromGhl leaves still-tagged members active, so this
+    // doesn't overcount a member a stale fetch happened to miss.
+    if (newlyCheckedIds.length) {
+      const { count } = await adminClient
+        .from('members')
+        .select('id', { count: 'exact', head: true })
+        .in('id', newlyCheckedIds)
+        .in('membership_status', ['suspended', FORMER_MEMBER_STATUS])
+      deactivated = count ?? 0
+    }
+
+    if (failed) errors.push(`${failed} member(s) could not be reconciled — GHL lookup failed`)
+  }
+
+  // ---- 3. Sync each contact ---------------------------------
   let synced = 0
   let skipped = 0
-  const errors: string[] = []
 
   for (const contact of contacts) {
     try {
@@ -136,55 +193,6 @@ export async function runBulkGhlSync(
     } catch (err) {
       errors.push(`${contact.email}: ${String(err)}`)
     }
-  }
-
-  // ---- 3. Reconcile members GHL no longer tags --------------
-  // The import pass above only sees contacts that still hold an access tag.
-  // A member whose tag was removed (cancelled) — or whose contact was deleted
-  // — in GHL never appears there, so their status would stay 'active' forever.
-  // Re-check exactly those members against GHL and deactivate the ones that
-  // no longer qualify, so a cancellation in the source of truth propagates.
-  let deactivated = 0
-  const seenContactIds = new Set(contacts.map(c => c.id))
-
-  const { data: existingMembers } = await adminClient
-    .from('members')
-    .select('id, ghl_contact_id, membership_status')
-    .neq('membership_status', 'suspended')
-
-  // Only members we didn't already sync this run, and only those we can look
-  // up in GHL (a member with no ghl_contact_id can't be reconciled here).
-  const stale = (existingMembers ?? []).filter(
-    m => m.ghl_contact_id && !seenContactIds.has(m.ghl_contact_id)
-  )
-
-  if (stale.length) {
-    // Already-former members are re-checked too (a tag put back makes them
-    // active again) but aren't counted as deactivated a second time.
-    const newlyCheckedIds = stale
-      .filter(m => m.membership_status !== FORMER_MEMBER_STATUS)
-      .map(m => m.id)
-    const { failed } = await refreshMembersFromGhl(
-      stale.map(m => ({ id: m.id, ghl_contact_id: m.ghl_contact_id })),
-      { supabase: adminClient, requestId }
-    )
-
-    // Count what actually got deactivated rather than inferring it: none of
-    // these was suspended or former before this run, so any that is now was
-    // made so by this reconcile — a removed tag makes a former member
-    // (@/lib/auth/former-member), a deleted contact a suspended one.
-    // refreshMembersFromGhl leaves still-tagged members active, so this
-    // doesn't overcount a member a stale fetch happened to miss.
-    if (newlyCheckedIds.length) {
-      const { count } = await adminClient
-        .from('members')
-        .select('id', { count: 'exact', head: true })
-        .in('id', newlyCheckedIds)
-        .in('membership_status', ['suspended', FORMER_MEMBER_STATUS])
-      deactivated = count ?? 0
-    }
-
-    if (failed) errors.push(`${failed} member(s) could not be reconciled — GHL lookup failed`)
   }
 
   log.info('Bulk sync complete', {
