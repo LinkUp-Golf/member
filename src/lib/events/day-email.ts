@@ -95,12 +95,14 @@ export function longDate(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
 }
 
-export type DraftKind = 'rain_delay' | 'course_closed' | 'tee_time_change' | 'blank'
+export type DraftKind = 'rain_delay' | 'course_closed' | 'tee_time_change' | 'cart_path_only' | 'blank'
 
 export const DRAFT_KINDS: { kind: DraftKind; label: string }[] = [
   { kind: 'rain_delay', label: 'Rain delay' },
   { kind: 'course_closed', label: 'Course closed' },
   { kind: 'tee_time_change', label: 'Tee time change' },
+  // Cart Path Only: Greg's wording, 2026-12-03. The ___ are the hole numbers.
+  { kind: 'cart_path_only', label: 'CPO' },
   { kind: 'blank', label: 'Blank' },
 ]
 
@@ -141,6 +143,11 @@ export function draftDayEmail(
         subject: `New tee time: ${where}, ${when}`,
         message: `Hi everyone,\n\nYour tee time at ${where} on ${when} has changed${times.length ? ` from ${times.join(', ')}` : ''} to [NEW TIME].\n\nIf the new time doesn't work for you, you can cancel free in the app.\n\nSee you out there,\nThe LinkUp Golf team`,
       }
+    case 'cart_path_only':
+      return {
+        subject: `Cart path only: ${where}, ${when}`,
+        message: 'Hi Everyone,\n\nThe course informed us that holes ___, ___, and ___ will be cart path only today. Based on this, you have the option to cancel without penalty. Please confirm if you would like to cancel or play.\n\nHope to see you on the first tee!',
+      }
     default:
       return { subject: `About your round at ${where}, ${when}`, message: 'Hi everyone,\n\n\n\nThe LinkUp Golf team' }
   }
@@ -153,6 +160,7 @@ export function dayEmailProblem(subject: string, message: string): string | null
   if (!message.trim()) return 'Write the message.'
   if (message.length > MESSAGE_MAX) return `Keep the message under ${MESSAGE_MAX} characters.`
   if (/\[(?:what to expect|new start time|new time)[^\]]*\]/i.test(message)) return 'Fill in the part in [brackets] first.'
+  if (/_{3,}/.test(message)) return 'Fill in the blanks (___) first.'
   return null
 }
 

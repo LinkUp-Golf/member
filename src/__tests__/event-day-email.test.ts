@@ -104,3 +104,13 @@ describe('dayEmailAddresses', () => {
     expect(dayEmailAddresses([])).toEqual(['greg@linkup.golf'])
   })
 })
+
+describe('the CPO draft', () => {
+  it('is Greg’s wording, and can’t go out with the holes left blank', () => {
+    const d = draftDayEmail('cart_path_only', '2026-12-05', ['Park Hyatt Aviara'], ['12:08:00'])
+    expect(d.subject).toBe('Cart path only: Park Hyatt Aviara, Saturday, December 5')
+    expect(d.message).toBe('Hi Everyone,\n\nThe course informed us that holes ___, ___, and ___ will be cart path only today. Based on this, you have the option to cancel without penalty. Please confirm if you would like to cancel or play.\n\nHope to see you on the first tee!')
+    expect(dayEmailProblem(d.subject, d.message)).toMatch(/blanks/)
+    expect(dayEmailProblem(d.subject, d.message.replace('___, ___, and ___', '3, 7, and 12'))).toBeNull()
+  })
+})
