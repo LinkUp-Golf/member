@@ -176,10 +176,10 @@ export async function loadVenueHosts(
   if (memberIds.length > 0) {
     const { data: profiles } = await admin
       .from('member_profiles')
-      .select('member_id, avatar_url')
-      .in('member_id', memberIds)
+      .select('id, avatar_url')
+      .in('id', memberIds)
     for (const p of profiles ?? []) {
-      avatarByMember.set(p.member_id as string, (p.avatar_url as string | null) ?? null)
+      avatarByMember.set(p.id as string, (p.avatar_url as string | null) ?? null)
     }
   }
 

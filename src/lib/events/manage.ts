@@ -101,10 +101,10 @@ export async function memberPhotos(admin: AdminClient, ids: readonly string[]): 
   for (let i = 0; i < ids.length; i += 100) {
     const { data } = await admin
       .from('member_profiles')
-      .select('member_id, avatar_url')
-      .in('member_id', ids.slice(i, i + 100))
+      .select('id, avatar_url')
+      .in('id', ids.slice(i, i + 100))
       .not('avatar_url', 'is', null)
-    for (const p of data ?? []) if (p.avatar_url) out.set(p.member_id as string, p.avatar_url as string)
+    for (const p of data ?? []) if (p.avatar_url) out.set(p.id as string, p.avatar_url as string)
   }
   return out
 }
