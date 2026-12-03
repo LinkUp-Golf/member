@@ -11,7 +11,7 @@ import {
   courseMembersKey,
 } from '@/lib/cache/keys'
 import type { AuthContext } from '@/lib/auth/types'
-import { hasName } from '@/lib/members/directory'
+import { listedInDirectory } from '@/lib/members/directory'
 
 // GET /api/members
 // ?limit=n         — max results (default: all)
@@ -19,7 +19,8 @@ import { hasName } from '@/lib/members/directory'
 // ?order=created_at — order by field (default: first_name)
 //
 // Cache strategy: per-course + variant, 15-min TTL.
-// All active members of a course see the same list. The cache key encodes
+// All active members of a course see the same list: those carrying the
+// community's membership tag (@/lib/members/directory). The cache key encodes
 // the query variant (orderBy + limit) but NOT the user's own ID — instead
 // we filter `exclude_self` post-cache on the calling client, or accept that
 // the cached list includes the caller (the home page already does this correctly
@@ -51,6 +52,19 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     async () => {
       const admin = createAdminClient()
 
+      // The community's membership tag decides who is listed
+      // (@/lib/members/directory). Unreadable or unset falls back to any
+      // membership tag, which still leaves guests out.
+      const { data: course } = await admin
+        .from('courses')
+        // Named: communities also points at courses through captain_venue_id.
+        .select('community:communities!courses_community_id_fkey(membership_tag)')
+        .eq('id', courseId)
+        .maybeSingle()
+      type CommunityTag = { membership_tag: string | null }
+      const community = (course as { community?: CommunityTag | CommunityTag[] | null } | null)?.community
+      const communityTag = (Array.isArray(community) ? community[0] : community)?.membership_tag ?? null
+
       let query = admin
         .from('members')
         .select('*, profile:member_profiles(*), home_course:courses!members_home_course_id_fkey(*)')
@@ -59,15 +73,14 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         .order(orderBy, { ascending: orderBy === 'first_name' })
 
       if (excludeSelf) query = query.neq('id', ctx.userId)
-      if (limit > 0) query = query.limit(limit)
 
       const { data, error } = await query
       if (error) throw new Error(error.message)
-      // A member with no name at all (their GHL contact has none) is left out
-      // of the directory: it sorted to the top as a blank row (Greg,
-      // 2026-11-29). They're still members everywhere else; a name added in
-      // GHL brings them back at the next sync.
-      return (data ?? []).filter(hasName)
+      // Filtered here rather than in the query (tags match ignoring case), so
+      // the limit comes after it: a limit of 6 is six listed members, not six
+      // rows of which some are guests. Nameless members are left out too.
+      const listed = (data ?? []).filter(m => listedInDirectory(m, communityTag))
+      return limit > 0 ? listed.slice(0, limit) : listed
     },
     COURSE_MEMBERS_TTL_MS
   )

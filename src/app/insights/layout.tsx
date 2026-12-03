@@ -4,13 +4,13 @@
 // gate. Decided on the server, before anything renders.
 
 import Image from 'next/image'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { unstable_noStore } from 'next/cache'
 import { createAdminClient, createServerComponentClient } from '@/lib/supabase-server'
 import { canViewInsights, isAdminMember } from '@/lib/insights/server'
 import { DEFAULT_LANDING_PATH } from '@/lib/constants'
 import SidebarSignOut from '@/components/layout/SidebarSignOut'
+import AdminShell from '@/components/admin/AdminShell'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,6 +26,11 @@ export default async function InsightsLayout({ children }: { children: React.Rea
   const isAdmin = await isAdminMember(admin, user.id)
   if (!(await canViewInsights(admin, { isAdmin, email: user.email }))) redirect(DEFAULT_LANDING_PATH)
 
+  // Admins get the admin panel's own menu here, so Insights is one more page of
+  // it rather than a dead end. A dashboard-only viewer can open no admin page,
+  // so they keep the plain header below.
+  if (isAdmin) return <AdminShell>{children}</AdminShell>
+
   return (
     <div className="min-h-screen bg-gray-50 font-sans">
       <header className="bg-green-950 px-4 sm:px-8 py-3 flex items-center justify-between gap-3">
@@ -36,12 +41,7 @@ export default async function InsightsLayout({ children }: { children: React.Rea
             <div className="text-[10px] uppercase tracking-widest text-white/40">Insights</div>
           </div>
         </div>
-        <div className="flex items-center gap-4">
-          {isAdmin && (
-            <Link href="/admin" className="text-xs text-white/50 hover:text-white/80">← Admin</Link>
-          )}
-          <SidebarSignOut />
-        </div>
+        <SidebarSignOut />
       </header>
       <main className="max-w-6xl mx-auto">{children}</main>
     </div>
