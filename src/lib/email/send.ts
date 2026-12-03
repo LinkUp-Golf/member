@@ -134,6 +134,7 @@ export function renderNotification(payload: PushPayload, recipient?: string) {
     ).map(src => (/^https?:\/\//i.test(src) ? src : assetUrl(src))),
     preheader: payload.body,
     settingsUrl: `${appUrl()}/more/settings`,
+    note: payload.emailNote,
   })
 }
 

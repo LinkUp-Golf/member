@@ -19,6 +19,7 @@ import { sendToUsers } from './push/pushService'
 import type { PushPayload, SendResult } from './push/types'
 import { titleCaseName } from '@/lib/utils'
 import { MY_BOOKINGS_PATH } from '@/lib/constants'
+import { CONTACT_LIST_NOTICE } from '@/lib/events/contact-list'
 import type { PayoutMethod } from '@/types'
 
 /** "A", "A and B", "A, B and C" — names as they read in a sentence. */
@@ -398,6 +399,7 @@ export const NotificationTemplates = {
       ? `You're in: ${courseName}, ${date} at ${time}`
       : `Tentative: ${courseName}, ${date} at ${time}`,
     cta: 'Open the calendar',
+    emailNote: CONTACT_LIST_NOTICE,
   }),
 
   // Late requests (Greg, 2026-11-29): a slot taken less than 72 hours out is
@@ -410,6 +412,7 @@ export const NotificationTemplates = {
     tag: 'event-late-request',
     subject: `Tentative: ${courseName}, ${date} at ${time}`,
     cta: 'Open the calendar',
+    emailNote: CONTACT_LIST_NOTICE,
   }),
 
   eventLateRequestForAdmins: (memberName: string, courseName: string, date: string, time: string): PushPayload => ({
@@ -420,6 +423,18 @@ export const NotificationTemplates = {
     tag: `event-late-request-admin:${memberName}:${date}:${time}`,
     subject: `To confirm: ${memberName}, ${courseName} ${date} at ${time}`,
     cta: 'Open Admin → Calendar',
+  }),
+
+  // A player signed up with details missing from the day-after contact list
+  // (Greg, 2026-12-02), so an admin can add them first. Name, title,
+  // organization and LinkedIn come from GHL, where they're edited.
+  playerContactMissingForAdmins: (memberName: string, courseName: string, date: string, missing: string[]): PushPayload => ({
+    title: 'Contact details missing',
+    body: `${memberName} signed up for ${courseName} on ${date} with no ${listNames(missing)}. Please add them in GHL before the day after the round, when everyone who played is sent the contact list; anything still missing is left blank.`,
+    url: '/admin/members',
+    tag: `player-contact-missing:${memberName}:${date}`,
+    subject: `Missing contact details: ${memberName}, ${courseName} ${date}`,
+    cta: 'Open Admin → Members',
   }),
 
   // A slot was taken or given up, so the club's tee sheet has to change. The
@@ -575,6 +590,7 @@ export const NotificationTemplates = {
     tag: 'event-request-confirmed',
     subject: `Confirmed: ${courseName}, ${date} at ${time}`,
     cta: 'Open the calendar',
+    emailNote: CONTACT_LIST_NOTICE,
   }),
 
   eventRequestDeclined: (courseName: string, date: string, time: string): PushPayload => ({
@@ -661,6 +677,7 @@ export const NotificationTemplates = {
     tag:   'booking-confirmed',
     subject: `Booking confirmed: ${courseName}, ${date} at ${time}`,
     cta:   'View my booking',
+    emailNote: CONTACT_LIST_NOTICE,
   }),
 
   // Admins hear about every new booking — the email GHL used to send them,

@@ -60,6 +60,11 @@ export interface EmailMessage {
   bcc?: string[]
   /** Overrides EMAIL_FROM for this message (the concierge answers as info@). */
   from?: string
+  /**
+   * Files attached (the day-after contact list's CSV). sendEmail only: Resend's
+   * batch endpoint refuses attachments.
+   */
+  attachments?: { filename: string; content: string; contentType?: string }[]
 }
 
 export interface EmailSendResult {
@@ -168,6 +173,15 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
         ? { replyTo: message.replyTo }
         : replyTo() ? { replyTo: replyTo() as string } : {}),
       ...(message.headers ? { headers: message.headers } : {}),
+      ...(message.attachments?.length
+        ? {
+            attachments: message.attachments.map(a => ({
+              filename: a.filename,
+              content: Buffer.from(a.content, 'utf-8'),
+              ...(a.contentType ? { contentType: a.contentType } : {}),
+            })),
+          }
+        : {}),
       subject: message.subject,
       html: message.html,
       text: message.text,

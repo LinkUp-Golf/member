@@ -87,6 +87,15 @@ export interface NotificationEmail {
    * nobody to unsubscribe — the admin smoke test — and the footer drops it.
    */
   unsubscribeUrl: string
+  /**
+   * Rows of extra content under the body, already escaped (`<tr>` elements):
+   * the day-after contact list. Most notifications have none.
+   */
+  detailsHtml?: string
+  /** The same content for the plain-text part. */
+  detailsText?: string
+  /** Small print under the button (the contact-list notice on confirmations). */
+  note?: string
 }
 
 export interface RenderedEmail {
@@ -281,6 +290,7 @@ ${email.preheader ? preheaderBlock(email.preheader) : ''}
                           ${body}
                         </td>
                       </tr>
+${email.detailsHtml ? `${email.detailsHtml}\n                      <tr><td style="font-size:0;line-height:0;padding:0 0 10px 0;">&nbsp;</td></tr>` : ''}
 ${mediaBlock(imageUrls, ctaUrl)}
                       <!-- The button. A bordered table cell rather than a
                            styled <a>, because Outlook drops padding and
@@ -301,6 +311,12 @@ ${mediaBlock(imageUrls, ctaUrl)}
                           </table>
                         </td>
                       </tr>
+${email.note ? `
+                      <tr>
+                        <td align="left" style="font-family:${FONT};font-size:12px;line-height:19px;color:${MUTED};padding:24px 0 0 0;">
+                          ${escapeHtml(email.note)}
+                        </td>
+                      </tr>` : ''}
 
                     </table>
                   </td>
@@ -335,8 +351,10 @@ ${mediaBlock(imageUrls, ctaUrl)}
     '',
     email.body,
     '',
+    ...(email.detailsText ? [email.detailsText, ''] : []),
     `${email.ctaLabel}: ${ctaUrl}`,
     '',
+    ...(email.note ? [email.note, ''] : []),
     "You're receiving this because you're a LinkUp Golf member.",
     `Notification settings: ${settingsUrl}`,
     ...(hasUnsubscribe ? [`Unsubscribe: ${unsubscribeUrl}`] : []),
