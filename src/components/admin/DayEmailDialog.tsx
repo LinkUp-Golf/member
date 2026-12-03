@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AdminButton } from '@/components/admin/AdminUI'
 import { Modal, field, fmtDate, labelText } from '@/components/calendar/ManageEvents'
 import { formatTeeTime } from '@/lib/utils'
-import { DRAFT_KINDS, MESSAGE_MAX, SUBJECT_MAX, dayEmailProblem, draftDayEmail, type DraftKind } from '@/lib/events/day-email'
+import { DAY_EMAIL_ALWAYS_COPY, DRAFT_KINDS, MESSAGE_MAX, SUBJECT_MAX, dayEmailProblem, draftDayEmail, type DraftKind } from '@/lib/events/day-email'
 
 interface DayInfo {
   email_on: boolean
@@ -123,6 +123,7 @@ export default function DayEmailDialog({ date, courseId, onClose, onSent, onErro
                 Include the waitlist ({waiting.length})
               </label>
             )}
+            <p className="mt-1 text-xs text-gray-500">Always copied: {DAY_EMAIL_ALWAYS_COPY.join(', ')}.</p>
             {info.guest_names.length > 0 && (
               <p className="mt-1 text-xs text-gray-500">
                 Guests have no email with us and aren’t sent it: {info.guest_names.join(', ')}.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  dayEmailAddresses,
   dayEmailAudience,
   dayEmailProblem,
   dayEvents,
@@ -91,5 +92,15 @@ describe('email body line breaks', () => {
       logoUrl: 'https://x.test/l.png', settingsUrl: 'https://x.test/s', unsubscribeUrl: '',
     })
     expect(html).toContain('Hi &lt;all&gt;,<br /><br />Closed.')
+  })
+})
+
+describe('dayEmailAddresses', () => {
+  it('always copies greg@linkup.golf, once, whatever the case', () => {
+    expect(dayEmailAddresses(['a@x.com'])).toEqual(['a@x.com', 'greg@linkup.golf'])
+    expect(dayEmailAddresses(['Greg@LinkUp.golf', 'a@x.com'], ['greg@linkup.golf'])).toEqual(['Greg@LinkUp.golf', 'a@x.com'])
+  })
+  it('goes to greg@linkup.golf even with no player addresses', () => {
+    expect(dayEmailAddresses([])).toEqual(['greg@linkup.golf'])
   })
 })

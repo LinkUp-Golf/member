@@ -39,6 +39,25 @@ export interface DayEmailAudience {
   guestNames: string[]
 }
 
+/** Copied on every send, whoever sends it (Greg, 2026-12-03). */
+export const DAY_EMAIL_ALWAYS_COPY = ['greg@linkup.golf'] as const
+
+/**
+ * The addresses a send goes to: the players', the always-copied ones and any
+ * extra (the sending admin's copy), each once whatever its case.
+ */
+export function dayEmailAddresses(players: readonly string[], extra: readonly string[] = []): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const a of [...players, ...DAY_EMAIL_ALWAYS_COPY, ...extra]) {
+    const key = a.trim().toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(a.trim())
+  }
+  return out
+}
+
 export const SUBJECT_MAX = 150
 export const MESSAGE_MAX = 5000
 

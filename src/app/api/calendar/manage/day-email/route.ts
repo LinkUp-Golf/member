@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic'
 // POST /api/calendar/manage/day-email
 //   { date, course_ids?, subject, message, include_waitlist?, push?, copy_me? }
 //   Sends it: one email each in the usual template (past the suppression list),
-//   and a push too when `push`. `copy_me` emails the admin the same message.
+//   and a push too when `push`. `copy_me` emails the admin the same message;
+//   greg@linkup.golf (DAY_EMAIL_ALWAYS_COPY) is sent it every time.
 //   The audience is worked out again here, not taken from the browser.
 //
 // Admins only. Rules and drafts: src/lib/events/day-email.ts.
@@ -18,13 +19,14 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { withAdminAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { sendEmailToMembers } from '@/lib/email/send'
+import { resolveRecipients, sendNotificationEmail } from '@/lib/email/send'
 import { emailEnabled } from '@/lib/email/client'
 import { sendPushToMembers } from '@/lib/push'
 import { logger } from '@/lib/logger'
 import { nameOrEmail } from '@/lib/utils'
 import { validateUUID } from '@/lib/validation'
 import {
+  dayEmailAddresses,
   dayEmailAudience,
   dayEmailProblem,
   dayEvents,
@@ -128,9 +130,10 @@ export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => 
     cta: 'Open the calendar',
     tag: `day-email-${date}`,
   }
-  const emailTo = body.copy_me === true ? [...new Set([...audience.memberIds, ctx.memberId])] : audience.memberIds
+  const recipients = await resolveRecipients(body.copy_me === true ? [...audience.memberIds, ctx.memberId] : audience.memberIds)
+  const emailTo = dayEmailAddresses(recipients.map(r => r.email))
   const [email, push] = await Promise.all([
-    sendEmailToMembers(emailTo, payload),
+    sendNotificationEmail(emailTo, payload),
     body.push === true
       ? sendPushToMembers(audience.memberIds, { ...payload, body: pushBody(message) }).catch(() => ({ sent: 0, failed: 0 }))
       : Promise.resolve({ sent: 0, failed: 0 }),
