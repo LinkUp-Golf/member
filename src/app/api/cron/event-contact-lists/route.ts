@@ -30,6 +30,7 @@ import {
   contactListHtml,
   contactListText,
   guestPerson,
+  personName,
   sortPeople,
   worthSending,
   type ContactEvent,
@@ -76,12 +77,20 @@ export async function GET(request: NextRequest) {
 
   const groups = contactGroups(events, (regs ?? []) as ContactRegistration[])
   const memberIds = [...new Set(groups.flatMap(g => g.memberIds))]
-  const [{ data: members }, { data: profiles }] = await Promise.all([
+  const [{ data: members, error: membersError }, { data: profiles, error: profilesError }] = await Promise.all([
     // A member who asked to be left out is neither listed nor sent it.
     admin.from('members').select('id, first_name, last_name, email').in('id', memberIds).eq('contact_list_excluded', false),
-    admin.from('member_profiles').select('member_id, business_name, role_title, linkedin_url').in('member_id', memberIds),
+    // Keyed by the member's id in `id`; member_profiles has no member_id column.
+    admin.from('member_profiles').select('id, business_name, role_title, linkedin_url').in('id', memberIds),
   ])
-  const profileOf = new Map((profiles ?? []).map(p => [p.member_id as string, p]))
+  // Unreadable is not blank: stop, and the next hourly run tries again,
+  // rather than send everyone a list with the details missing.
+  if (membersError || profilesError) {
+    const message = (membersError ?? profilesError)?.message ?? 'unreadable'
+    logger.error('event-contact-lists: members or profiles unreadable', { action: 'cron.event_contact_lists', errorMessage: message })
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+  const profileOf = new Map((profiles ?? []).map(p => [p.id as string, p]))
   const personOf = new Map<string, ContactPerson>(
     (members ?? []).map(m => {
       const p = profileOf.get(m.id as string)
@@ -90,8 +99,8 @@ export async function GET(request: NextRequest) {
         m.id as string,
         {
           memberId: m.id as string,
-          firstName: text(m.first_name),
-          lastName: text(m.last_name),
+          firstName: personName(m.first_name as string),
+          lastName: personName(m.last_name as string),
           title: text(p?.role_title),
           organization: text(p?.business_name),
           linkedin: text(p?.linkedin_url),

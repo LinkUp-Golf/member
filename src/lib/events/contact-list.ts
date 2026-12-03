@@ -13,6 +13,7 @@
 
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { escapeHtml, safeUrl } from '@/lib/email/template'
+import { titleCaseName } from '@/lib/utils'
 
 /** Local hour at the venue, the day after the round, from which it is sent. */
 export const CONTACT_LIST_SEND_HOUR = 9
@@ -61,6 +62,17 @@ export interface ContactGroup {
   memberIds: string[]
   /** Named non-member guests they brought (no contact details held). */
   guestNames: string[]
+}
+
+/**
+ * A first or last name as it should read: "JAMES" or "james" → "James".
+ * A name with its own mixed case ("McBride") is left as it is.
+ */
+export function personName(value: string | null | undefined): string {
+  const v = (value ?? '').trim().replace(/\s+/g, ' ')
+  if (!v) return ''
+  const shouting = v === v.toUpperCase() && v !== v.toLowerCase()
+  return titleCaseName(shouting ? v.toLowerCase() : v)
 }
 
 /** The calendar day after `date` (YYYY-MM-DD). */
@@ -149,7 +161,7 @@ export function sortPeople(people: readonly ContactPerson[]): ContactPerson[] {
 /** A guest named on a sign-up: first word as the first name, the rest as the last. */
 export function guestPerson(name: string): ContactPerson {
   const [first = '', ...rest] = name.trim().split(/\s+/)
-  return { memberId: null, firstName: first, lastName: rest.join(' '), title: '', organization: '', linkedin: '', email: '' }
+  return { memberId: null, firstName: personName(first), lastName: personName(rest.join(' ')), title: '', organization: '', linkedin: '', email: '' }
 }
 
 export const CSV_HEADERS = ['First name', 'Last name', 'Title', 'Organization', 'LinkedIn profile URL', 'Email'] as const

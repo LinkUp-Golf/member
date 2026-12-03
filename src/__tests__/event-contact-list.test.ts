@@ -149,3 +149,15 @@ describe('missing details', () => {
     expect(p.body).toContain('GHL')
   })
 })
+
+describe('personName', () => {
+  it('lowers a name stored in capitals, keeps a mixed-case one', async () => {
+    const { personName, guestPerson } = await import('@/lib/events/contact-list')
+    expect(personName('JAMES')).toBe('James')
+    expect(personName('LEE-SMITH')).toBe('Lee-Smith')
+    expect(personName('james')).toBe('James')
+    expect(personName('McBride')).toBe('McBride')
+    expect(personName('  ')).toBe('')
+    expect(guestPerson('PAT LEE')).toMatchObject({ firstName: 'Pat', lastName: 'Lee' })
+  })
+})
