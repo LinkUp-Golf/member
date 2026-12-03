@@ -209,7 +209,9 @@ function mediaBlock(imageUrls: string[], ctaUrl: string): string {
 /** The whole email, ready to send. */
 export function renderNotificationEmail(email: NotificationEmail): RenderedEmail {
   const heading = escapeHtml(email.heading)
-  const body = escapeHtml(email.body)
+  // Line breaks kept: a message an admin wrote (Email all players) comes in
+  // paragraphs. Escaped first, so a <br /> is the only markup a body can carry.
+  const body = escapeHtml(email.body).replace(/\r?\n/g, '<br />')
   const ctaLabel = escapeHtml(email.ctaLabel)
   const ctaUrl = safeUrl(email.ctaUrl)
   const logoUrl = safeUrl(email.logoUrl)
