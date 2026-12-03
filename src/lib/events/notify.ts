@@ -9,7 +9,7 @@ import { logger } from '@/lib/logger'
 import { changeLines, noticeDate, noticeTime } from './notices'
 import { memberNames } from './manage'
 import { syncIsEntering } from '@/lib/tee-sheet/sync'
-import { missingContactFields } from './contact-list'
+import { missingContactFields, personName } from './contact-list'
 import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -51,24 +51,30 @@ function run(action: string, eventId: string, work: () => Promise<void>): Promis
  * day-after contact list shows, so it can be added before it goes out.
  */
 async function alertMissingContact(admin: AdminClient, memberId: string, d: { venue: string; date: string }) {
-  const [{ data: m }, { data: p }] = await Promise.all([
+  // member_profiles is keyed by the member's id in `id` (no member_id column).
+  const [{ data: m, error: mErr }, { data: p, error: pErr }] = await Promise.all([
     admin.from('members').select('first_name, last_name, email, contact_list_excluded').eq('id', memberId).maybeSingle(),
-    admin.from('member_profiles').select('business_name, role_title, linkedin_url').eq('member_id', memberId).maybeSingle(),
+    admin.from('member_profiles').select('business_name, role_title, linkedin_url').eq('id', memberId).maybeSingle(),
   ])
+  // Unreadable is not missing: say nothing rather than raise a false alarm.
+  if (mErr || pErr) {
+    logger.warn('events: contact details not checked', { action: 'events.notify.contact_check', metadata: { member_id: memberId }, errorMessage: (mErr ?? pErr)?.message })
+    return
+  }
   // Not on the list, so nothing of theirs needs adding.
   if (!m || m.contact_list_excluded) return
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const missing = missingContactFields({
     memberId,
-    firstName: text(m.first_name),
-    lastName: text(m.last_name),
+    firstName: personName(m.first_name as string),
+    lastName: personName(m.last_name as string),
     title: text(p?.role_title),
     organization: text(p?.business_name),
     linkedin: text(p?.linkedin_url),
     email: text(m.email),
   })
   if (!missing.length) return
-  const name = `${text(m.first_name)} ${text(m.last_name)}`.trim() || text(m.email) || 'A member'
+  const name = `${personName(m.first_name as string)} ${personName(m.last_name as string)}`.trim() || text(m.email) || 'A member'
   await notifyAdmins(NotificationTemplates.playerContactMissingForAdmins(name, d.venue, d.date, missing))
 }
 
