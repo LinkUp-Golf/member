@@ -226,6 +226,26 @@ export default function AdminMembersPage() {
     setSaving(false);
   }
 
+  async function toggleContactList(memberId: string, excluded: boolean) {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/members/${memberId}/contact-list`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ excluded: !excluded }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        alert(json.error ?? "Could not save. Please try again.");
+        return;
+      }
+      setSelected((s) => (s && s.id === memberId ? { ...s, contact_list_excluded: !excluded } : s));
+      await loadMembers();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const statusCounts = {
     all: members.length,
     active: members.filter((m) => m.membership_status === "active").length,
@@ -689,6 +709,25 @@ export default function AdminMembersPage() {
                       variant="ghost"
                       disabled={saving}
                     />
+                    <div className="pt-2">
+                      <p className="text-xs text-gray-600 mb-1.5">
+                        {panelData.contact_list_excluded
+                          ? "Left off the contact list sent to players the day after each round, and not sent it."
+                          : "On the contact list sent to everyone who played, the day after each round."}
+                      </p>
+                      <AdminButton
+                        label={
+                          panelData.contact_list_excluded
+                            ? "Include in contact lists"
+                            : "Exclude from contact lists"
+                        }
+                        onClick={() =>
+                          toggleContactList(panelData.id, !!panelData.contact_list_excluded)
+                        }
+                        variant="ghost"
+                        disabled={saving}
+                      />
+                    </div>
                   </div>
                 </div>
                 {/* /p-4 */}

@@ -9,6 +9,7 @@ import { logger } from '@/lib/logger'
 import { changeLines, noticeDate, noticeTime } from './notices'
 import { memberNames } from './manage'
 import { syncIsEntering } from '@/lib/tee-sheet/sync'
+import { missingContactFields } from './contact-list'
 import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -45,11 +46,40 @@ function run(action: string, eventId: string, work: () => Promise<void>): Promis
   return kept(work().catch(err => logFailure(action, eventId, err)))
 }
 
+/**
+ * Tells the admins when a player who just signed up is missing anything the
+ * day-after contact list shows, so it can be added before it goes out.
+ */
+async function alertMissingContact(admin: AdminClient, memberId: string, d: { venue: string; date: string }) {
+  const [{ data: m }, { data: p }] = await Promise.all([
+    admin.from('members').select('first_name, last_name, email, contact_list_excluded').eq('id', memberId).maybeSingle(),
+    admin.from('member_profiles').select('business_name, role_title, linkedin_url').eq('member_id', memberId).maybeSingle(),
+  ])
+  // Not on the list, so nothing of theirs needs adding.
+  if (!m || m.contact_list_excluded) return
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  const missing = missingContactFields({
+    memberId,
+    firstName: text(m.first_name),
+    lastName: text(m.last_name),
+    title: text(p?.role_title),
+    organization: text(p?.business_name),
+    linkedin: text(p?.linkedin_url),
+    email: text(m.email),
+  })
+  if (!missing.length) return
+  const name = `${text(m.first_name)} ${text(m.last_name)}`.trim() || text(m.email) || 'A member'
+  await notifyAdmins(NotificationTemplates.playerContactMissingForAdmins(name, d.venue, d.date, missing))
+}
+
 /** To the member who just joined: tentative (grey) or confirmed (blue). Not for the waitlist. */
 export function noticeJoined(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
   return run('joined', event.id, async () => {
     const d = await describe(admin, event)
-    await notifyMember(memberId, NotificationTemplates.eventJoined(d.venue, d.date, d.time, event.confirmed_with_course))
+    await Promise.all([
+      notifyMember(memberId, NotificationTemplates.eventJoined(d.venue, d.date, d.time, event.confirmed_with_course)),
+      alertMissingContact(admin, memberId, d),
+    ])
   })
 }
 
@@ -64,6 +94,7 @@ export function noticeLateRequest(admin: AdminClient, event: EventRow, memberId:
     await Promise.all([
       notifyMember(memberId, NotificationTemplates.eventLateRequest(d.venue, d.date, d.time, LATE_REQUEST_MESSAGE)),
       notifyAdmins(NotificationTemplates.eventLateRequestForAdmins(names.get(memberId) ?? 'A member', d.venue, d.date, d.time)),
+      alertMissingContact(admin, memberId, d),
     ])
   })
 }

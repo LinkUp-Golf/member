@@ -230,6 +230,8 @@ export interface Member {
   warning_count?: number
   suspended_until?: string | null
   messaging_muted_until?: string | null
+  /** Left off the day-after contact list at their request (20261202000004). */
+  contact_list_excluded?: boolean
   last_sign_in?: string | null
   created_at: string
   updated_at: string

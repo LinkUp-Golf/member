@@ -62,6 +62,11 @@ export interface PushPayload {
    * what it concerns on its own. Falls back to `title`.
    */
   subject?: string
+  /**
+   * A small print line at the bottom of the email, under the button. Ignored
+   * by push. The contact-list notice on booking confirmations.
+   */
+  emailNote?: string
   /** Custom key→value data passed through to the service worker */
   data?: Record<string, unknown>
   /** Up to 2 action buttons (Chrome/Android) */

@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/ai-visibility",
       "schedule": "0 15 1 * *"
+    },
+    {
+      "path": "/api/cron/event-contact-lists",
+      "schedule": "0 * * * *"
     }
   ]
 }
