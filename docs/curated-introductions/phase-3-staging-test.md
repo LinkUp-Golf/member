@@ -42,7 +42,7 @@ Admin → **Curated Introductions** → search for the test account.
 
 Write down anything that reads wrong. Wording is cheap to change now.
 
-## 3. Volunteers (your call)
+## 3. Volunteers (Greg chose A, 3 Dec 2026)
 
 The plan was 2–3 volunteers from the form test, on staging, with their OK.
 One catch: **answers written on staging don't carry over to the live app**, so

@@ -138,7 +138,8 @@ notification and the queue are unchanged from Phase 1.
   `20261203000002`.
 - **Piece 5, ready 3 Dec 2026.** All four pieces are on staging. The test steps,
   the volunteer choice and the release steps are in
-  [phase-3-staging-test.md](phase-3-staging-test.md).
+  [phase-3-staging-test.md](phase-3-staging-test.md). Greg tests alone on
+  staging; the volunteers are the first to fill it in on the live app.
 
 ## How I'd build it (small pieces, staging first)
 
