@@ -12,7 +12,7 @@ lands.
 
 | # | Decision | Consequence for the build |
 |---|---|---|
-| 1 | Add **"Describe yourself as a golfer"** to the member profile | New column `member_profiles.golfer_description` (free text). Edited on More → Profile, shown on the member's profile page, pre-fills the introduction's Golfer Summary, and shown to the admin on the Matchmaking screen. Not used in match scoring (scoring stays rule-based, no AI). |
+| 1 | Add **"Describe yourself as a golfer"** to the member profile | New column `member_profiles.golfer_description` (free text). Edited on More → Profile, shown on the member's profile page, pre-fills the introduction's Golfer Summary, and shown to the admin on Admin → Curated Introductions. Not used in match scoring (scoring stays rule-based, no AI). |
 | 2 | Email: Greg sets audience, schedule and batching in GHL | The app prepares everything up to that point. **Correction:** GHL's API cannot create a campaign, not even as a draft. The closest it allows is a finished **email template**. So the app creates the template; Greg creates the campaign from it (see §2.1). |
 | 3 | LinkedIn: the app creates the company-page post **as a draft**; Greg adds @tags and publishes | No scheduling or publishing by the app. The app polls the post afterwards only to record that it was published (and when). |
 | 4 | Personal LinkedIn repost stays manual | The app sends Greg a notification once the company post is published, with the member's LinkedIn URL and an optional suggested comment. |

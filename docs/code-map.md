@@ -24,7 +24,7 @@ Route groups: `(app)` signed-in members and guests, `(admin)` admins, `(host)` h
 | `/admin/golf-events` | `src/app/(admin)/admin/golf-events/page.tsx` | Courses — Manage bookable golf courses and their GHL calendars |
 | `/admin/hosts/[id]` | `src/app/(admin)/admin/hosts/[id]/page.tsx` | Admin host detail: the venues they host at, credit summary, ledger history, and a manual adjustment. |
 | `/admin/hosts` | `src/app/(admin)/admin/hosts/page.tsx` | Admin Hosts: the host roster, host applications, and event/credit review — all on one page as tabs, mirroring the admin Referral Partners page. |
-| `/admin/matching` | `src/app/(admin)/admin/matching/page.tsx` | Matchmaking — an admin picks a member, the app lists the players who fit them (preferred introductions applied both ways, then ranked by score), and the admin chooses who to introduce. Every introduction is two-sided … |
+| `/admin/matching` | `src/app/(admin)/admin/matching/page.tsx` | Curated Introductions (admin) — an admin picks a member, the app lists the players who fit them (preferred introductions applied both ways, then ranked by score), and the admin chooses who to introduce. Every introduction is two-sided … |
 | `/admin/members` | `src/app/(admin)/admin/members/page.tsx` |  |
 | `/admin/messaging` | `src/app/(admin)/admin/messaging/page.tsx` | Messaging — Browse message logs and manage spam controls. |
 | `/admin` | `src/app/(admin)/admin/page.tsx` | Dashboard |

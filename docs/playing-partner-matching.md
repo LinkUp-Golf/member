@@ -5,7 +5,7 @@ Members who turn on Curated Introductions are introduced to someone new to play 
 | Part | What it is |
 | --- | --- |
 | Survey | Optional. **More → Curated Introductions** has one switch, *Turn on Curated Introductions*, and the questions under it. Saving them turns it on. |
-| Admin matching | **Admin → Matchmaking.** Pick a member, see the players who fit them ranked by the answers, choose, add a note on why, send. |
+| Admin matching | **Admin → Curated Introductions.** Pick a member, see the players who fit them ranked by the answers, choose, add a note on why, send. |
 | Member view | A push and an email, then **Recommended for you** at the top of Members and on Home, a **Suggested** tag in the member list, and a **Suggested** tab when adding a player to a round. The recommended player is told too. |
 
 ## Where it lives
@@ -98,7 +98,7 @@ Pick-lists go to `member_match_profiles`: RLS on, no policies, read only through
 
 ## 2. Admin matching
 
-**Admin → Matchmaking** has two panes.
+**Admin → Curated Introductions** has two panes.
 
 **The queue** lists members with Curated Introductions on and no recommendation in the last 30 days, newest survey first. Any member can also be found by name or email. The queue card is sized to the screen and scrolls inside itself; it loads 20 at a time and fetches more as it scrolls, as does the list of players who fit.
 

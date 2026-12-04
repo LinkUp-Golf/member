@@ -431,7 +431,7 @@ file documents which is which.
 
 Admin-led, no AI, nothing automatic — `docs/playing-partner-matching.md` is the
 full write-up. Members call it **Curated Introductions**; the code still says
-"match". An admin opens **Admin → Matchmaking**, the app lists the players who
+"match". An admin opens **Admin → Curated Introductions**, the app lists the players who
 fit a member, and the admin chooses who to recommend, with a note.
 
 - **Optional, switched on from More** (`/more/match-profile`, "Curated
@@ -515,6 +515,22 @@ fit a member, and the admin chooses who to recommend, with a note.
   the candidate list excludes everyone in it, and the member profile's
   `hasPlayedWith` badge now reads it (it read `play_history`, which nothing
   writes).
+- **Phase 3 (2026-12-03, in progress; `docs/curated-introductions/phase-3-plan.md`)**:
+  six written answers, read by Claude into a private profile. Piece 1 is built
+  and nothing uses it yet: `src/lib/matching/reading/` — `rules.ts` (pure,
+  tested in `match-reading.test.ts`: the six prompts, validation, hashing, the
+  prompt and JSON schema, checking the AI's answer, filing labels under
+  categories), `ask.ts` (one `claude-opus-5-5` call, structured output,
+  server-side refusal fallback), `store.ts` (`saveAnswers`, `readMember`,
+  `mergeCategory`). Tables `member_match_readings` and `match_categories`
+  (`20261203000001`, RLS on, no policies). A member is read only when their
+  answers changed (`answers_hash` vs `read_hash`); a failed reading is kept as
+  `failed` and retried on the next save, and never fails the member. Industries
+  and roles grow: a label the AI names that isn't listed is added (at most 3
+  per reading); an admin merges near-duplicates (`merged_into`, followed by
+  `canonicalId`). Gender and age **requests** are recognised by the AI and
+  applied by rules against private gender / date of birth (piece 3); the AI
+  never weighs them. Answers reach Claude without name, email or phone.
 
 ### Business dashboard (/insights, 2026-12-02)
 

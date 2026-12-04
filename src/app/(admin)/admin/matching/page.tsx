@@ -1,6 +1,6 @@
 'use client'
 
-// Matchmaking — an admin picks a member, the app lists the players who fit
+// Curated Introductions (admin) — an admin picks a member, the app lists the players who fit
 // them (preferred introductions applied both ways, then ranked by score), and the
 // admin chooses who to introduce. Every introduction is two-sided and carries
 // no reason to either member; the note is optional and admin-only. Nothing is
@@ -581,7 +581,7 @@ export default function MatchingPage() {
   return (
     <div className="p-4 sm:p-8">
       <AdminPageHeader
-        title="Matchmaking"
+        title="Curated Introductions"
         description="Pick a member, choose who they should play with, and send it. Golf preferences are applied before anyone is listed."
       />
       <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] items-start">
