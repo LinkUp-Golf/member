@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic'
 import SessionProvider from '@/components/providers/SessionProvider'
 import ServiceWorkerRegistration from '@/components/ServiceWorkerRegistration'
 import UpdateWatcher from '@/components/UpdateWatcher'
+import { isProductionApp } from '@/lib/venues/slot-release-notice'
 import './globals.css'
 
 // process.env.NODE_ENV is a compile-time constant — webpack replaces it with
@@ -46,6 +47,19 @@ export const metadata: Metadata = {
   // public site (see src/app/robots.ts).
   robots: { index: false, follow: true },
   manifest: '/manifest.json',
+  // Staging (app-dev.linkup.golf) and localhost wear a white-on-green tab icon
+  // so they can't be mistaken for the live app in a row of tabs (Greg,
+  // 2026-12-04). Production keeps /favicon.ico, which browsers find on their own.
+  ...(isProductionApp(process.env.NEXT_PUBLIC_APP_URL)
+    ? {}
+    : {
+        icons: {
+          icon: [
+            { url: '/icons/favicon-dev-32.png', sizes: '32x32', type: 'image/png' },
+            { url: '/icons/favicon-dev-192.png', sizes: '192x192', type: 'image/png' },
+          ],
+        },
+      }),
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
