@@ -145,7 +145,8 @@ const GOOD = {
   personal: 'Likes travel.',
   own: { industries: ['Technology', 'Digital Marketing'], roles: ['Founder / Owner / CEO'], seniority: ['owner', 'emperor'] },
   wants: { industries: ['Web3'], roles: ['Sales'], seniority: [] },
-  golf: { handicap: 4, pace: 'fast', attitude: 'social', rules: 'casual', drinks: 'yes', smokes: 'sometimes', music: 'unknown', notes: '' },
+  golf: { handicap: 4, pace: 'fast', attitude: 'social', rules: 'casual', habits: { cigars: 'sometimes', cigarettes: 'no', marijuana: 'no', alcohol: 'yes' }, notes: '' },
+  rules_out: ['cigars', 'slow_play', 'karaoke'],
   gender_request: { kind: 'none', quote: '' },
   age_request: { kind: 'around_mine', min: null, max: null, quote: 'people around my age' },
   dealbreakers: ['totally unserious players'],
@@ -159,7 +160,8 @@ describe('what the AI returns', () => {
     const r = read(GOOD)
     expect(r.golf.handicap).toBe(4)
     expect(r.own.seniority).toEqual(['owner'])
-    expect(r.golf.smokes).toBe('unknown')
+    expect(r.golf.habits).toEqual({ cigars: 'unknown', cigarettes: 'no', marijuana: 'no', alcohol: 'yes', music: 'unknown' })
+    expect(r.rules_out).toEqual(['cigars', 'slow_play'])
     expect(r.age_request.kind).toBe('around_mine')
     expect(r.dealbreakers).toEqual(['totally unserious players'])
   })
@@ -250,7 +252,7 @@ describe('"Here\'s what we understood"', () => {
 
   it('says golf habits in words', () => {
     const golf = readingSummary(stored(), after).find(x => x.title === 'Your golf')?.lines ?? []
-    expect(golf).toEqual(expect.arrayContaining(['Handicap about 4', 'You play fast', "You're casual about the rules", 'You drink on the course']))
+    expect(golf).toEqual(expect.arrayContaining(['Handicap about 4', 'You play fast', "You're casual about the rules", "You don't smoke cigarettes, you don't smoke marijuana, you drink on the course"]))
   })
 
   it('reads an age request back to the member', () => {

@@ -72,6 +72,8 @@ export interface Category {
   label: string
   key: string
   merged_into: string | null
+  /** The old checkbox survey's value for this choice (Phase 5 and the transition). */
+  legacy_value?: string | null
 }
 
 /** A new label's longest allowed length, and how many one reading may add per list. */
@@ -165,7 +167,20 @@ export const PACES = ['fast', 'steady', 'relaxed', 'unknown'] as const
 export const ATTITUDES = ['competitive', 'friendly_competition', 'social', 'unknown'] as const
 export const RULES = ['strict', 'by_the_book_mostly', 'casual', 'unknown'] as const
 export const YES_NO = ['yes', 'no', 'unknown'] as const
-export const SMOKES = ['yes', 'no', 'fine_with_others', 'unknown'] as const
+/**
+ * On-course habits, one by one: the same five the checkbox survey asked
+ * (survey.ts HABITS), so a written answer and an old ticked one compare.
+ */
+export const HABIT_KINDS = ['cigars', 'cigarettes', 'marijuana', 'alcohol', 'music'] as const
+export type HabitKind = (typeof HABIT_KINDS)[number]
+export type YesNo = (typeof YES_NO)[number]
+/**
+ * What a member rules out in a playing partner, in a form the rules can check
+ * against the other member's habits and golf. Everything else they won't
+ * accept stays in their own words (dealbreakers), for the admin.
+ */
+export const RULES_OUT = [...HABIT_KINDS, 'slow_play', 'strict_rules', 'casual_rules', 'competitive_players'] as const
+export type RuleOut = (typeof RULES_OUT)[number]
 /**
  * Who a member asks to play with, by gender. "none" is no request at all,
  * which is most people; "unclear" is wording that might be one (the admin
@@ -196,7 +211,7 @@ export const READING_SCHEMA = {
   additionalProperties: false,
   required: [
     'business_summary', 'wants_summary', 'personal', 'own', 'wants', 'golf',
-    'gender_request', 'age_request', 'dealbreakers', 'soft_preferences',
+    'gender_request', 'age_request', 'dealbreakers', 'rules_out', 'soft_preferences',
     'sensitive_mentions', 'uncertain',
   ],
   properties: {
@@ -208,15 +223,18 @@ export const READING_SCHEMA = {
     golf: {
       type: 'object',
       additionalProperties: false,
-      required: ['handicap', 'pace', 'attitude', 'rules', 'drinks', 'smokes', 'music', 'notes'],
+      required: ['handicap', 'pace', 'attitude', 'rules', 'habits', 'notes'],
       properties: {
         handicap: NUM_OR_NULL,
         pace: en(PACES),
         attitude: en(ATTITUDES),
         rules: en(RULES),
-        drinks: en(YES_NO),
-        smokes: en(SMOKES),
-        music: en(YES_NO),
+        habits: {
+          type: 'object',
+          additionalProperties: false,
+          required: [...HABIT_KINDS],
+          properties: Object.fromEntries(HABIT_KINDS.map(h => [h, en(YES_NO)])),
+        },
         notes: STR,
       },
     },
@@ -233,6 +251,7 @@ export const READING_SCHEMA = {
       properties: { kind: en(AGE_REQUESTS), min: NUM_OR_NULL, max: NUM_OR_NULL, quote: STR },
     },
     dealbreakers: STRS,
+    rules_out: { type: 'array', items: en(RULES_OUT) },
     soft_preferences: STRS,
     sensitive_mentions: STRS,
     uncertain: STRS,
@@ -255,6 +274,8 @@ Rules:
 - own describes the member; wants describes the people they'd like to meet in business.
 - seniority: only when the member says or clearly implies it (owning the business is "owner").
 - golf.handicap: a number only if they give one ("10ish" is 10); otherwise null.
+- golf.habits: whether the member themselves does each on the course: smokes cigars, cigarettes or marijuana, drinks alcohol, plays music. "yes" or "no" only when they say so ("I don't smoke" is no to all three smoking kinds); "fine with others smoking" says nothing about themselves, so unknown.
+- rules_out: what they won't accept in a playing partner, where it's one of these: cigars, cigarettes, marijuana, alcohol, music, slow_play, strict_rules, casual_rules, competitive_players. "No smoking" rules out cigars, cigarettes and marijuana. Only a firm no; a mild preference belongs in soft_preferences.
 - gender_request: only an actual request about who they'll play with by gender, quoted briefly. Words like "guys" used casually are not a request; if you can't tell, use "unclear".
 - age_request: only an actual request about the age of who they play with. "around my age" is around_mine; an explicit range is range with min/max. A life stage that isn't an age (for example, planning retirement) is not an age request.
 - dealbreakers: things they say they won't accept in a playing partner, in their own terms, short. soft_preferences: things they'd rather have or avoid but don't rule out.
@@ -287,14 +308,13 @@ export interface RawReading {
     pace: (typeof PACES)[number]
     attitude: (typeof ATTITUDES)[number]
     rules: (typeof RULES)[number]
-    drinks: (typeof YES_NO)[number]
-    smokes: (typeof SMOKES)[number]
-    music: (typeof YES_NO)[number]
+    habits: Record<HabitKind, YesNo>
     notes: string
   }
   gender_request: { kind: GenderRequest; quote: string }
   age_request: { kind: AgeRequest; min: number | null; max: number | null; quote: string }
   dealbreakers: string[]
+  rules_out: RuleOut[]
   soft_preferences: string[]
   sensitive_mentions: string[]
   uncertain: string[]
@@ -311,6 +331,12 @@ const num = (v: unknown, min: number, max: number): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? Math.round(v * 10) / 10 : null
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+
+/** Each habit as yes / no / unknown. Also reads a stored reading from before habits existed. */
+export function habitsOf(v: unknown): Record<HabitKind, YesNo> {
+  const o = obj(v)
+  return Object.fromEntries(HABIT_KINDS.map(h => [h, oneOf(o[h], YES_NO, 'unknown')])) as Record<HabitKind, YesNo>
+}
 
 function side(v: unknown): ReadingSide {
   const o = obj(v)
@@ -352,9 +378,7 @@ export function parseReading(raw: string): RawReading | null {
       pace: oneOf(g.pace, PACES, 'unknown'),
       attitude: oneOf(g.attitude, ATTITUDES, 'unknown'),
       rules: oneOf(g.rules, RULES, 'unknown'),
-      drinks: oneOf(g.drinks, YES_NO, 'unknown'),
-      smokes: oneOf(g.smokes, SMOKES, 'unknown'),
-      music: oneOf(g.music, YES_NO, 'unknown'),
+      habits: habitsOf(g.habits),
       notes: text(g.notes),
     },
     gender_request: { kind: oneOf(gr.kind, GENDER_REQUESTS, 'none'), quote: text(gr.quote) },
@@ -366,6 +390,8 @@ export function parseReading(raw: string): RawReading | null {
       quote: text(ar.quote),
     },
     dealbreakers: texts(o.dealbreakers),
+    rules_out: [...new Set((Array.isArray(o.rules_out) ? o.rules_out : []).filter((r): r is RuleOut =>
+      (RULES_OUT as readonly unknown[]).includes(r)))],
     soft_preferences: texts(o.soft_preferences),
     sensitive_mentions: texts(o.sensitive_mentions),
     uncertain: texts(o.uncertain),

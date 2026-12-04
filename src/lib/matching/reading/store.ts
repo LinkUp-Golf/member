@@ -33,7 +33,7 @@ const log = logger.child({ action: 'match-reading' })
 export async function loadCategories(admin: AdminClient): Promise<Category[]> {
   const { data, error } = await admin
     .from('match_categories')
-    .select('id, kind, label, key, merged_into')
+    .select('id, kind, label, key, merged_into, legacy_value')
   if (error) throw new Error(`match_categories: ${error.message}`)
   return (data ?? []) as Category[]
 }

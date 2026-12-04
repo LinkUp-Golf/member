@@ -11,6 +11,7 @@
 import {
   canonicalId,
   emptyAnswers,
+  habitsOf,
   type Answers,
   type Category,
   type MatchReading,
@@ -65,13 +66,18 @@ const SENIORITY: Record<string, string> = {
 
 function habits(g: MatchReading['golf']): string | null {
   const parts: string[] = []
-  if (g.drinks === 'yes') parts.push('you drink on the course')
-  if (g.drinks === 'no') parts.push("you don't drink on the course")
-  if (g.smokes === 'yes') parts.push('you smoke')
-  if (g.smokes === 'no') parts.push("you don't smoke")
-  if (g.smokes === 'fine_with_others') parts.push("you don't mind others smoking")
-  if (g.music === 'yes') parts.push('you like music on the course')
-  if (g.music === 'no') parts.push("you'd rather not have music")
+  // A reading stored before habits were asked reads as all unknown.
+  const h = habitsOf(g.habits)
+  const smoking = ['cigars', 'cigarettes', 'marijuana'] as const
+  if (smoking.every(k => h[k] === 'no')) parts.push("you don't smoke")
+  for (const k of smoking) {
+    if (h[k] === 'yes') parts.push(`you smoke ${k}`)
+    else if (h[k] === 'no' && !smoking.every(s => h[s] === 'no')) parts.push(`you don't smoke ${k}`)
+  }
+  if (h.alcohol === 'yes') parts.push('you drink on the course')
+  if (h.alcohol === 'no') parts.push("you don't drink on the course")
+  if (h.music === 'yes') parts.push('you like music on the course')
+  if (h.music === 'no') parts.push("you'd rather not have music")
   if (!parts.length) return null
   const s = parts.join(', ')
   return s.charAt(0).toUpperCase() + s.slice(1)

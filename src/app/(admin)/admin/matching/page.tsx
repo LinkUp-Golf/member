@@ -352,6 +352,10 @@ function CandidateRow({
           {c.chips.length > 0 && (
             <div className="flex flex-wrap gap-1.5">{c.chips.map(ch => <Chip key={ch}>{ch}</Chip>)}</div>
           )}
+          {/* Phase 3: a request one of them hasn't answered, or wording the AI couldn't place. Not a no; check before sending. */}
+          {[...(c.flags ?? []), ...(c.unchecked ?? [])].map(line => (
+            <p key={line} className="text-xs text-yellow-700">Check: {line}</p>
+          ))}
           {lockedNote && <p className="text-xs text-gray-400">{lockedNote}</p>}
           {!locked && c.recentRecommendations > 0 && (
             <p className="text-xs text-yellow-700">

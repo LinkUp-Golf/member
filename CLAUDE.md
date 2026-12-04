@@ -544,9 +544,18 @@ fit a member, and the admin chooses who to recommend, with a note.
   /api/match-survey/reading` (`maxDuration` 150), which reads and returns
   **Here's what we understood** (`readingSummary`: plain sentences; never the
   sensitive mentions). Opening the page with a reading pending or failed asks
-  again. `MatchSurveyForm` and the checkbox `PUT` are gone. **Release pieces 2
-  and 3 together**: until piece 3, a member with only written answers fails
-  the checkbox filters and never appears on the admin's candidate list.
+  again. `MatchSurveyForm` and the checkbox `PUT` are gone. **Piece 3 (the
+  matching)**: `reading/fit.ts` (pure, tested in `match-fit.test.ts`) turns a
+  member's current reading (`read_hash = answers_hash`) — or, failing that,
+  their old ticked answers — into one `MatchFacts` shape; `mutualRequests`
+  filters both ways (gender and age against the private fields, `rules_out`
+  against habits / pace / rules / attitude, the old skill and attitude
+  preferences) and `pairFit` scores. `buildCandidateList` uses it whenever
+  either member has a current reading, and the old `mutualFit` / `pairScore`
+  otherwise. Something a request needs that the other member hasn't said
+  doesn't rule them out: it comes back as `unchecked` (with `flags` for
+  wording the AI couldn't place) and the admin list shows it as a "Check:"
+  line. **Release pieces 2 and 3 together** (migration `20261203000001` first).
 
 ### Business dashboard (/insights, 2026-12-02)
 

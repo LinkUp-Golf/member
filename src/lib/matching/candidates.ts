@@ -32,6 +32,9 @@ import {
   type SurveyIndustry,
 } from './survey'
 import { matchChips, mutualFit, pairScore, skillOf, templatedNote, type MatchSubject } from './rules'
+import { factsFromReading, factsFromSurvey, fitChips, mutualRequests, pairFit, type BaseFacts, type MatchFacts } from './reading/fit'
+import type { Category, MatchReading } from './reading/rules'
+import { loadCategories } from './reading/store'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -270,6 +273,12 @@ export interface Candidate extends MatchPerson {
    * pair the other way would say it twice.
    */
   suggestedAt: string | null
+  /** Phase 3: which rules decided this pair. "survey" = neither has a current reading (the old rules). */
+  basis?: 'reading' | 'survey'
+  /** What a request needs that one of them hasn't said. Doesn't rule them out; the admin checks. */
+  unchecked?: string[]
+  /** Wording that may be a request the AI couldn't place. */
+  flags?: string[]
 }
 
 export interface CandidateList {
@@ -348,31 +357,57 @@ export async function buildCandidateList(
     recentCount.set(r.suggested_id, (recentCount.get(r.suggested_id) ?? 0) + 1)
   }
 
+  const pool = ((poolRes.data ?? []) as unknown as MatchMemberRow[]).filter(row => {
+    if (!isMatchable(row) || played.has(row.id)) return false
+    // Not now from either of them is a no for the pair, for a while.
+    return !dismissedLately(own.get(row.id)) && !dismissedLately(reverse.get(row.id))
+  })
+  const readings = await loadCurrentReadings(admin, [member.id, ...pool.map(r => r.id)])
+  const categories = readings.size ? await loadCategories(admin) : []
+  const factsOf = (row: MatchMemberRow) => toFacts(row, readings.get(row.id) ?? null, categories, now)
+
   const me = toSubject(member)
+  const myFacts = factsOf(member)
   const candidates: Candidate[] = []
   let ruledOut = 0
 
-  for (const row of (poolRes.data ?? []) as unknown as MatchMemberRow[]) {
-    if (!isMatchable(row) || played.has(row.id)) continue
+  for (const row of pool) {
     const previous = own.get(row.id)
     const theirs = reverse.get(row.id)
-    // Not now from either of them is a no for the pair, for a while.
-    if (dismissedLately(previous) || dismissedLately(theirs)) continue
-
     const them = toSubject(row)
-    if (!mutualFit(me, them)) {
-      ruledOut++
-      continue
-    }
-    candidates.push({
+    const base = {
       ...toPerson(row),
-      score: pairScore(me, them, now),
-      chips: matchChips(me, them),
       note: templatedNote(me, them),
       handicap: them.handicap,
       recentRecommendations: recentCount.get(row.id) ?? 0,
       recommendedAt: previous && !previous.dismissed ? previous.created_at : null,
       suggestedAt: theirs && !theirs.dismissed ? theirs.created_at : null,
+    }
+
+    // Neither has written answers that have been read: the old rules, unchanged.
+    if (!readings.has(member.id) && !readings.has(row.id)) {
+      if (!mutualFit(me, them)) {
+        ruledOut++
+        continue
+      }
+      candidates.push({ ...base, score: pairScore(me, them, now), chips: matchChips(me, them), basis: 'survey' })
+      continue
+    }
+
+    const theirFacts = factsOf(row)
+    const check = mutualRequests(myFacts, theirFacts)
+    if (!check.ok) {
+      ruledOut++
+      continue
+    }
+    candidates.push({
+      ...base,
+      handicap: theirFacts.handicap,
+      score: pairFit(myFacts, theirFacts, now),
+      chips: fitChips(myFacts, theirFacts, categories),
+      basis: 'reading',
+      unchecked: check.unchecked,
+      flags: check.flags,
     })
   }
 
@@ -380,6 +415,44 @@ export async function buildCandidateList(
   // Whole, not paged: the send route checks picks against all of it, and the
   // admin screen pages it (GET /api/admin/matching/[memberId]?offset=).
   return { candidates, ruledOut }
+}
+
+/**
+ * The readings that match the answers they were read from, by member. A
+ * member whose answers changed since (pending) or whose reading failed is
+ * read from their old ticked answers until the new reading lands.
+ */
+async function loadCurrentReadings(admin: AdminClient, memberIds: string[]): Promise<Map<string, MatchReading>> {
+  const out = new Map<string, MatchReading>()
+  for (let i = 0; i < memberIds.length; i += 200) {
+    const { data, error } = await admin
+      .from('member_match_readings')
+      .select('member_id, reading, answers_hash, read_hash')
+      .in('member_id', memberIds.slice(i, i + 200))
+      .not('reading', 'is', null)
+    if (error) throw new Error(`member_match_readings: ${error.message}`)
+    for (const r of (data ?? []) as Array<{ member_id: string; reading: MatchReading; answers_hash: string | null; read_hash: string | null }>) {
+      if (r.read_hash && r.read_hash === r.answers_hash) out.set(r.member_id, r.reading)
+    }
+  }
+  return out
+}
+
+/** A member as the Phase 3 rules see them: their current reading, else their ticked answers. */
+export function toFacts(row: MatchMemberRow, reading: MatchReading | null, categories: readonly Category[], now: Date): MatchFacts {
+  const profile = one(row.profile)
+  const raw = (one(row.match) ?? {}) as Record<string, unknown>
+  const b: BaseFacts = {
+    id: row.id,
+    firstName: titleCaseName((row.first_name ?? '').trim()) || 'This member',
+    gender: typeof raw.gender === 'string' ? raw.gender : null,
+    dateOfBirth: raw.dob_prefer_not === true ? null : typeof raw.date_of_birth === 'string' ? raw.date_of_birth : null,
+    handicap: profile?.handicap_index ?? null,
+    hobbies: profile?.non_golf_hobbies ?? null,
+    nonprofits: profile?.nonprofits ?? [],
+    lastSignIn: row.last_sign_in,
+  }
+  return reading ? factsFromReading(b, reading, categories, now) : factsFromSurvey(b, matchProfileOf(row), categories, now)
 }
 
 // ---- What happened to what was sent -------------------------

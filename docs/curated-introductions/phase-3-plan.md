@@ -120,6 +120,14 @@ notification and the queue are unchanged from Phase 1.
   date of birth is missing, the member is pointed to their profile. **Pieces 2
   and 3 must go to production together**: until piece 3, someone who only
   wrote answers can't appear on the admin's list.
+- **Piece 3, built 3 Dec 2026 (not released).** The admin's candidate list now
+  reads the AI's reading. Gender and age requests, and anything a member firmly
+  rules out (smoking, slow play...), take people off the list both ways. When
+  the other person simply hasn't said (most people never mention smoking),
+  they stay on the list with a "Check:" line for the admin rather than
+  vanishing. Members who still have only the old ticked answers are read in
+  the same terms, so old and new can be matched together. Checked on staging:
+  the test account got 46 candidates and 18 were ruled out.
 
 ## How I'd build it (small pieces, staging first)
 
