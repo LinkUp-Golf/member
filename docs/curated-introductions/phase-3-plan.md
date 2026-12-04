@@ -136,6 +136,9 @@ notification and the queue are unchanged from Phase 1.
   (a button at the top of the screen) lists the categories with how many
   members use each, new ones first, with Merge and Undo. Needs the migration
   `20261203000002`.
+- **Piece 5, ready 3 Dec 2026.** All four pieces are on staging. The test steps,
+  the volunteer choice and the release steps are in
+  [phase-3-staging-test.md](phase-3-staging-test.md).
 
 ## How I'd build it (small pieces, staging first)
 
