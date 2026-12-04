@@ -1,7 +1,7 @@
 'use client'
 
 // ============================================================
-// Curated Introductions, Phase 3: the six written answers, in two steps
+// Curated Introductions, Phase 3: the five written answers, in two steps
 // (Describe Yourself, Describe Your Ideal Match), on /more/match-profile.
 // The prompts and the rules are in src/lib/matching/reading/rules.ts.
 //
@@ -25,7 +25,7 @@ import {
 
 const STEPS = [
   { key: 'self', title: 'Describe Yourself', intro: 'Who you are, in your own words. The LinkUp team introduces members from these answers.' },
-  { key: 'match', title: 'Describe Your Ideal Match', intro: 'Who you would like the LinkUp team to introduce you to.' },
+  { key: 'match', title: 'Describe Your Ideal Match', intro: "The people you'd like to meet, and the kind of round you enjoy." },
 ] as const
 
 /** What each answer might include. The member decides what to say. */
@@ -33,9 +33,8 @@ const HINTS: Record<AnswerKey, string> = {
   about_person: 'Who you are off the course, and what matters to you.',
   about_business: 'Your industry, your role, the size of your company, and what you offer. You can paste your LinkedIn About section here.',
   about_golfer: 'Your handicap or skill, your pace and attitude, when you like to play, and your habits on the course.',
-  want_person: 'What makes a good round for you, off the scorecard.',
-  want_business: "The industries, roles or companies you'd like to be introduced to, and why.",
-  want_golfer: "The kind of golfer you'd like to play with, and anything that's a deal-breaker.",
+  want_business: "The industries, roles or kinds of companies, and what you'd hope comes of it. For example: \"Commercial real estate brokers and property managers who could refer clients; I can help their tenants with office cleaning.\"",
+  want_golfer: 'Your pace, how seriously you take the rules, betting, music, smoking, drinking. Say plainly anything you won\'t put up with.',
 }
 
 const isRequired = (k: AnswerKey) => REQUIRED_ANSWERS.includes(k)

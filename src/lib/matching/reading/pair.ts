@@ -3,7 +3,7 @@
 // for only when an admin presses Ask AI (Greg, 2026-12-03, decision 3).
 // Pure: the prompt, the schema and the check. Tested in match-pair.test.ts.
 //
-// Each member goes in as their own six answers plus the business and golf
+// Each member goes in as their own five answers plus the business and golf
 // parts of their reading. Never sent: names, emails, phones, gender, age,
 // gender and age requests, or what the reading flagged as sensitive. The
 // rules apply gender and age (fit.ts); the AI must never weigh them.

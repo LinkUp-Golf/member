@@ -37,7 +37,7 @@ const CATS: Category[] = [
 ]
 
 describe('answers', () => {
-  it('keeps the six answers, trimmed, and drops anything else', () => {
+  it('keeps the five answers, trimmed, and drops anything else (including the retired want_person)', () => {
     const r = validateAnswers({ about_person: '  Hi  ', want_golfer: 'Fast\r\nplayers', name: 'Shawn' })
     expect(r.valid).toBe(true)
     expect(r.answers.about_person).toBe('Hi')
@@ -56,10 +56,10 @@ describe('answers', () => {
   })
 
   it('hashes the same answers the same way whatever the key order', () => {
-    const a = { ...emptyAnswers(), about_person: 'a', want_person: 'b' }
+    const a = { ...emptyAnswers(), about_person: 'a', want_golfer: 'b' }
     const b = Object.fromEntries(Object.entries(a).reverse()) as typeof a
     expect(answersHash(a)).toBe(answersHash(b))
-    expect(answersHash(a)).not.toBe(answersHash({ ...a, want_person: 'c' }))
+    expect(answersHash(a)).not.toBe(answersHash({ ...a, want_golfer: 'c' }))
   })
 
   it('knows a blank survey', () => {

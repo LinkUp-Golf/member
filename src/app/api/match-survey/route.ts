@@ -2,10 +2,10 @@ export const dynamic = 'force-dynamic'
 
 // GET   /api/match-survey — whether the member can use Curated Introductions
 //   (`eligible`), whether they've turned it on before (`completed`) and now
-//   (`enabled`), their six written answers (started from the profile's
+//   (`enabled`), their five written answers (started from the profile's
 //   summaries if they haven't written any), what the AI understood from them
 //   (`reading`), and which private details their profile is missing.
-// PUT   /api/match-survey — { answers }: saves the six written answers and
+// PUT   /api/match-survey — { answers }: saves the five written answers and
 //   turns Curated Introductions on. Fast: the AI reads them afterwards, when
 //   the page calls POST /api/match-survey/reading.
 // PATCH /api/match-survey — { enabled }: the "Turn on Curated Introductions"

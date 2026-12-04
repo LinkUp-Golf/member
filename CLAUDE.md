@@ -535,9 +535,10 @@ fit a member, and the admin chooses who to recommend, with a note.
   applied by rules against private gender / date of birth (piece 3); the AI
   never weighs them. Answers reach Claude without name, email or phone.
   **Piece 2 (the member screens)**: `/more/match-profile` shows
-  `WrittenAnswersForm` (six answers in the same two steps; required are
-  business and golf, both ways — `REQUIRED_ANSWERS`; the two "person" answers
-  are optional) started from the profile's three summaries (`startingAnswers`
+  `WrittenAnswersForm` (five answers in the same two steps — step 2 was cut
+  from three to two on 2026-12-03, `want_person` retired; required are
+  business and golf, both ways — `REQUIRED_ANSWERS`; "You, as a person" is
+  optional) started from the profile's three summaries (`startingAnswers`
   in `reading/summary.ts`). `PUT /api/match-survey { answers }` saves and turns
   it on (writing only `open_to_suggestions` / `completed_at`, so old checkbox
   answers in the row stay); the page then calls `POST
@@ -557,7 +558,7 @@ fit a member, and the admin chooses who to recommend, with a note.
   wording the AI couldn't place) and the admin list shows it as a "Check:"
   line. **Piece 4 (the admin screen)**: each candidate has **Compare their
   words** (`PairCompare`, `GET /api/admin/matching/[memberId]/pair/[otherId]`):
-  both members' six answers side by side, or their profile summaries where
+  both members' answers side by side, or their profile summaries where
   they've written none (marked). **Ask AI** (`POST` on the same route,
   `reading/pair.ts` pure + `pair-store.ts`) asks Claude for introduce / maybe /
   skip, business, golf, clashes and a note; sent without names, gender, age,

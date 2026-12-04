@@ -103,7 +103,7 @@ export async function loadReading(admin: AdminClient, memberId: string): Promise
 }
 
 /**
- * Saves the six answers. Status goes back to "pending" only if they changed,
+ * Saves the five answers. Status goes back to "pending" only if they changed,
  * so saving the same words twice doesn't ask Claude twice.
  */
 export async function saveAnswers(

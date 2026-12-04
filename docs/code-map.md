@@ -56,7 +56,7 @@ Route groups: `(app)` signed-in members and guests, `(admin)` admins, `(host)` h
 | `/more/focus-linkups` | `src/app/(app)/more/focus-linkups/page.tsx` |  |
 | `/more/host` | `src/app/(app)/more/host/page.tsx` |  |
 | `/more/install` | `src/app/(app)/more/install/page.tsx` | Install App — Add to your home screen |
-| `/more/match-profile` | `src/app/(app)/more/match-profile/page.tsx` | Curated Introductions — optional. One switch, and below it, while it's on, the six written answers (WrittenAnswersForm) or, once they're saved, what the AI understood from them ("Here's what we understood"), with a way … |
+| `/more/match-profile` | `src/app/(app)/more/match-profile/page.tsx` | Curated Introductions — optional. One switch, and below it, while it's on, the five written answers (WrittenAnswersForm) or, once they're saved, what the AI understood from them ("Here's what we understood"), with a way … |
 | `/more/notifications` | `src/app/(app)/more/notifications/page.tsx` |  |
 | `/more` | `src/app/(app)/more/page.tsx` | More — Settings & account |
 | `/more/payments` | `src/app/(app)/more/payments/page.tsx` | /more/payments — the cancellation policy, and what the member's late cancellations have cost. Each fee is a Stripe invoice. "Pay invoice" opens Stripe's invoice page in a new tab (issuing the invoice first if Stripe … |
@@ -365,7 +365,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | Route | Methods | What it does |
 | --- | --- | --- |
 | `/api/match-survey/reading` | POST | One Claude call, usually 20–40 seconds; the client allows a retry inside. |
-| `/api/match-survey` | GET, PUT, PATCH | GET /api/match-survey — whether the member can use Curated Introductions (`eligible`), whether they've turned it on before (`completed`) and now (`enabled`), their six written answers (started from the profile's … |
+| `/api/match-survey` | GET, PUT, PATCH | GET /api/match-survey — whether the member can use Curated Introductions (`eligible`), whether they've turned it on before (`completed`) and now (`enabled`), their five written answers (started from the profile's … |
 
 ### /api/members
 
@@ -591,7 +591,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `src/lib/matching/reading/pair.ts` | Curated Introductions, Phase 3 piece 4: the AI's view of one pair, asked for only when an admin presses Ask AI (Greg, 2026-12-03, decision 3). Pure: the prompt, the schema and the check. Tested in match-pair.test.ts. … |
 | `src/lib/matching/reading/rules.ts` | Curated Introductions, Phase 3: the written answers and the AI's reading of them. Pure: no database, no network, so it is tested directly (src/__tests__/match-reading.test.ts). The call is in ./ask, the storage in … |
 | `src/lib/matching/reading/store.ts` | Saving a member's Curated Introductions answers, and the AI's reading of them. Server-only, service role throughout: member_match_readings and match_categories have RLS on and no policies (20261203000001). saveAnswers … |
-| `src/lib/matching/reading/summary.ts` | What the member sees after saving: "Here's what we understood", and where the six answers start from. Pure and tested (match-reading.test.ts). The summary is the member's own reading, so it may show their own gender and … |
+| `src/lib/matching/reading/summary.ts` | What the member sees after saving: "Here's what we understood", and where the five answers start from. Pure and tested (match-reading.test.ts). The summary is the member's own reading, so it may show their own gender … |
 | `src/lib/matching/rules.ts` | Curated Introductions — the rules behind the admin's candidate list. Pure: no I/O, `now` passed in, so every rule is tested directly (src/__tests__/matching-rules.test.ts). Preferred introductions (gender, skill, … |
 | `src/lib/matching/survey.ts` | Curated Introductions — every question, its options, and the one validator both the form and PUT /api/match-survey use. Optional. A member turns Curated Introductions on from More, answers these, and from then on the … |
 | `src/lib/members/directory.ts` | Who the member directory lists. Pure, so it's tested. A member with no name at all (their GHL contact has none) is left out: they sorted to the top of the alphabetical list as a blank row (Greg, 2026-11-29). They're … |

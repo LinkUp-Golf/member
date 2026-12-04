@@ -18,7 +18,7 @@ type AdminClient = ReturnType<typeof createAdminClient>
 export interface PairSide {
   id: string
   firstName: string
-  /** "answers": their six written answers. "profile": their profile summaries, since they haven't written any. */
+  /** "answers": their five written answers. "profile": their profile summaries, since they haven't written any. */
   source: 'answers' | 'profile'
   answers: Answers
   /** Their reading, if it's of these answers. Server-side only: the route doesn't send it. */

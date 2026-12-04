@@ -1,6 +1,6 @@
 // ============================================================
 // What the member sees after saving: "Here's what we understood", and
-// where the six answers start from. Pure and tested (match-reading.test.ts).
+// where the five answers start from. Pure and tested (match-reading.test.ts).
 //
 // The summary is the member's own reading, so it may show their own
 // gender and age requests back to them. It never shows sensitive_mentions:

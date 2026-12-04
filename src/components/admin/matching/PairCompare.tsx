@@ -19,9 +19,8 @@ const SHORT: Record<keyof Answers, string> = {
   about_person: 'As a person',
   about_business: 'In business',
   about_golfer: 'As a golfer',
-  want_person: 'Would enjoy four hours with',
-  want_business: 'Wants to meet in business',
-  want_golfer: 'Wants to play with',
+  want_business: 'Would most like to meet',
+  want_golfer: 'A great round, and what spoils it',
 }
 
 const VERDICT: Record<Verdict, { label: string; className: string }> = {
@@ -84,7 +83,7 @@ export default function PairCompare({ memberId, otherId }: { memberId: string; o
 
   return (
     <div className="space-y-4">
-      {/* Side by side on a wide screen; stacked (each person's six together) below that, where two columns are too narrow to read. */}
+      {/* Side by side on a wide screen; stacked (each person's answers together) below that, where two columns are too narrow to read. */}
       <div className="grid gap-4 xl:grid-cols-2">
         {sides.map(s => (
           <div key={s.id} className="rounded-lg bg-gray-50 px-3 py-3 space-y-2.5 min-w-0">

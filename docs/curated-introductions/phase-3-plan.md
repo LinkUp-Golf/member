@@ -12,13 +12,18 @@ The admin screen is now called **Admin → Curated Introductions** (it was
 
 ### 1. Members write instead of ticking boxes
 
-The survey under More → Curated Introductions becomes six written answers, in
+The survey under More → Curated Introductions becomes five written answers, in
 the same two steps as today:
 
 | Step | Prompt (the Google Form's wording, which worked) |
 |---|---|
 | Describe Yourself | You, as a person · You, in business · You, as a golfer |
-| Describe Your Ideal Match | The kind of person you'd enjoy spending four hours with · The people you'd like to meet in business · The golfers you'd like to play with |
+| Describe Your Ideal Match | Who would you most like to be introduced to? · What makes a round great for you, and what spoils it? |
+
+Step 2 had three prompts until Greg's staging test (3 Dec 2026): "the kind of
+person you'd enjoy spending four hours with" and "the golfers you'd like to
+play with" asked the same thing, so the same words went in every box. Now two
+questions, one job each.
 
 Gender and date of birth stay as private fields, as now.
 
@@ -116,7 +121,8 @@ notification and the queue are unchanged from Phase 1.
   now asks the six written answers, started from the profile summaries, then
   shows "Here's what we understood" with **Edit my answers**. Required: your
   business, your golf, who you'd like to meet in business, and the golfers
-  you'd like to play with; the two "person" answers are optional. If gender or
+  you'd like to play with; "You, as a person" is optional (step 2 later cut
+  to two questions, see above). If gender or
   date of birth is missing, the member is pointed to their profile. **Pieces 2
   and 3 must go to production together**: until piece 3, someone who only
   wrote answers can't appear on the admin's list.

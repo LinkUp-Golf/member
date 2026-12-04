@@ -1,7 +1,7 @@
 'use client'
 
 // Curated Introductions — optional. One switch, and below it, while it's on,
-// the six written answers (WrittenAnswersForm) or, once they're saved, what
+// the five written answers (WrittenAnswersForm) or, once they're saved, what
 // the AI understood from them ("Here's what we understood"), with a way back
 // to the answers to correct it. Phase 3: docs/curated-introductions/phase-3-plan.md.
 //
