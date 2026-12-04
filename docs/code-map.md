@@ -55,7 +55,7 @@ Route groups: `(app)` signed-in members and guests, `(admin)` admins, `(host)` h
 | `/more/focus-linkups` | `src/app/(app)/more/focus-linkups/page.tsx` |  |
 | `/more/host` | `src/app/(app)/more/host/page.tsx` |  |
 | `/more/install` | `src/app/(app)/more/install/page.tsx` | Install App — Add to your home screen |
-| `/more/match-profile` | `src/app/(app)/more/match-profile/page.tsx` | Curated Introductions — optional. One switch, and below it, while it's on, the questions the LinkUp team introduces members from, in two steps (Describe Yourself, Describe Your Ideal Match — see MatchSurveyForm). A … |
+| `/more/match-profile` | `src/app/(app)/more/match-profile/page.tsx` | Curated Introductions — optional. One switch, and below it, while it's on, the six written answers (WrittenAnswersForm) or, once saved, "Here's what we understood", with a way back to the answers. |
 | `/more/notifications` | `src/app/(app)/more/notifications/page.tsx` |  |
 | `/more` | `src/app/(app)/more/page.tsx` | More — Settings & account |
 | `/more/payments` | `src/app/(app)/more/payments/page.tsx` | /more/payments — the cancellation policy, and what the member's late cancellations have cost. Each fee is a Stripe invoice. "Pay invoice" opens Stripe's invoice page in a new tab (issuing the invoice first if Stripe … |
@@ -361,7 +361,8 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 
 | Route | Methods | What it does |
 | --- | --- | --- |
-| `/api/match-survey` | GET, PUT, PATCH | GET /api/match-survey — the member's Curated Introductions answers, whether they can use it at all (`eligible`), whether they've answered it (`completed`), and whether it's on (`enabled`). PUT /api/match-survey — the … |
+| `/api/match-survey` | GET, PUT, PATCH | GET: eligibility, the switch, the six written answers (started from the profile summaries), the reading's status and summary, missing private details. PUT { answers }: saves and turns it on. PATCH { enabled }: the switch. |
+| `/api/match-survey/reading` | POST | Has the AI read the saved answers (only if changed) and returns "Here's what we understood". |
 
 ### /api/members
 

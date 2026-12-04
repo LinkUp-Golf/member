@@ -20,7 +20,9 @@ import {
   toStoredReading,
   validateAnswers,
   type Category,
+  missingAnswers,
 } from '@/lib/matching/reading/rules'
+import { readingSummary, startingAnswers } from '@/lib/matching/reading/summary'
 
 const cat = (id: string, kind: Category['kind'], label: string, merged_into: string | null = null): Category =>
   ({ id, kind, label, key: categoryKey(label), merged_into })
@@ -202,5 +204,65 @@ describe('what the AI returns', () => {
     expect(stored.own.roles).toEqual(['founder'])
     expect(stored.wants.industries).toEqual(['crypto'])
     expect(stored.wants.roles).toEqual(['sales'])
+  })
+})
+
+describe('required answers', () => {
+  it('needs business and golf, both ways; the two "person" answers are optional', () => {
+    const a = { ...emptyAnswers(), about_business: 'x', about_golfer: 'x', want_business: 'x' }
+    expect(missingAnswers(a)).toEqual(['want_golfer'])
+    expect(missingAnswers({ ...a, want_golfer: '  ' })).toEqual(['want_golfer'])
+    expect(missingAnswers({ ...a, want_golfer: 'anyone' })).toEqual([])
+  })
+})
+
+describe('where the answers start', () => {
+  const profile = { business_description: ' I run an agency ', non_golf_hobbies: 'Travel', golfer_description: null }
+
+  it('starts from the profile summaries', () => {
+    const a = startingAnswers(null, profile)
+    expect(a.about_business).toBe('I run an agency')
+    expect(a.about_person).toBe('Travel')
+    expect(a.about_golfer).toBe('')
+    expect(a.want_business).toBe('')
+  })
+
+  it('never replaces answers the member saved', () => {
+    const saved = { ...emptyAnswers(), want_golfer: 'Fast players' }
+    expect(startingAnswers(saved, profile)).toBe(saved)
+  })
+
+  it('is blank with no profile', () => {
+    expect(startingAnswers(null, null)).toEqual(emptyAnswers())
+  })
+})
+
+describe('"Here\'s what we understood"', () => {
+  const after = [...CATS, cat('tech', 'industry', 'Technology'), cat('dm', 'industry', 'Digital Marketing')]
+  const stored = () => toStoredReading(read(GOOD), after)
+
+  it('names categories by label, following merges', () => {
+    const s = readingSummary(stored(), after)
+    const meet = s.find(x => x.title === "Who you'd like to meet")
+    expect(meet?.lines).toContain('Introductions from: Digital Assets / Crypto, Sales')
+    expect(s.find(x => x.title === 'Your business')?.lines).toContain('Filed under: Technology, Digital Marketing, Founder / Owner / CEO')
+  })
+
+  it('says golf habits in words', () => {
+    const golf = readingSummary(stored(), after).find(x => x.title === 'Your golf')?.lines ?? []
+    expect(golf).toEqual(expect.arrayContaining(['Handicap about 4', 'You play fast', "You're casual about the rules", 'You drink on the course']))
+  })
+
+  it('reads an age request back to the member', () => {
+    const lines = readingSummary(stored(), after).find(x => x.title === "Who you'd rather play with")?.lines
+    expect(lines).toContain('You asked to play with people around your age')
+  })
+
+  it('never shows the sensitive mentions, and leaves out empty sections', () => {
+    const r = { ...stored(), sensitive_mentions: ['mentions religion'], personal: '' }
+    const s = readingSummary(r, after)
+    expect(JSON.stringify(s)).not.toContain('religion')
+    expect(s.find(x => x.title === 'About you')).toBeUndefined()
+    expect(s.find(x => x.title === 'Deal-breakers')?.lines).toEqual(['totally unserious players'])
   })
 })

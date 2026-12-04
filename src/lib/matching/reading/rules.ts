@@ -260,7 +260,7 @@ Rules:
 - dealbreakers: things they say they won't accept in a playing partner, in their own terms, short. soft_preferences: things they'd rather have or avoid but don't rule out.
 - sensitive_mentions: anything they wrote about nationality, religion, ethnicity, race, disability or sexual orientation, quoted briefly. These are never used for matching; the admin is shown them. Don't repeat them anywhere else.
 - uncertain: anything you had to guess at, or that reads ambiguously.
-- Summaries are one or two plain sentences, in the third person, without the member's name.
+- Summaries, notes and list items are short plain phrases without pronouns or the member's name ("Helps companies cut labor costs", "Walking on their line"): both the member and the admin read them.
 
 Industries: ${activeLabels(categories, 'industry').join('; ')}
 Roles: ${activeLabels(categories, 'role').join('; ')}`
@@ -409,3 +409,15 @@ export function toStoredReading(r: RawReading, categories: readonly Category[]):
   })
   return { ...r, own: store(r.own), wants: store(r.wants) }
 }
+
+// ---- Which answers are required ------------------------------
+
+/**
+ * The answers a member must give to turn Curated Introductions on: their
+ * business and golf, and who they'd like to meet and play with. The two
+ * "person" answers are welcome but optional. Greg asked for the golf answer
+ * to be required (2026-11-25); the rest is a default (docs/decisions.md).
+ */
+export const REQUIRED_ANSWERS: readonly AnswerKey[] = ['about_business', 'about_golfer', 'want_business', 'want_golfer']
+
+export const missingAnswers = (a: Answers): AnswerKey[] => REQUIRED_ANSWERS.filter(k => !a[k].trim())

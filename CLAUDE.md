@@ -435,7 +435,10 @@ full write-up. Members call it **Curated Introductions**; the code still says
 fit a member, and the admin chooses who to recommend, with a note.
 
 - **Optional, switched on from More** (`/more/match-profile`, "Curated
-  Introductions"): one switch, **Turn on Curated Introductions**, and the
+  Introductions"). **Since Phase 3 piece 2 (2026-12-03) the screen asks six
+  written answers instead of the checkboxes below** (see the Phase 3 bullet);
+  the checkbox answers stay stored and the matching reads them until piece 3.
+  What follows describes the checkbox survey: one switch, **Turn on Curated Introductions**, and the
   survey under it while it's on, in two steps (`MatchSurveyForm`: **Describe
   Yourself**, then **Describe Your Ideal Match**, with step indicators, Back /
   Continue, and Submit on the last; one answers state, so nothing is lost
@@ -531,6 +534,19 @@ fit a member, and the admin chooses who to recommend, with a note.
   `canonicalId`). Gender and age **requests** are recognised by the AI and
   applied by rules against private gender / date of birth (piece 3); the AI
   never weighs them. Answers reach Claude without name, email or phone.
+  **Piece 2 (the member screens)**: `/more/match-profile` shows
+  `WrittenAnswersForm` (six answers in the same two steps; required are
+  business and golf, both ways — `REQUIRED_ANSWERS`; the two "person" answers
+  are optional) started from the profile's three summaries (`startingAnswers`
+  in `reading/summary.ts`). `PUT /api/match-survey { answers }` saves and turns
+  it on (writing only `open_to_suggestions` / `completed_at`, so old checkbox
+  answers in the row stay); the page then calls `POST
+  /api/match-survey/reading` (`maxDuration` 150), which reads and returns
+  **Here's what we understood** (`readingSummary`: plain sentences; never the
+  sensitive mentions). Opening the page with a reading pending or failed asks
+  again. `MatchSurveyForm` and the checkbox `PUT` are gone. **Release pieces 2
+  and 3 together**: until piece 3, a member with only written answers fails
+  the checkbox filters and never appears on the admin's candidate list.
 
 ### Business dashboard (/insights, 2026-12-02)
 

@@ -112,6 +112,14 @@ notification and the queue are unchanged from Phase 1.
   correctly, used the new "Cost-Reduction / Operations Consulting" industry,
   and cost about 4 cents. Nothing a member or admin can see yet. The migration
   `20261203000001` must be applied before piece 2 ships.
+- **Piece 2, built 3 Dec 2026 (not released).** More → Curated Introductions
+  now asks the six written answers, started from the profile summaries, then
+  shows "Here's what we understood" with **Edit my answers**. Required: your
+  business, your golf, who you'd like to meet in business, and the golfers
+  you'd like to play with; the two "person" answers are optional. If gender or
+  date of birth is missing, the member is pointed to their profile. **Pieces 2
+  and 3 must go to production together**: until piece 3, someone who only
+  wrote answers can't appear on the admin's list.
 
 ## How I'd build it (small pieces, staging first)
 

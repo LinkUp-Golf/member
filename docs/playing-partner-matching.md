@@ -15,8 +15,8 @@ Members who turn on Curated Introductions are introduced to someone new to play 
 | Questions, options, validation | `src/lib/matching/survey.ts` |
 | Filters, score, chips, note (pure) | `src/lib/matching/rules.ts` |
 | Loading the pool and history | `src/lib/matching/candidates.ts`, `src/lib/matching/queue.ts` |
-| Survey API | `GET` / `PUT` / `PATCH /api/match-survey` |
-| The switch and the survey | `src/app/(app)/more/match-profile/page.tsx`, `src/components/matching/MatchSurveyForm.tsx` |
+| Survey API | `GET` / `PUT` / `PATCH /api/match-survey`, `POST /api/match-survey/reading` |
+| The switch and the survey | `src/app/(app)/more/match-profile/page.tsx`, `src/components/matching/WrittenAnswersForm.tsx` (written answers since Phase 3; the checkbox form was removed) |
 | Admin screen | `src/app/(admin)/admin/matching/page.tsx`, `GET /api/admin/matching`, `GET` / `POST /api/admin/matching/[memberId]` |
 | Member view | `src/hooks/useRecommendations.ts` (one fetch shared by everything below), `src/components/matching/RecommendedPartners.tsx`, `SuggestedTag.tsx`, `SuggestedPlayerPicker.tsx`, `GET /api/recommendations`, `POST /api/recommendations/[id]/dismiss` |
 | Schema | `supabase/migrations/20261104000002_partner_matching.sql`, `20261112000002_curated_introductions.sql` |
