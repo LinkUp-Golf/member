@@ -555,7 +555,20 @@ fit a member, and the admin chooses who to recommend, with a note.
   otherwise. Something a request needs that the other member hasn't said
   doesn't rule them out: it comes back as `unchecked` (with `flags` for
   wording the AI couldn't place) and the admin list shows it as a "Check:"
-  line. **Release pieces 2 and 3 together** (migration `20261203000001` first).
+  line. **Piece 4 (the admin screen)**: each candidate has **Compare their
+  words** (`PairCompare`, `GET /api/admin/matching/[memberId]/pair/[otherId]`):
+  both members' six answers side by side, or their profile summaries where
+  they've written none (marked). **Ask AI** (`POST` on the same route,
+  `reading/pair.ts` pure + `pair-store.ts`) asks Claude for introduce / maybe /
+  skip, business, golf, clashes and a note; sent without names, gender, age,
+  gender/age requests or sensitive mentions, and told never to weigh protected
+  traits. Kept in `match_pair_views` (`20261203000002`, RLS on, no policies,
+  one row per pair in id order) against both members' answers hash, and marked
+  out of date when either changes. **Admin → Curated Introductions →
+  Industries & roles** (`/admin/matching/categories`,
+  `/api/admin/matching/categories`) lists both lists with member counts, new
+  ones first, **Merge** and **Undo**. **Release pieces 2–4 together**
+  (migrations `20261203000001` and `20261203000002` first).
 
 ### Business dashboard (/insights, 2026-12-02)
 

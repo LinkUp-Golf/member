@@ -259,7 +259,7 @@ export const READING_SCHEMA = {
 } as const
 
 /** Strips anything that looks like one of our own tags, so an answer can't close its box early. */
-const stripTags = (s: string) => s.replace(/<\/?[a-z_]+\s*>/gi, '')
+export const stripTags = (s: string) => s.replace(/<\/?[a-z_]+\s*>/gi, '')
 
 export function readingSystemPrompt(categories: readonly Category[]): string {
   return `You read one member's answers to a golf-and-business networking club's introduction survey and turn them into a private profile for the club's admin, who decides every introduction by hand.

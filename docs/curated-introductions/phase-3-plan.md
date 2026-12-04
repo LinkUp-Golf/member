@@ -128,6 +128,14 @@ notification and the queue are unchanged from Phase 1.
   vanishing. Members who still have only the old ticked answers are read in
   the same terms, so old and new can be matched together. Checked on staging:
   the test account got 46 candidates and 18 were ruled out.
+- **Piece 4, built 3 Dec 2026 (not released).** On each candidate, **Compare
+  their words** shows both members' answers side by side (or their profile
+  summaries, marked, if they haven't written any), and **Ask AI** gives the
+  AI's view: introduce / maybe / skip, why, and any clash, quoted. The answer
+  is kept until either member changes their words. **Industries & roles**
+  (a button at the top of the screen) lists the categories with how many
+  members use each, new ones first, with Merge and Undo. Needs the migration
+  `20261203000002`.
 
 ## How I'd build it (small pieces, staging first)
 

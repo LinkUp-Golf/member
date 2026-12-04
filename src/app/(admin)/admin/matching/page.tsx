@@ -12,9 +12,11 @@
 // players who fit as the page scrolls.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Search } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Search } from 'lucide-react'
+import Link from 'next/link'
 import { AdminCard, AdminPageHeader, Badge } from '@/components/admin/AdminUI'
 import { ContentLoader, Spinner } from '@/components/ui/Loading'
+import PairCompare from '@/components/admin/matching/PairCompare'
 import { cn } from '@/lib/utils'
 import {
   MATCHING_PAGE_SIZE,
@@ -306,6 +308,7 @@ function MemberSummaryCard({ member }: { member: MatchSummary }) {
 
 function CandidateRow({
   candidate: c,
+  memberId,
   memberFirstName,
   note,
   picked,
@@ -314,6 +317,7 @@ function CandidateRow({
   onNote,
 }: {
   candidate: Candidate
+  memberId: string
   memberFirstName: string
   note: string | undefined
   picked: boolean
@@ -324,6 +328,7 @@ function CandidateRow({
   // Sent already, one way or the other: shown ticked so it reads as done,
   // and disabled so it can't be sent twice.
   const locked = Boolean(c.recommendedAt || c.suggestedAt)
+  const [comparing, setComparing] = useState(false)
   const lockedNote = c.recommendedAt
     ? `Recommended to ${memberFirstName} on ${shortDate(c.recommendedAt)}`
     : c.suggestedAt
@@ -364,6 +369,18 @@ function CandidateRow({
           )}
         </div>
       </label>
+      <div className="mt-2 ml-7">
+        <button
+          type="button"
+          onClick={() => setComparing(v => !v)}
+          aria-expanded={comparing}
+          className="inline-flex items-center gap-1 text-xs font-medium text-green-800 hover:underline"
+        >
+          {comparing ? 'Hide their words' : 'Compare their words'}
+          <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', comparing && 'rotate-180')} aria-hidden />
+        </button>
+        {comparing && <div className="mt-3"><PairCompare memberId={memberId} otherId={c.id} /></div>}
+      </div>
       {picked && (
         <div className="mt-3 ml-7">
           <label htmlFor={`note-${c.id}`} className="text-xs text-gray-500">Internal note on why (optional; members never see it)</label>
@@ -523,6 +540,7 @@ function MemberMatching({ memberId, onSent }: { memberId: string; onSent: () => 
                   <CandidateRow
                     key={c.id}
                     candidate={c}
+                    memberId={memberId}
                     memberFirstName={memberFirstName}
                     note={picks.get(c.id)}
                     picked={picks.has(c.id)}
@@ -587,6 +605,7 @@ export default function MatchingPage() {
       <AdminPageHeader
         title="Curated Introductions"
         description="Pick a member, choose who they should play with, and send it. Golf preferences are applied before anyone is listed."
+        action={<Link href="/admin/matching/categories" className="btn btn-outline btn-sm">Industries &amp; roles</Link>}
       />
       <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] items-start">
         {/* Sticky on wide screens, so the queue stays put while a long list

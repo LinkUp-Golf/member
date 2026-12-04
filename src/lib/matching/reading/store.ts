@@ -70,6 +70,12 @@ export async function mergeCategory(admin: AdminClient, fromId: string, intoId: 
   return error ? { ok: false, reason: error.message } : { ok: true }
 }
 
+/** Undoes a merge: the category stands on its own again. */
+export async function unmergeCategory(admin: AdminClient, id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const { error } = await admin.from('match_categories').update({ merged_into: null }).eq('id', id)
+  return error ? { ok: false, reason: error.message } : { ok: true }
+}
+
 // ---- Answers and reading -------------------------------------
 
 export interface ReadingRow {
