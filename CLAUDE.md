@@ -431,11 +431,14 @@ file documents which is which.
 
 Admin-led, no AI, nothing automatic — `docs/playing-partner-matching.md` is the
 full write-up. Members call it **Curated Introductions**; the code still says
-"match". An admin opens **Admin → Matchmaking**, the app lists the players who
+"match". An admin opens **Admin → Curated Introductions**, the app lists the players who
 fit a member, and the admin chooses who to recommend, with a note.
 
 - **Optional, switched on from More** (`/more/match-profile`, "Curated
-  Introductions"): one switch, **Turn on Curated Introductions**, and the
+  Introductions"). **Since Phase 3 piece 2 (2026-12-03) the screen asks six
+  written answers instead of the checkboxes below** (see the Phase 3 bullet);
+  the checkbox answers stay stored and the matching reads them until piece 3.
+  What follows describes the checkbox survey: one switch, **Turn on Curated Introductions**, and the
   survey under it while it's on, in two steps (`MatchSurveyForm`: **Describe
   Yourself**, then **Describe Your Ideal Match**, with step indicators, Back /
   Continue, and Submit on the last; one answers state, so nothing is lost
@@ -515,6 +518,58 @@ fit a member, and the admin chooses who to recommend, with a note.
   the candidate list excludes everyone in it, and the member profile's
   `hasPlayedWith` badge now reads it (it read `play_history`, which nothing
   writes).
+- **Phase 3 (2026-12-03, in progress; `docs/curated-introductions/phase-3-plan.md`)**:
+  six written answers, read by Claude into a private profile. Piece 1 is built
+  and nothing uses it yet: `src/lib/matching/reading/` — `rules.ts` (pure,
+  tested in `match-reading.test.ts`: the six prompts, validation, hashing, the
+  prompt and JSON schema, checking the AI's answer, filing labels under
+  categories), `ask.ts` (one `claude-opus-5-5` call, structured output,
+  server-side refusal fallback), `store.ts` (`saveAnswers`, `readMember`,
+  `mergeCategory`). Tables `member_match_readings` and `match_categories`
+  (`20261203000001`, RLS on, no policies). A member is read only when their
+  answers changed (`answers_hash` vs `read_hash`); a failed reading is kept as
+  `failed` and retried on the next save, and never fails the member. Industries
+  and roles grow: a label the AI names that isn't listed is added (at most 3
+  per reading); an admin merges near-duplicates (`merged_into`, followed by
+  `canonicalId`). Gender and age **requests** are recognised by the AI and
+  applied by rules against private gender / date of birth (piece 3); the AI
+  never weighs them. Answers reach Claude without name, email or phone.
+  **Piece 2 (the member screens)**: `/more/match-profile` shows
+  `WrittenAnswersForm` (five answers in the same two steps — step 2 was cut
+  from three to two on 2026-12-03, `want_person` retired; required are
+  business and golf, both ways — `REQUIRED_ANSWERS`; "You, as a person" is
+  optional) started from the profile's three summaries (`startingAnswers`
+  in `reading/summary.ts`). `PUT /api/match-survey { answers }` saves and turns
+  it on (writing only `open_to_suggestions` / `completed_at`, so old checkbox
+  answers in the row stay); the page then calls `POST
+  /api/match-survey/reading` (`maxDuration` 150), which reads and returns
+  **Here's what we understood** (`readingSummary`: plain sentences; never the
+  sensitive mentions). Opening the page with a reading pending or failed asks
+  again. `MatchSurveyForm` and the checkbox `PUT` are gone. **Piece 3 (the
+  matching)**: `reading/fit.ts` (pure, tested in `match-fit.test.ts`) turns a
+  member's current reading (`read_hash = answers_hash`) — or, failing that,
+  their old ticked answers — into one `MatchFacts` shape; `mutualRequests`
+  filters both ways (gender and age against the private fields, `rules_out`
+  against habits / pace / rules / attitude, the old skill and attitude
+  preferences) and `pairFit` scores. `buildCandidateList` uses it whenever
+  either member has a current reading, and the old `mutualFit` / `pairScore`
+  otherwise. Something a request needs that the other member hasn't said
+  doesn't rule them out: it comes back as `unchecked` (with `flags` for
+  wording the AI couldn't place) and the admin list shows it as a "Check:"
+  line. **Piece 4 (the admin screen)**: each candidate has **Compare their
+  words** (`PairCompare`, `GET /api/admin/matching/[memberId]/pair/[otherId]`):
+  both members' answers side by side, or their profile summaries where
+  they've written none (marked). **Ask AI** (`POST` on the same route,
+  `reading/pair.ts` pure + `pair-store.ts`) asks Claude for introduce / maybe /
+  skip, business, golf, clashes and a note; sent without names, gender, age,
+  gender/age requests or sensitive mentions, and told never to weigh protected
+  traits. Kept in `match_pair_views` (`20261203000002`, RLS on, no policies,
+  one row per pair in id order) against both members' answers hash, and marked
+  out of date when either changes. **Admin → Curated Introductions →
+  Industries & roles** (`/admin/matching/categories`,
+  `/api/admin/matching/categories`) lists both lists with member counts, new
+  ones first, **Merge** and **Undo**. **Release pieces 2–4 together**
+  (migrations `20261203000001` and `20261203000002` first).
 
 ### Business dashboard (/insights, 2026-12-02)
 

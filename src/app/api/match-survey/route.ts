@@ -1,163 +1,144 @@
 export const dynamic = 'force-dynamic'
 
-// GET   /api/match-survey — the member's Curated Introductions answers, whether
-//   they can use it at all (`eligible`), whether they've answered it
-//   (`completed`), and whether it's on (`enabled`).
-// PUT   /api/match-survey — the whole survey; saving it turns Curated
-//   Introductions on. Pick-lists go to member_match_profiles, what they offer
-//   and seek back to member_profiles.
+// GET   /api/match-survey — whether the member can use Curated Introductions
+//   (`eligible`), whether they've turned it on before (`completed`) and now
+//   (`enabled`), their five written answers (started from the profile's
+//   summaries if they haven't written any), what the AI understood from them
+//   (`reading`), and which private details their profile is missing.
+// PUT   /api/match-survey — { answers }: saves the five written answers and
+//   turns Curated Introductions on. Fast: the AI reads them afterwards, when
+//   the page calls POST /api/match-survey/reading.
 // PATCH /api/match-survey — { enabled }: the "Turn on Curated Introductions"
-//   switch, for a member who has already answered. Off takes them out of other
-//   members' lists and stops introductions to them; their answers are kept.
+//   switch, for a member who has already turned it on once. Off takes them out
+//   of other members' lists and stops introductions to them; answers are kept.
 //
-// Service role throughout: member_match_profiles has RLS on and no policies,
-// since gender, habits and preferences must never be readable by another
-// member. The member id always comes from the session.
+// Phase 3 (docs/curated-introductions/phase-3-plan.md): the checkbox survey
+// is gone from the screen. Its stored answers stay in member_match_profiles
+// and the matching still reads them until piece 3 reads the written ones.
+//
+// Service role throughout: member_match_profiles and member_match_readings
+// have RLS on and no policies. The member id always comes from the session.
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { getCache } from '@/lib/cache'
-import { MEMBER_DETAIL_NS, memberDetailKey } from '@/lib/cache/keys'
 import { hasMembershipTag } from '@/lib/ghl/tags'
 import { logActivity } from '@/lib/activity/log'
 import { logger } from '@/lib/logger'
-import { eligibleForIntroductions, roleFromTitle, toMatchProfile, toMatchRow, validateSurvey } from '@/lib/matching/survey'
-import { skillFromHandicap } from '@/lib/matching/rules'
-import { GhlProfileSyncError, pushGenderToGhl } from '@/lib/sync/profile.push'
+import { eligibleForIntroductions, toMatchProfile } from '@/lib/matching/survey'
+import { ANSWER_PROMPTS, missingAnswers, validateAnswers } from '@/lib/matching/reading/rules'
+import { loadCategories, loadReading, saveAnswers } from '@/lib/matching/reading/store'
+import { readingSummary, startingAnswers } from '@/lib/matching/reading/summary'
 import type { AuthContext } from '@/lib/auth/types'
+
+/** Which private details (on More → Profile) the member hasn't given. "Prefer not to say" counts as given. */
+function missingPrivate(row: Record<string, unknown> | null): string[] {
+  const out: string[] = []
+  if (!row?.gender) out.push('gender')
+  if (!row?.date_of_birth && row?.dob_prefer_not !== true) out.push('date of birth')
+  return out
+}
 
 // Guests are let through so the page gets an answer ("not eligible") rather
 // than a 403 it would have to interpret.
 export const GET = withAuth(async (_req: NextRequest, ctx: AuthContext) => {
   const admin = createAdminClient()
-  const [memberRes, profileRes, matchRes] = await Promise.all([
-    admin.from('members').select('home_course_id, membership_status, ghl_tags').eq('id', ctx.userId).maybeSingle(),
-    admin
-      .from('member_profiles')
-      .select('value_offered, value_sought, industry_category, role_title, handicap_index')
-      .eq('id', ctx.userId)
-      .maybeSingle(),
-    admin.from('member_match_profiles').select('*').eq('member_id', ctx.userId).maybeSingle(),
-  ])
+  try {
+    const [memberRes, profileRes, matchRes, reading] = await Promise.all([
+      admin.from('members').select('home_course_id, membership_status, ghl_tags').eq('id', ctx.userId).maybeSingle(),
+      admin
+        .from('member_profiles')
+        .select('business_description, non_golf_hobbies, golfer_description')
+        .eq('id', ctx.userId)
+        .maybeSingle(),
+      admin.from('member_match_profiles').select('*').eq('member_id', ctx.userId).maybeSingle(),
+      loadReading(admin, ctx.userId),
+    ])
+    if (memberRes.error || matchRes.error) throw new Error(memberRes.error?.message ?? matchRes.error?.message)
 
-  if (memberRes.error || matchRes.error) {
+    const member = memberRes.data
+    const match = toMatchProfile(matchRes.data)
+    const eligible = member
+      ? eligibleForIntroductions({
+          home_course_id: member.home_course_id,
+          membership_status: member.membership_status,
+          hasMembership: hasMembershipTag(member.ghl_tags ?? []),
+        })
+      : false
+    const completed = Boolean(match.completed_at)
+    const current = reading && reading.read_hash === reading.answers_hash ? reading.reading : null
+    const summary = current ? readingSummary(current, await loadCategories(admin)) : null
+
+    return NextResponse.json({
+      eligible,
+      completed,
+      enabled: completed && match.open_to_suggestions,
+      answers: startingAnswers(reading?.answers ?? null, profileRes.data),
+      saved: Boolean(reading),
+      reading: {
+        status: !reading ? 'none' : current ? 'read' : reading.status,
+        summary,
+        readAt: current ? reading?.read_at ?? null : null,
+      },
+      missingPrivate: missingPrivate(matchRes.data),
+    })
+  } catch (err) {
     logger.error('Match survey read failed', {
       action: 'match_survey.read',
-      errorMessage: memberRes.error?.message ?? matchRes.error?.message,
+      errorMessage: err instanceof Error ? err.message : String(err),
     })
     return NextResponse.json({ error: 'Could not load your answers.' }, { status: 500 })
   }
-
-  const member = memberRes.data
-  const match = toMatchProfile(matchRes.data)
-  const eligible = member
-    ? eligibleForIntroductions({
-        home_course_id: member.home_course_id,
-        membership_status: member.membership_status,
-        hasMembership: hasMembershipTag(member.ghl_tags ?? []),
-      })
-    : false
-  const completed = Boolean(match.completed_at)
-
-  // Pre-filled from the profile until the survey has its own answer, so a
-  // member isn't asked again for what they've already told us. Each guess is
-  // shown selected and can be changed.
-  const profile = profileRes.data
-  const profileIndustry = profile?.industry_category ?? null
-  const hasIndustry = Boolean(match.industry || match.industry_other)
-  const handicap = typeof profile?.handicap_index === 'number' ? profile.handicap_index : null
-  const answers = {
-    ...match,
-    industry: hasIndustry ? match.industry : toMatchProfile({ industry: profileIndustry }).industry,
-    role: match.role
-      ?? (profileIndustry === 'Business Owner / Founder' ? 'founder' : roleFromTitle(profile?.role_title)),
-    // What the matching already reads for a member with no answer (skillOf).
-    skill: match.skill ?? (handicap !== null ? skillFromHandicap(handicap) : null),
-    value_offered: profile?.value_offered ?? null,
-    value_sought: profile?.value_sought ?? null,
-  }
-
-  return NextResponse.json({
-    eligible,
-    completed,
-    enabled: completed && match.open_to_suggestions,
-    answers,
-  })
 }, { allowGuests: true })
 
 export const PUT = withAuth(async (req: NextRequest, ctx: AuthContext) => {
-  const body = await req.json().catch(() => null)
-  const result = validateSurvey(body)
-  if (!result.valid || !result.match || !result.profile) {
-    return NextResponse.json({ error: result.errors[0], errors: result.errors }, { status: 400 })
+  const body = await req.json().catch(() => null) as { answers?: unknown } | null
+  const { valid, errors, answers } = validateAnswers(body?.answers)
+  if (!valid) return NextResponse.json({ error: errors[0], errors }, { status: 400 })
+  const missing = missingAnswers(answers)
+  if (missing.length) {
+    const labels = missing.map(k => ANSWER_PROMPTS.find(p => p.key === k)?.label ?? k)
+    return NextResponse.json({ error: `Please answer: ${labels.join('; ')}.`, missing }, { status: 400 })
   }
 
   const admin = createAdminClient()
-  const { data: existing, error: readError } = await admin
-    .from('member_match_profiles')
-    .select('completed_at, gender')
-    .eq('member_id', ctx.userId)
-    .maybeSingle()
-  if (readError) {
+  const saved = await saveAnswers(admin, ctx.userId, answers)
+  if (!saved.ok) {
+    logger.error('Match answers save failed', { action: 'match_survey.save', errorMessage: saved.errors[0] })
     return NextResponse.json({ error: 'Could not save your answers. Please try again.' }, { status: 500 })
   }
 
-  // Gender is held in GoHighLevel too, as a gender-* tag. A change is written
-  // there first, and the save refused if it can't be (see profile.push.ts).
-  const nextGender = result.match.gender ?? null
-  if (nextGender !== ((existing?.gender as string | null | undefined) ?? null)) {
-    if (ctx.ghlContactId) {
-      try {
-        await pushGenderToGhl(ctx.ghlContactId, nextGender)
-      } catch (err) {
-        if (!(err instanceof GhlProfileSyncError)) throw err
-        return NextResponse.json(
-          { error: "Your answers couldn't be saved just now. Nothing was changed — please try again in a minute." },
-          { status: 502 },
-        )
-      }
-    }
+  const { data: existing, error: readError } = await admin
+    .from('member_match_profiles')
+    .select('completed_at')
+    .eq('member_id', ctx.userId)
+    .maybeSingle()
+  if (readError) {
+    return NextResponse.json({ error: 'Your answers were saved, but Curated Introductions could not be turned on. Please try again.' }, { status: 500 })
   }
 
+  // Saving turns it on. The first time is the one the admin queue orders by;
+  // later edits don't send a member back to the front of it. Only these
+  // columns are written, so the old checkbox answers in the row are kept.
   const now = new Date().toISOString()
-  // The first submission is the one the queue orders by; later edits don't
-  // send a member back to the front of it.
-  const completedAt = existing?.completed_at ?? now
-
+  const completedAt = (existing?.completed_at as string | null | undefined) ?? now
   const { error: matchError } = await admin.from('member_match_profiles').upsert({
     member_id: ctx.userId,
-    ...toMatchRow(result.match),
+    open_to_suggestions: true,
     completed_at: completedAt,
     updated_at: now,
   }, { onConflict: 'member_id' })
   if (matchError) {
-    logger.error('Match survey save failed', { action: 'match_survey.save', errorMessage: matchError.message })
-    return NextResponse.json({ error: 'Could not save your answers. Please try again.' }, { status: 500 })
+    logger.error('Curated Introductions switch-on failed', { action: 'match_survey.save', errorMessage: matchError.message })
+    return NextResponse.json({ error: 'Your answers were saved, but Curated Introductions could not be turned on. Please try again.' }, { status: 500 })
   }
-
-  const { error: profileError } = await admin
-    .from('member_profiles')
-    .update({ ...result.profile, updated_at: now })
-    .eq('id', ctx.userId)
-  if (profileError) {
-    // The survey half is saved; the profile text is what didn't land, and the
-    // member can see it on their profile.
-    logger.warn('Match survey profile fields not saved', {
-      action: 'match_survey.profile',
-      errorMessage: profileError.message,
-    })
-  }
-
-  // Other members see what they offer and seek on their profile.
-  await getCache(MEMBER_DETAIL_NS).delete(memberDetailKey(ctx.userId)).catch(() => {})
 
   if (!existing?.completed_at) {
     void logActivity({ memberId: ctx.memberId, action: 'match_survey_completed', courseId: ctx.homeCourseId })
   }
 
-  return NextResponse.json({ completed: true, completedAt, enabled: result.match.open_to_suggestions })
+  return NextResponse.json({ completed: true, completedAt, enabled: true, changed: saved.changed })
 })
 
 export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
@@ -178,7 +159,7 @@ export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     return NextResponse.json({ error: 'Could not change that. Please try again.' }, { status: 500 })
   }
   if (!data || data.length === 0) {
-    // Nothing answered yet: turning it on is saving the survey.
+    // Nothing answered yet: turning it on is saving the answers.
     return NextResponse.json({ error: 'Answer the questions below to turn on Curated Introductions.' }, { status: 409 })
   }
   return NextResponse.json({ enabled: data[0]?.open_to_suggestions === true })

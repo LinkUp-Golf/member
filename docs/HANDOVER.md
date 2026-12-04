@@ -26,7 +26,7 @@ Who uses it:
 | **Guests** | Brought onto a round by a member; the app creates their GHL contact with the `member-guest` tag | Sign in, answer their invitation, see their rounds |
 | **Hosts** | Members approved through "Become a Host" | Post and run their own calendar events (`/host/events`); mark attendance and upload proof photos for old rounds, earn credit |
 | **Referral partners** | Approved partners | Submit referrals, track conversions, earn monthly commission paid as credit (`/partner`) |
-| **Admins** | `members.is_admin = true` | Everything under `/admin`: bookings, courses, members, hosts, partners, announcements, moderation, matchmaking, analytics, credits, reviews |
+| **Admins** | `members.is_admin = true` | Everything under `/admin`: bookings, courses, members, hosts, partners, announcements, moderation, Curated Introductions, analytics, credits, reviews |
 
 The main flows, each with its own section in `CLAUDE.md`:
 
@@ -34,7 +34,7 @@ The main flows, each with its own section in `CLAUDE.md`:
 - **Late cancellations.** These are invoiced through Stripe: free up to 2 days before, 50% the day before, 100% on the day.
 - **Credit wallet.** Hosts and partners earn credit. It's spent as single-use GHL coupon codes at the venue's checkout.
 - **Notifications.** Every notification goes out as a Web Push and an email (Resend).
-- **Curated Introductions.** An optional survey. Admins hand-pick introductions on Admin → Matchmaking.
+- **Curated Introductions.** An optional survey. Admins hand-pick introductions on Admin → Curated Introductions.
 
 ## 2. Where it runs
 

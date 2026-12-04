@@ -5,7 +5,7 @@ Members who turn on Curated Introductions are introduced to someone new to play 
 | Part | What it is |
 | --- | --- |
 | Survey | Optional. **More → Curated Introductions** has one switch, *Turn on Curated Introductions*, and the questions under it. Saving them turns it on. |
-| Admin matching | **Admin → Matchmaking.** Pick a member, see the players who fit them ranked by the answers, choose, add a note on why, send. |
+| Admin matching | **Admin → Curated Introductions.** Pick a member, see the players who fit them ranked by the answers, choose, add a note on why, send. |
 | Member view | A push and an email, then **Recommended for you** at the top of Members and on Home, a **Suggested** tag in the member list, and a **Suggested** tab when adding a player to a round. The recommended player is told too. |
 
 ## Where it lives
@@ -15,8 +15,8 @@ Members who turn on Curated Introductions are introduced to someone new to play 
 | Questions, options, validation | `src/lib/matching/survey.ts` |
 | Filters, score, chips, note (pure) | `src/lib/matching/rules.ts` |
 | Loading the pool and history | `src/lib/matching/candidates.ts`, `src/lib/matching/queue.ts` |
-| Survey API | `GET` / `PUT` / `PATCH /api/match-survey` |
-| The switch and the survey | `src/app/(app)/more/match-profile/page.tsx`, `src/components/matching/MatchSurveyForm.tsx` |
+| Survey API | `GET` / `PUT` / `PATCH /api/match-survey`, `POST /api/match-survey/reading` |
+| The switch and the survey | `src/app/(app)/more/match-profile/page.tsx`, `src/components/matching/WrittenAnswersForm.tsx` (written answers since Phase 3; the checkbox form was removed) |
 | Admin screen | `src/app/(admin)/admin/matching/page.tsx`, `GET /api/admin/matching`, `GET` / `POST /api/admin/matching/[memberId]` |
 | Member view | `src/hooks/useRecommendations.ts` (one fetch shared by everything below), `src/components/matching/RecommendedPartners.tsx`, `SuggestedTag.tsx`, `SuggestedPlayerPicker.tsx`, `GET /api/recommendations`, `POST /api/recommendations/[id]/dismiss` |
 | Schema | `supabase/migrations/20261104000002_partner_matching.sql`, `20261112000002_curated_introductions.sql` |
@@ -98,7 +98,7 @@ Pick-lists go to `member_match_profiles`: RLS on, no policies, read only through
 
 ## 2. Admin matching
 
-**Admin → Matchmaking** has two panes.
+**Admin → Curated Introductions** has two panes.
 
 **The queue** lists members with Curated Introductions on and no recommendation in the last 30 days, newest survey first. Any member can also be found by name or email. The queue card is sized to the screen and scrolls inside itself; it loads 20 at a time and fetches more as it scrolls, as does the list of players who fit.
 

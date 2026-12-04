@@ -28,7 +28,7 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: s
     items: [
       { href: '/admin/communities',      label: 'Communities',        icon: '▪' },
       { href: '/admin/members',          label: 'Members',            icon: '▪' },
-      { href: '/admin/matching',         label: 'Matchmaking',        icon: '▪' },
+      { href: '/admin/matching',         label: 'Curated Introductions', icon: '▪' },
       { href: '/admin/events',           label: 'Member Events',      icon: '▪', badge: true },
       { href: '/admin/referrals',        label: 'Referral Partners',  icon: '▪', badge: true },
       { href: '/admin/hosts',            label: 'Hosts',              icon: '▪', badge: true },
