@@ -506,6 +506,15 @@ export const PATCH = withAuth(
 
     // The lead host (20261206000001) must be an active host approved at this
     // venue, so the default host of its events is someone who may host there.
+    // Which community the venue is in (Admin → Communities moves it).
+    if ('community_id' in body) {
+      const community = typeof body.community_id === 'string' ? body.community_id.trim() : ''
+      if (community) {
+        const { data: exists } = await admin.from('communities').select('id').eq('id', community).maybeSingle()
+        if (!exists) return NextResponse.json({ error: 'That community no longer exists.' }, { status: 400 })
+      }
+      updates.community_id = community || null
+    }
     if ('tee_sheet_synced' in updates) updates.tee_sheet_synced = updates.tee_sheet_synced === true
     if (updates.tee_sheet_synced === true) {
       // The sync (src/lib/tee-sheet/load.ts) reads one club's sheet.

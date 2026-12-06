@@ -24,6 +24,7 @@ import { addMonths, endOfMonth, format, startOfMonth } from 'date-fns'
 import AppShell from '@/components/layout/AppShell'
 import { MY_BOOKINGS_PATH } from '@/lib/constants'
 import CommunityFilter from '@/components/communities/CommunityFilter'
+import { inCommunity, useCommunity } from '@/hooks/useCommunity'
 import EventMonthGrid, { type EventDayVenue } from '@/components/calendar/EventMonthGrid'
 import { WhosPlayingList } from '@/components/calendar/EventFaces'
 import { buildVenueColours } from '@/components/calendar/venue-colours'
@@ -40,7 +41,7 @@ interface CalendarEvent {
   foursomes: number
   price: number | null
   notes: string | null
-  venue: { id: string; name: string; city: string | null; address: string | null }
+  venue: { id: string; name: string; city: string | null; address: string | null; community_id?: string | null }
   host_name: string | null
   slots_total: number
   slots_taken: number
@@ -94,6 +95,8 @@ export default function CalendarPage() {
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
   const [joining, setJoining] = useState<CalendarEvent | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  // One community at a time: the member's own unless they switch (useCommunity).
+  const community = useCommunity()
 
   // One month at a time, never before today (the API refuses the past anyway).
   const monthStart = iso(month)
@@ -118,17 +121,22 @@ export default function CalendarPage() {
 
   useEffect(() => { setLoading(true); void load() }, [load])
 
+  const communityEvents = useMemo(
+    () => events.filter(e => inCommunity(e.venue.community_id, community.selected, community.enabled)),
+    [events, community.selected, community.enabled],
+  )
+
   const venues = useMemo(() => {
-    const map = new Map(events.map(e => [e.venue.id, e.venue.name]))
+    const map = new Map(communityEvents.map(e => [e.venue.id, e.venue.name]))
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  }, [events])
+  }, [communityEvents])
 
   // Colours follow the venue list sorted by name, so filtering never re-colours.
   const colourByVenue = useMemo(() => buildVenueColours(venues.map(([id]) => id)), [venues])
 
   const shown = useMemo(() => {
     const q = who.trim().toLowerCase()
-    return events.filter(e => {
+    return communityEvents.filter(e => {
       if (mineOnly && !e.mine && !e.is_host) return false
       if (venue && e.venue.id !== venue) return false
       if (slots !== 'any' && e.slots_open < Number(slots)) return false
@@ -137,7 +145,7 @@ export default function CalendarPage() {
       if (q && !e.players.some(p => p.name.toLowerCase().includes(q))) return false
       return true
     })
-  }, [events, venue, slots, size, who, mineOnly])
+  }, [communityEvents, venue, slots, size, who, mineOnly])
 
   // The grid's days: one entry per venue per day, its events added up.
   const days = useMemo(() => {

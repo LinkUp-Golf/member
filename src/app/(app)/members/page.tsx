@@ -16,6 +16,7 @@ import { useRecommendations, type Recommendation } from "@/hooks/useRecommendati
 import { INDUSTRY_CATEGORIES } from "@/types";
 import type { MemberWithProfile } from "@/types";
 import CommunityFilter from "@/components/communities/CommunityFilter";
+import { useCommunity } from "@/hooks/useCommunity";
 
 const FILTER_ALL = "All";
 
@@ -34,14 +35,21 @@ export default function MembersPage() {
     [recommendations],
   );
 
+  // One community at a time: the member's own unless they switch (useCommunity).
+  const community = useCommunity();
+  const communityQuery = community.enabled && community.selected && community.selected !== community.home
+    ? `?community=${community.selected}`
+    : "";
+
   const loadMembers = useCallback(async () => {
-    const response = await apiClient.get<MemberWithProfile[]>("/api/members");
+    setLoading(true);
+    const response = await apiClient.get<MemberWithProfile[]>(`/api/members${communityQuery}`);
     if (!response.error && response.data) {
       setMembers(response.data);
       setFiltered(response.data);
     }
     setLoading(false);
-  }, []);
+  }, [communityQuery]);
 
   useEffect(() => {
     if (authLoading) return;
