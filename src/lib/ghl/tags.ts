@@ -53,8 +53,22 @@ export const COURSE_SLUGS = [...new Set(Object.values(COURSE_TAG_MAP))] as Cours
 // without a golf membership (they become a 'non_member' member row with no home
 // course). Someone can hold both a membership tag and a role tag.
 export const PARTNER_ROLE_TAG = 'referral-partner'
-export const HOST_ROLE_TAG = 'host'
-export const ROLE_ACCESS_TAGS = [PARTNER_ROLE_TAG, HOST_ROLE_TAG] as const
+
+// A host's tag names the community they host in (Greg, 2026-12-06): 'host-' and
+// the community's name, lower case, e.g. 'host-san diego'. A new community's
+// host tag is a new row here, as its membership tag is in COURSE_TAG_MAP and
+// COMMUNITY_BY_TAG. Value: the community's slug (communities.slug).
+export const HOST_COMMUNITY_TAGS: Record<string, string> = {
+  'host-san diego': 'san-diego',
+}
+/**
+ * The tag before 2026-12-06, which named no community. Still read while
+ * production converts to host-<community> (a host tagged only this way may be
+ * placed at any venue); remove it here once no contact carries it.
+ */
+export const LEGACY_HOST_TAG = 'host'
+export const HOST_ROLE_TAGS: string[] = [...Object.keys(HOST_COMMUNITY_TAGS), LEGACY_HOST_TAG]
+export const ROLE_ACCESS_TAGS: string[] = [PARTNER_ROLE_TAG, ...HOST_ROLE_TAGS]
 
 /** Every tag that lets someone into the app — course/membership tags plus roles. */
 export const ALL_LOGIN_TAGS = [...ALL_ACCESS_TAGS, ...ROLE_ACCESS_TAGS] as string[]
@@ -117,9 +131,20 @@ export function hasPartnerTag(tags: string[]): boolean {
   return holds(tags, PARTNER_ROLE_TAG)
 }
 
-/** Whether the person carries the host role tag. */
+/** Whether the person carries a host tag (any community's, or the old 'host'). */
 export function hasHostTag(tags: string[]): boolean {
-  return holds(tags, HOST_ROLE_TAG)
+  return HOST_ROLE_TAGS.some(tag => holds(tags, tag))
+}
+
+/**
+ * The communities (slugs) a host's tags name, sorted. Empty for someone with
+ * only the old 'host' tag, or none.
+ */
+export function hostCommunitySlugs(tags: string[]): string[] {
+  const held = new Set(tags.map(norm))
+  return [...new Set(
+    Object.entries(HOST_COMMUNITY_TAGS).filter(([tag]) => held.has(norm(tag))).map(([, slug]) => slug),
+  )].sort()
 }
 
 /**
@@ -128,7 +153,9 @@ export function hasHostTag(tags: string[]): boolean {
  * already signed in reaches the app at their next request.
  */
 export function roleTagsChanged(stored: string[], live: string[]): boolean {
-  return hasHostTag(stored) !== hasHostTag(live) || hasPartnerTag(stored) !== hasPartnerTag(live)
+  return hasHostTag(stored) !== hasHostTag(live)
+    || hostCommunitySlugs(stored).join() !== hostCommunitySlugs(live).join()
+    || hasPartnerTag(stored) !== hasPartnerTag(live)
 }
 
 /** Whether the person came in as a member's guest rather than as a member. */

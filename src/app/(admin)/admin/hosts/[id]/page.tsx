@@ -157,6 +157,7 @@ interface VenueChoice {
   city: string | null
   active?: boolean
   approval_status: string
+  community_id?: string | null
 }
 
 function VenuesCard({ hostId, onDone, onError }: {
@@ -168,6 +169,8 @@ function VenuesCard({ hostId, onDone, onError }: {
   const [saved, setSaved] = useState<string[]>([])
   const [picked, setPicked] = useState<string[]>([])
   const [unrestricted, setUnrestricted] = useState(false)
+  // From their GHL host tag (host-san diego); null: the old 'host' tag, no community.
+  const [communityNames, setCommunityNames] = useState<string[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -186,9 +189,13 @@ function VenuesCard({ hostId, onDone, onError }: {
         const granted = (mine.venues as VenueChoice[]).map(v => v.id)
         // What can be granted, as the route decides it, plus anything already
         // granted that no longer could be, so saving never drops it unseen.
+        // Only venues in the community their host tag names.
+        const inCommunity = (c: VenueChoice) =>
+          mine.community_ids == null || (mine.community_ids as string[]).includes(c.community_id ?? '')
         const list = (all.courses as VenueChoice[]).filter(c =>
-          granted.includes(c.id) || (c.active !== false && ['active', 'pending'].includes(c.approval_status)),
+          granted.includes(c.id) || (c.active !== false && ['active', 'pending'].includes(c.approval_status) && inCommunity(c)),
         )
+        setCommunityNames(mine.community_ids == null ? null : (mine.community_names as string[]))
         setVenues(list.sort((a, b) => a.name.localeCompare(b.name)))
         setSaved(granted)
         setPicked(granted)
@@ -233,6 +240,11 @@ function VenuesCard({ hostId, onDone, onError }: {
         <>
           <p className="text-xs text-gray-500 mb-3">
             They can be picked as the host of calendar events at these venues.
+            {communityNames === null
+              ? ' Their GHL tag is the old “host”, which names no community: change it to host-<community>, e.g. host-san diego.'
+              : communityNames.length
+                ? ` Venues in ${communityNames.join(' and ')}, from their host tag in GHL.`
+                : ' Their host tag names a community the app doesn’t have yet.'}
             {saved.length === 0 && !unrestricted && ' None yet: a host tag in GHL doesn’t give them one.'}
             {unrestricted && ' They may list old-style rounds anywhere, but the calendar only goes by the venues ticked here.'}
           </p>

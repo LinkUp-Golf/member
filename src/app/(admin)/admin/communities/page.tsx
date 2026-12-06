@@ -245,7 +245,7 @@ function NewCommunity({ onCreate }: { onCreate: (patch: Partial<CommunityRow>) =
         </label>
       </div>
       <p className="mt-2 text-xs text-gray-500">
-        Members join it once their GHL contact carries this tag and the app knows the tag (ask for it to be added before the first member).
+        Members join it once their GHL contact carries this tag, and its hosts carry host- and its name in lower case (e.g. host-orange county). The app must know both tags: ask for them to be added before the first member or host.
       </p>
       <div className="mt-3 flex justify-end">
         <AdminButton

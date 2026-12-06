@@ -9,6 +9,7 @@
 import type { createAdminClient } from '@/lib/supabase-server'
 import type { Actor } from './permissions'
 import { logger } from '@/lib/logger'
+import { loadHostCommunities, venueCommunities, venueInHostCommunities } from '@/lib/hosts/community'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -29,9 +30,17 @@ export async function loadActor(admin: AdminClient, memberId: string, isAdmin: b
     })
   }
 
+  const approved = hosted.error ? [] : (hosted.data ?? []).map(r => r.course_id as string)
+  // Only venues in a community their host tag names (host-san diego).
+  const [communities, venues] = await Promise.all([
+    loadHostCommunities(admin, [memberId]),
+    venueCommunities(admin, approved),
+  ])
+  const mine = communities.get(memberId) ?? null
+
   return {
     memberId,
     isAdmin,
-    hostVenueIds: hosted.error ? [] : (hosted.data ?? []).map(r => r.course_id as string),
+    hostVenueIds: approved.filter(id => venueInHostCommunities(venues.get(id), mine)),
   }
 }

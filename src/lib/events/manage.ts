@@ -7,6 +7,7 @@ import { venuesForEvents, type Actor } from '@/lib/communities/permissions'
 import { DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
 import { nameOrEmail } from '@/lib/utils'
 import { FOURSOME } from './rules'
+import { loadHostCommunities, venueInHostCommunities } from '@/lib/hosts/community'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -62,6 +63,17 @@ export async function hostOptionsByVenue(
   for (const v of venues) {
     const lead = leads.get(v.id)
     if (lead) byVenue[v.id]?.add(lead)
+  }
+
+  // A host is offered only at venues in a community their host tag names.
+  const tagged = [...new Set(Object.values(byVenue).flatMap(s => [...s]))]
+  const communities = await loadHostCommunities(admin, tagged)
+  for (const v of venues) {
+    const set = byVenue[v.id]
+    if (!set) continue
+    for (const id of [...set]) {
+      if (!venueInHostCommunities(v.community_id ?? null, communities.get(id) ?? null)) set.delete(id)
+    }
   }
 
   const memberIds = [...new Set(Object.values(byVenue).flatMap(s => [...s]))]
