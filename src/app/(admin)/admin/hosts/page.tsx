@@ -1,23 +1,25 @@
 'use client'
 
-// Admin Hosts: the host roster, host applications, and event/credit review —
-// all on one page as tabs, mirroring the admin Referral Partners page.
+// Admin Hosts: the host roster, each host's monthly activity, and the old-style
+// rounds — all on one page as tabs, mirroring the admin Referral Partners page.
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { AdminPageHeader, AdminTable, AdminTr, AdminTd, Badge } from '@/components/admin/AdminUI'
 import HostedEventsAdmin from '@/components/admin/HostedEventsAdmin'
+import HostActivity from '@/components/admin/HostActivity'
 import { errorMessage } from '@/lib/errors/error-message'
 import type { CreditSummary } from '@/types'
 
 const fmtMoney = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
-type Tab = 'hosts' | 'events'
+type Tab = 'hosts' | 'activity' | 'events'
 
 // Module-level so the array isn't rebuilt on every render.
 const TABS: { key: Tab; label: string }[] = [
   { key: 'hosts', label: 'Hosts' },
+  { key: 'activity', label: 'Activity' },
   { key: 'events', label: 'Old rounds' },
 ]
 
@@ -69,8 +71,10 @@ export default function AdminHostsPage() {
     }
   }, [showToast])
 
-  // The photo notice opens on the credits.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'events') setTab('events') }, [])
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t === 'events' || t === 'activity') setTab(t)
+  }, [])
   useEffect(() => { if (tab === 'hosts') loadHosts() }, [tab, loadHosts])
 
   const memberName = (h: AdminHostRow) =>
@@ -177,6 +181,8 @@ export default function AdminHostsPage() {
           </>
         )
       )}
+
+      {tab === 'activity' && <HostActivity onToast={showToast} />}
 
       {tab === 'events' && (
         <>
