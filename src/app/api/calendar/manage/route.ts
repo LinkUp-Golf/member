@@ -1,8 +1,8 @@
 export const dynamic = 'force-dynamic'
 
 // GET  /api/calendar/manage?from=YYYY-MM-DD&to=YYYY-MM-DD[&as=host]
-//   The events this member may manage in that range (admins: all; a Captain:
-//   their community's venues; a Host: their approved venues), with slots taken
+//   The events this member may manage in that range (admins: all; a Host:
+//   their approved venues), with slots taken
 //   and waitlist counts, plus the venues they may post at and who may host at
 //   each. `as=host` is the Host's own screen (/host/events): only the venues
 //   they host at, whatever else they are.
@@ -22,7 +22,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canEditEvent, canManageEventsAt, canManagePlayers, isPastForHost, namedHostProblem } from '@/lib/communities/permissions'
 import { exceedsDailyCap, parseEventInput, parseTime } from '@/lib/events/input'
-import { captainHosts, hostOptionsByVenue, manageableVenues, memberNames, postedSlotsByDate } from '@/lib/events/manage'
+import { hostOptionsByVenue, leadHosts, manageableVenues, memberNames, postedSlotsByDate } from '@/lib/events/manage'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
 import { takenSlots, totalSlots, type EventRow, type RegistrationRow } from '@/lib/events/rules'
@@ -38,7 +38,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const admin = createAdminClient()
   const loaded = await loadActor(admin, ctx.memberId, ctx.isAdmin)
   const asHost = req.nextUrl.searchParams.get('as') === 'host'
-  const actor = asHost ? { ...loaded, isAdmin: false, captainOf: [] } : loaded
+  const actor = asHost ? { ...loaded, isAdmin: false } : loaded
   const venues = await manageableVenues(admin, actor)
   if (venues.length === 0 && !asHost) return NextResponse.json({ error: 'You don’t manage any venues.' }, { status: 403 })
 
@@ -78,13 +78,12 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const allIds = [...new Set([...hostIds, ...playerIds])]
   const names = new Map<string, string>()
   for (let i = 0; i < allIds.length; i += 100) (await memberNames(admin, allIds.slice(i, i + 100))).forEach((v, k) => names.set(k, v))
-  // Who a new event starts with: the Captain at theirs, else the only host there is.
-  const captains = await captainHosts(admin)
-  const captainIds = new Set(captains.values())
+  // Who a new event starts with: the venue's lead host, else the only host there is.
+  const leads = await leadHosts(admin)
   const defaultHosts = Object.fromEntries(venues.map(v => {
     if (asHost) return [v.id, ctx.memberId]
-    const others = (hostOptions[v.id] ?? []).filter(p => !captainIds.has(p.id))
-    return [v.id, captains.get(v.id) ?? (others.length === 1 ? others[0]?.id ?? '' : '')]
+    const options = hostOptions[v.id] ?? []
+    return [v.id, leads.get(v.id) ?? (options.length === 1 ? options[0]?.id ?? '' : '')]
   }))
   const venueById = new Map(venues.map(v => [v.id, v]))
 
@@ -97,8 +96,8 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       return {
         ...e,
         venue_name: venue?.name ?? '',
-        can_edit: !!venue && canEditEvent(actor, venue, e as EventRow) && !isPastForHost(actor, venue, e.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE)),
-        can_manage_players: !!venue && canManagePlayers(actor, venue),
+        can_edit: !!venue && canEditEvent(actor, venue, e as EventRow) && !isPastForHost(actor, e.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE)),
+        can_manage_players: !!venue && canManagePlayers(actor),
         host_name: e.host_member_id ? names.get(e.host_member_id) ?? 'Member' : null,
         slots_total: totalSlots(e as EventRow),
         slots_taken: takenSlots(e as EventRow, list),
@@ -146,8 +145,8 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   if (body.kind !== 'series') {
     const parsed = parseEventInput(body)
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
-    if (isPastForHost(actor, venue, parsed.value.event_date, today)) return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
-    const hostProblem = namedHostProblem(actor, venue, parsed.value.host_member_id, allowedHosts)
+    if (isPastForHost(actor, parsed.value.event_date, today)) return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
+    const hostProblem = namedHostProblem(actor, parsed.value.host_member_id, allowedHosts)
     if (hostProblem) return NextResponse.json({ error: hostProblem }, { status: 403 })
     const posted = await postedSlotsByDate(admin, courseId, [parsed.value.event_date])
     if (exceedsDailyCap(posted.get(parsed.value.event_date) ?? 0, parsed.value.foursomes, cap)) {
@@ -202,8 +201,8 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     }
     return NextResponse.json({ error: messages[problem] }, { status: 400 })
   }
-  if (isPastForHost(actor, venue, request.startDate, today)) return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
-  const seriesHostProblem = namedHostProblem(actor, venue, host, allowedHosts)
+  if (isPastForHost(actor, request.startDate, today)) return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
+  const seriesHostProblem = namedHostProblem(actor, host, allowedHosts)
   if (seriesHostProblem) return NextResponse.json({ error: seriesHostProblem }, { status: 403 })
 
   const { data: existing } = await admin

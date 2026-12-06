@@ -10,7 +10,7 @@ const VENUE = '3f2504e0-4f89-11d3-9a0c-0305e82c3303'
 const EVENT = '3f2504e0-4f89-11d3-9a0c-0305e82c3304'
 
 const state = vi.hoisted(() => ({
-  actor: { memberId: '', isAdmin: false, captainOf: [] as string[], hostVenueIds: [] as string[] },
+  actor: { memberId: '', isAdmin: false, hostVenueIds: [] as string[] },
   event: {} as Record<string, unknown>,
   writes: [] as unknown[],
 }))
@@ -25,7 +25,7 @@ vi.mock('@/lib/events/manage', async () => ({
   hostOptionsByVenue: async () => ({ [VENUE]: [{ id: HOST, name: 'Host' }] }),
   postedSlotsByDate: async () => new Map(),
   manageableVenues: async () => [],
-  captainHosts: async () => new Map(),
+  leadHosts: async () => new Map(),
   memberNames: async () => new Map(),
 }))
 vi.mock('@/lib/supabase-server', () => ({
@@ -55,7 +55,7 @@ const input = { kind: 'single', course_id: VENUE, event_date: '2099-01-10', tee_
 const one = `/api/calendar/manage/${EVENT}`
 
 beforeEach(() => {
-  state.actor = { memberId: HOST, isAdmin: false, captainOf: [], hostVenueIds: [VENUE] }
+  state.actor = { memberId: HOST, isAdmin: false, hostVenueIds: [VENUE] }
   state.event = { id: EVENT, course_id: VENUE, event_date: '2099-01-10', tee_time: '13:30:00', actual_tee_time: null, foursomes: 1, price: null, host_member_id: HOST, confirmed_with_course: false, status: 'scheduled' }
   state.writes = []
 })
@@ -104,7 +104,7 @@ describe('a Host changing an event', () => {
 
 describe('an admin', () => {
   it('names only an approved host, and may leave an event without one', async () => {
-    state.actor = { memberId: 'admin', isAdmin: true, captainOf: [], hostVenueIds: [] }
+    state.actor = { memberId: 'admin', isAdmin: true, hostVenueIds: [] }
     expect(await call(POST, '/api/calendar/manage', 'POST', { ...input, host_member_id: OTHER })).toBe(403)
     expect(await call(POST, '/api/calendar/manage', 'POST', { ...input, host_member_id: '' })).toBe(200)
     expect(await call(POST, '/api/calendar/manage', 'POST', input)).toBe(200)

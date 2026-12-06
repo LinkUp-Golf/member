@@ -440,7 +440,7 @@ export const NotificationTemplates = {
   // A slot was taken or given up, so the club's tee sheet has to change. The
   // whole list of players goes with it, to check the tee sheet against.
   // hostName is set where the event's host books the club themselves (anywhere
-  // but the Captain venue): they get eventRosterChangedForHost, and this copy
+  // but a synced venue): they get eventRosterChangedForHost, and this copy
   // says so rather than asking the admin to make the entry.
   eventRosterChangedForAdmins: (
     change: 'joined' | 'cancelled',
@@ -455,7 +455,7 @@ export const NotificationTemplates = {
       /** The sign-up's id: each change keeps its own notification on the phone. */
       key: string
       hostName?: string | null
-      /** The Captain venue, whose tee sheet is synced (Admin → Tee Sheet). */
+      /** A synced venue (Aviara), whose tee sheet LinkUp keeps (Admin → Tee Sheet). */
       atSyncedVenue?: boolean
       /** The sync is entering changes itself, so nobody is asked to. */
       autoEntered?: boolean
@@ -489,7 +489,7 @@ export const NotificationTemplates = {
     }
   },
 
-  // The host of an event away from the Captain venue: they make the booking
+  // The host of an event away from a synced venue: they make the booking
   // with the club themselves (Greg, 2026-11-29). 'pending' is a late request,
   // held until LinkUp confirms it.
   eventRosterChangedForHost: (
@@ -534,7 +534,7 @@ export const NotificationTemplates = {
     }
   },
 
-  // ---- The Captain venue's tee sheet sync (src/lib/tee-sheet) ---------------
+  // ---- A synced venue's tee sheet sync (src/lib/tee-sheet) ---------------
   // Only what needs somebody: a sync that worked says nothing.
 
   teeSheetNeedsYou: (lines: string[]): PushPayload => {
@@ -648,7 +648,7 @@ export const NotificationTemplates = {
     cta: 'Take the slot',
   }),
 
-  // Admins and the Captain confirm on Admin → Calendar; a Host on their own screen.
+  // Admins confirm on Admin → Calendar; a Host on their own screen.
   eventUnconfirmed: (courseName: string, date: string, time: string, daysAway: number, signedUp: number, forHost = false): PushPayload => ({
     title: 'Round not confirmed yet',
     body: `Your event at ${courseName} on ${date} at ${time} is ${daysAway === 0 ? 'today' : `${daysAway} day${daysAway === 1 ? '' : 's'} away`} and still isn't confirmed with the course. ${signedUp} signed up. Confirm it with the course, then tick Confirmed with course in the calendar.`,

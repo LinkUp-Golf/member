@@ -57,7 +57,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       // membership tag, which still leaves guests out.
       const { data: course } = await admin
         .from('courses')
-        // Named: communities also points at courses through captain_venue_id.
+        // Named: communities also points at courses through captain_venue_id (kept for the Captain model).
         .select('community:communities!courses_community_id_fkey(membership_tag)')
         .eq('id', courseId)
         .maybeSingle()

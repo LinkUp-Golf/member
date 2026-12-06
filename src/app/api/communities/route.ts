@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 //
 // The active communities, for the location filter on /book and the member
 // directory (src/components/communities/CommunityFilter.tsx). Name and slug
-// only: who captains a community is admin business. Any signed-in member.
+// only. Any signed-in member.
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'

@@ -92,6 +92,7 @@ export interface Community {
   timezone: string
   /** The GHL membership tag that puts a member in this community. */
   membership_tag: string | null
+  /** Unused since the host model (2026-12-06); kept so the Captain model can be restored. */
   captain_member_id: string | null
   captain_venue_id: string | null
   active: boolean
@@ -166,6 +167,10 @@ export interface Course {
   slot_release_notice_min_players?: number
   /** Null = the default wording. */
   slot_release_notice_body?: string | null
+  /** The venue's lead host: default host of new events, slot 1 on a synced tee sheet (20261206000001). */
+  lead_host_member_id?: string | null
+  /** LinkUp keeps this club's tee sheet (Aviara). */
+  tee_sheet_synced?: boolean
 
   // Optional description shown in the admin and used as the GHL group description
   description: string | null

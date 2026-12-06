@@ -4,11 +4,13 @@ export const dynamic = 'force-dynamic'
 // Runs daily (vercel.json: "0 16 * * *", 8 AM Pacific).
 //
 // Greg (2026-11-28): a host is warned when their event still isn't confirmed
-// with the course 6 days out; at the Captain venue (Aviara) the Captain is
-// warned 30 days out. The days are the venue's `unconfirmed_warning_days`.
-// Sent once per event (events.unconfirmed_warning_sent), to the event's host
-// and, at a Captain venue, to the community's Captain too. An event with no
-// host (a public course) warns the Captain.
+// with the course 6 days out; at Aviara 30 days out. The days are the venue's
+// `unconfirmed_warning_days`. Sent once per event
+// (events.unconfirmed_warning_sent), to the event's host and, where LinkUp keeps
+// the club's tee sheet (courses.tee_sheet_synced: Aviara, where Greg books with
+// the club), to the venue's lead host too. An event with no host warns the
+// venue's lead host, or the admins where there is none. (Before the host
+// model, 2026-12-06, the Captain was the one warned.)
 //
 // Rule: unconfirmedWarningDue in src/lib/events/rules.ts.
 
@@ -45,14 +47,11 @@ export async function GET(request: NextRequest) {
 
   const courseIds = [...new Set((events ?? []).map(e => e.course_id as string))]
   const { data: courses } = courseIds.length
-    ? await admin.from('courses').select('id, name, timezone, unconfirmed_warning_days, community_id').in('id', courseIds)
+    ? await admin.from('courses').select('id, name, timezone, unconfirmed_warning_days, lead_host_member_id, tee_sheet_synced').in('id', courseIds)
     : { data: [] }
   const courseById = new Map((courses ?? []).map(c => [c.id as string, c]))
-  const communityIds = [...new Set((courses ?? []).map(c => c.community_id).filter(Boolean))] as string[]
-  const { data: communities } = communityIds.length
-    ? await admin.from('communities').select('id, captain_member_id, captain_venue_id').in('id', communityIds)
-    : { data: [] }
-  const communityById = new Map((communities ?? []).map(c => [c.id as string, c]))
+  const { data: adminRows } = await admin.from('members').select('id').eq('is_admin', true)
+  const adminIds = (adminRows ?? []).map(a => a.id as string)
 
   const results = { checked: (events ?? []).length, sent: 0, errors: 0 }
 
@@ -62,12 +61,12 @@ export async function GET(request: NextRequest) {
     const venueToday = todayAtVenue(course.timezone || AVIARA_TIMEZONE)
     if (!unconfirmedWarningDue(event, course.unconfirmed_warning_days ?? 6, venueToday)) continue
 
-    const community = course.community_id ? communityById.get(course.community_id) : undefined
-    const atCaptainVenue = !!community && community.captain_venue_id === course.id
-    const recipients = [
+    const lead = (course.lead_host_member_id as string | null) ?? null
+    const recipients = [...new Set([
       event.host_member_id,
-      atCaptainVenue || !event.host_member_id ? community?.captain_member_id : null,
-    ].filter((id): id is string => !!id)
+      course.tee_sheet_synced || !event.host_member_id ? lead : null,
+      ...(!event.host_member_id && !lead ? adminIds : []),
+    ].filter((id): id is string => !!id))]
     if (recipients.length === 0) continue
 
     // Claim it first, so a rerun can't send twice.

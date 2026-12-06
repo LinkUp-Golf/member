@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 // confirmed notice — or, less than 72 hours before the tee time, mark the
 // slot awaiting_confirmation and send the late-request notice to the member
 // and the admins. Cancelling a slot tells the waitlist. The admins, and
-// the host away from the Captain venue, hear of every slot taken or given up. Not yet: invoicing
+// the host away from a synced venue (Aviara), hear of every slot taken or given up. Not yet: invoicing
 // a late cancellation — cancelling on 'policy' terms is recorded but not
 // invoiced (the policy is off while STRIPE_SECRET_KEY is unset).
 

@@ -211,6 +211,6 @@ describe('unconfirmed warning', () => {
     expect(unconfirmedWarningDue(e, 6, '2027-01-14')).toBe(true)
     expect(unconfirmedWarningDue({ ...e, unconfirmed_warning_sent: true }, 6, '2027-01-14')).toBe(false)
     expect(unconfirmedWarningDue({ ...e, confirmed_with_course: true }, 6, '2027-01-14')).toBe(false)
-    expect(unconfirmedWarningDue(e, 30, '2026-12-21')).toBe(true) // Captain venue, 30 days
+    expect(unconfirmedWarningDue(e, 30, '2026-12-21')).toBe(true) // Aviara, 30 days
   })
 })

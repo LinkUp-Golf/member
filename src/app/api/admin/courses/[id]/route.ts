@@ -462,6 +462,7 @@ export const PATCH = withAuth(
       'max_non_member_guests',
       'slot_release_notice_enabled', 'slot_release_notice_to', 'slot_release_notice_cc',
       'slot_release_notice_hours', 'slot_release_notice_min_players', 'slot_release_notice_body',
+      'lead_host_member_id', 'tee_sheet_synced',
     ]
     const updates: Record<string, unknown> = {}
     for (const key of allowed) {
@@ -501,6 +502,36 @@ export const PATCH = withAuth(
     if ('slot_release_notice_body' in updates) {
       const body = typeof updates.slot_release_notice_body === 'string' ? updates.slot_release_notice_body.trim() : ''
       updates.slot_release_notice_body = body ? body.slice(0, 5000) : null
+    }
+
+    // The lead host (20261206000001) must be an active host approved at this
+    // venue, so the default host of its events is someone who may host there.
+    if ('tee_sheet_synced' in updates) updates.tee_sheet_synced = updates.tee_sheet_synced === true
+    if (updates.tee_sheet_synced === true) {
+      // The sync (src/lib/tee-sheet/load.ts) reads one club's sheet.
+      const { data: other } = await admin.from('courses').select('name').eq('tee_sheet_synced', true).neq('id', id).limit(1)
+      if (other?.length) {
+        return NextResponse.json({ error: `${other[0]?.name ?? 'Another venue'} already has its tee sheet kept by LinkUp. Only one venue can.` }, { status: 409 })
+      }
+    }
+    if ('lead_host_member_id' in updates) {
+      const lead = typeof updates.lead_host_member_id === 'string' ? updates.lead_host_member_id.trim() : ''
+      if (!lead) {
+        updates.lead_host_member_id = null
+      } else {
+        const { data: approved } = await admin
+          .from('host_venues')
+          .select('course_id, hosts!inner(member_id, status)')
+          .eq('course_id', id)
+          .eq('status', 'approved')
+          .eq('hosts.member_id', lead)
+          .eq('hosts.status', 'active')
+          .limit(1)
+        if (!approved?.length) {
+          return NextResponse.json({ error: 'The lead host must be a host approved at this venue (Admin → Hosts).' }, { status: 400 })
+        }
+        updates.lead_host_member_id = lead
+      }
     }
 
     // Refused rather than clamped, so what's saved is what the admin picked.

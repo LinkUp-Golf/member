@@ -18,7 +18,7 @@ export interface SheetVenue {
   id: string
   name: string
   timezone: string
-  captainId: string | null
+  leadHostId: string | null
 }
 
 function chunks<T>(list: readonly T[], size = CHUNK): T[][] {
@@ -35,24 +35,20 @@ function must<T>(res: { data: unknown; error: { message: string } | null }, what
 }
 
 /**
- * The venue whose tee sheet is synced: the Captain venue. There's one community
- * today; with a second, the extension will have to say whose sheet it reads, so
- * more than one is refused rather than guessed at.
+ * The venue whose tee sheet is synced (`courses.tee_sheet_synced`: Aviara), and
+ * its lead host, who is slot 1 of every reservation there. There's one today;
+ * with a second, the extension will have to say whose sheet it reads, so more
+ * than one is refused rather than guessed at.
  */
 export async function loadSheetVenue(admin: AdminClient): Promise<SheetVenue | null> {
-  const communities = must<{ captain_member_id: string | null; captain_venue_id: string }>(
-    await admin.from('communities').select('captain_member_id, captain_venue_id').eq('active', true).not('captain_venue_id', 'is', null),
-    'communities',
-  )
-  if (communities.length > 1) throw new Error('More than one Captain venue: the tee sheet sync handles one.')
-  const community = communities[0]
-  if (!community) return null
-  const venue = must<{ id: string; name: string; timezone: string | null }>(
-    await admin.from('courses').select('id, name, timezone').eq('id', community.captain_venue_id),
+  const venues = must<{ id: string; name: string; timezone: string | null; lead_host_member_id: string | null }>(
+    await admin.from('courses').select('id, name, timezone, lead_host_member_id').eq('tee_sheet_synced', true),
     'venue',
-  )[0]
+  )
+  if (venues.length > 1) throw new Error('More than one venue has its tee sheet synced: the sync handles one.')
+  const venue = venues[0]
   return venue
-    ? { id: venue.id, name: venue.name, timezone: venue.timezone || AVIARA_TIMEZONE, captainId: community.captain_member_id }
+    ? { id: venue.id, name: venue.name, timezone: venue.timezone || AVIARA_TIMEZONE, leadHostId: venue.lead_host_member_id }
     : null
 }
 
@@ -103,7 +99,7 @@ export async function buildPlan(
     events,
     registrations,
     nameOf: id => names.get(id) ?? null,
-    captainId: venue.captainId,
+    leadHostId: venue.leadHostId,
     now: clock,
   })
 }

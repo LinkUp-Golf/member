@@ -1,19 +1,19 @@
-// The tee sheet sync: what to change on the Captain venue's (Aviara's) own tee
+// The tee sheet sync: what to change on a synced venue's (Aviara's) own tee
 // sheet so it matches the calendar. Pure, so it's tested.
 //
 // Greg (2026-11-29): every 3 hours, or on Sync, compare the app's sign-ups with
 // the club's sheet; add the players who aren't on it, take off those who
 // cancelled. Tee times are never created, removed or moved.
 //
-//   * Slot 1 is the Captain's and is never written, whoever hosts. When
-//     somebody else hosts, Greg is told to tell the club. The Captain signed up
+//   * Slot 1 is the lead host's (Greg's) and is never written, whoever hosts. When
+//     somebody else hosts, Greg is told to tell the club. The lead host signed up
 //     as a player, with no host, is that slot.
 //   * With one foursome that day, the tee time must be right. With several, the
 //     tee times only reserve space: Greg pairs everyone up the evening before
 //     (and shuffles foursomes on the course). Then only the day matters: anyone
 //     at any of its tee times is there, and the missing fill it from the first
 //     tee time on. Those changes are only made when Greg clicks for them
-//     (`manual`). The Captain is in slot 1 of every booking, so the club's sheet
+//     (`manual`). The lead host is in slot 1 of every booking, so the club's sheet
 //     is short of slots then; the players it has no room for are listed for the
 //     club. (Greg, 2026-11-30)
 //   * A name is taken off only when the app can say why: that person was signed
@@ -109,14 +109,14 @@ export function parseSheetTime(text: string): { date: string; time: string } | n
 
 type SlotState = 'empty' | 'placeholder' | 'named'
 
-/** What a slot other than the first holds; `captain` is slot 1's name. */
-export function slotState(name: string, captain: string): SlotState {
+/** What a slot other than the first holds; `lead` is slot 1's name. */
+export function slotState(name: string, lead: string): SlotState {
   const text = name.trim()
   if (!text || /^player ?\d?$/i.test(text)) return 'empty'
   const same = text.toLowerCase()
-  const base = captain.trim().toLowerCase()
+  const base = lead.trim().toLowerCase()
   if (base && same.startsWith(`${base}/`)) return /^player ?\d*$/i.test(text.slice(base.length + 1).trim()) ? 'empty' : 'placeholder'
-  // The Captain's own name again, or a bare "Guest": held, for someone unknown.
+  // The lead host's own name again, or a bare "Guest": held, for someone unknown.
   if (same === base || /^guest\b/i.test(text)) return 'placeholder'
   return 'named'
 }
@@ -162,11 +162,11 @@ export function planSync(input: {
   registrations: readonly AppRegistration[]
   /** A member as the club takes them, "Last, First"; null without both names. */
   nameOf: (memberId: string) => string | null
-  captainId: string | null
+  leadHostId: string | null
   /** The venue's clock: 'YYYY-MM-DD' and 'HH:MM'. Tee times gone by are left alone. */
   now: { date: string; time: string }
 }): SyncPlan {
-  const { nameOf, captainId, now } = input
+  const { nameOf, leadHostId, now } = input
   const changes: SheetChange[] = []
   const problems: SheetProblem[] = []
 
@@ -195,7 +195,7 @@ export function planSync(input: {
       seen.add(key)
     }
     for (const e of events) {
-      const otherHost = !!e.host_member_id && !!captainId && e.host_member_id !== captainId
+      const otherHost = !!e.host_member_id && !!leadHostId && e.host_member_id !== leadHostId
       if (e.status === 'scheduled' && otherHost && e.host_member_id) {
         problem(`${nameOf(e.host_member_id) ?? 'Someone else'} is hosting. Let the club know it isn't the name in slot 1.`, 'tell')
       }
@@ -205,7 +205,7 @@ export function planSync(input: {
         const all = [...(p.member ? [p.member] : []), ...p.guests]
         if (r.status === 'cancelled' || e.status === 'cancelled') { former.push(...all); continue }
         if (r.status === 'waitlisted' || r.awaiting_confirmation) { waiting.push(...all); continue }
-        if (r.member_id === captainId) {
+        if (r.member_id === leadHostId) {
           // Slot 1 is theirs, unless it's standing in for another host and
           // there's no other slot 1 that day.
           if (otherHost && reservations.length < 2) problem('The name in slot 1 is also signed up as a player here. Check who should be on the tee sheet.')

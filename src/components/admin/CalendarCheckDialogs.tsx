@@ -2,7 +2,7 @@
 
 // Admin → Calendar's two checks, each previewed with boxes to tick and nothing
 // changed until Greg says so:
-//   CalendarHostsDialog        Aviara events the Captain isn't hosting
+//   CalendarHostsDialog        Aviara events the lead host isn't hosting
 //                              (POST /api/calendar/manage/hosts)
 //   CalendarOldBookingsDialog  old bookings ahead that aren't on the calendar
 //                              (POST /api/calendar/manage/old-bookings)
@@ -55,7 +55,7 @@ function useTicks() {
 
 // ---- Hosts --------------------------------------------------------------------
 
-interface HostRow { id: string; date: string; tee_time: string; host: string | null; captain: string; note: string | null; tick: boolean }
+interface HostRow { id: string; date: string; tee_time: string; host: string | null; lead: string; note: string | null; tick: boolean }
 
 const HOST_NOTES: Record<string, string> = {
   full: 'No slot free: this would make it one over.',
@@ -89,11 +89,11 @@ export function CalendarHostsDialog({ onClose, onSaved, onError }: Props) {
   return (
     <Frame
       title="Aviara hosts"
-      intro="Events from today on that the Captain isn’t hosting. Ticked ones become the Captain’s. Nobody is notified."
+      intro="Events from today on that the lead host isn’t hosting. Ticked ones become the lead host’s. Nobody is notified."
       onClose={onClose}
     >
       {!list ? <p className="text-sm text-gray-400">Checking…</p> : list.length === 0 ? (
-        <p className="text-sm text-green-700">The Captain hosts every event.</p>
+        <p className="text-sm text-green-700">The lead host hosts every event.</p>
       ) : (
         <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto text-sm">
           {list.map(e => (
@@ -112,7 +112,7 @@ export function CalendarHostsDialog({ onClose, onSaved, onError }: Props) {
       )}
       <div className="mt-4 flex justify-end gap-2">
         <AdminButton label="Close" variant="ghost" onClick={onClose} />
-        {!!list?.length && <AdminButton label={busy ? 'Saving…' : `Make ${list[0]?.captain} host of ${ticked.size}`} disabled={busy || !ticked.size} onClick={() => void save()} />}
+        {!!list?.length && <AdminButton label={busy ? 'Saving…' : `Make ${list[0]?.lead} host of ${ticked.size}`} disabled={busy || !ticked.size} onClick={() => void save()} />}
       </div>
     </Frame>
   )
@@ -123,7 +123,7 @@ export function CalendarHostsDialog({ onClose, onSaved, onError }: Props) {
 interface OldGroup {
   key: string
   venue: string
-  at_captain_venue: boolean
+  at_synced_venue: boolean
   date: string
   tee_time: string
   new_event: boolean
@@ -158,7 +158,7 @@ export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) 
       setLink((json.link ?? []) as LinkRow[])
       // Aviara's tee times are the club's: a new one there is Greg's call.
       setTicked(new Set(groups
-        .filter(g => g.seats.some(s => s.state === 'missing') && !(g.new_event && g.at_captain_venue) && (g.new_event || g.after <= g.slots))
+        .filter(g => g.seats.some(s => s.state === 'missing') && !(g.new_event && g.at_synced_venue) && (g.new_event || g.after <= g.slots))
         .map(g => g.key)))
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -207,7 +207,7 @@ export function CalendarOldBookingsDialog({ onClose, onSaved, onError }: Props) 
                     {can && (
                       <span className="block text-xs text-amber-700">
                         {g.new_event
-                          ? `No event near this time. A new, tentative one would be made${g.at_captain_venue ? '; check Aviara has the tee time first' : ''}.`
+                          ? `No event near this time. A new, tentative one would be made${g.at_synced_venue ? '; check Aviara has the tee time first' : ''}.`
                           : g.after > g.slots ? `Its event would have ${g.after} players for ${g.slots} slots.` : null}
                       </span>
                     )}

@@ -7,7 +7,7 @@ import { kept, notifyAdmins, notifyMember, notifyMembers } from '@/lib/notify'
 import { NotificationTemplates } from '@/lib/push'
 import { logger } from '@/lib/logger'
 import { changeLines, noticeDate, noticeTime } from './notices'
-import { memberNames } from './manage'
+import { isSyncedVenue, memberNames } from './manage'
 import { syncIsEntering } from '@/lib/tee-sheet/sync'
 import { missingContactFields, personName } from './contact-list'
 import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
@@ -182,10 +182,11 @@ export function noticeCancelled(admin: AdminClient, event: EventRow): Promise<vo
  * sign-ups were missed).
  *
  *   * The admins hear of every one, at every venue. While the tee sheet sync is
- *     making the Captain venue's entries, its copy doesn't ask them to.
- *   * Away from the Captain venue the event's host hears too, since they make
- *     their own booking with the club. At the Captain venue (Aviara) Greg makes
- *     the entries whoever hosts, so the host isn't told.
+ *     making a synced venue's entries (courses.tee_sheet_synced: Aviara), its
+ *     copy doesn't ask them to.
+ *   * Away from a synced venue the event's host hears too, since they make
+ *     their own booking with the club. At Aviara Greg makes the entries whoever
+ *     hosts, so the host isn't told.
  *
  * A late request ('pending') goes to the host only: the admins have
  * noticeLateRequest. So does a change an admin made (`byMemberId`), which the
@@ -199,18 +200,18 @@ export function noticeRosterChanged(
   byMemberId?: string,
 ): Promise<void> {
   return run(`roster_${change}`, event.id, async () => {
-    const [d, { data: reg }, { data: joined }, { data: captainOf, error: captainError }] = await Promise.all([
+    const [d, { data: reg }, { data: joined }, synced] = await Promise.all([
       describe(admin, event),
       admin.from('event_registrations').select('member_id, guest_names').eq('id', registrationId).maybeSingle(),
       admin.from('event_registrations').select('member_id, guest_names, awaiting_confirmation').eq('event_id', event.id).eq('status', 'joined').order('joined_at'),
-      admin.from('communities').select('id').eq('captain_venue_id', event.course_id).limit(1),
+      // Unreadable = not synced, so the host is told too rather than nobody.
+      isSyncedVenue(admin, event.course_id).catch(() => false),
     ])
     const playing = (joined ?? []).filter(r => r.member_id !== event.host_member_id)
     const ids = [reg?.member_id, event.host_member_id, ...playing.map(r => r.member_id)].filter(Boolean) as string[]
     const names = await memberNames(admin, [...new Set(ids)])
     const name = (id: string) => names.get(id) ?? 'Member'
-    const atCaptainVenue = !captainError && !!captainOf?.length
-    const host = atCaptainVenue ? null : event.host_member_id
+    const host = synced ? null : event.host_member_id
     const details = {
       memberName: reg ? name(reg.member_id) : 'A member',
       guestNames: (reg?.guest_names ?? []) as string[],
@@ -233,8 +234,8 @@ export function noticeRosterChanged(
       sends.push(notifyAdmins(NotificationTemplates.eventRosterChangedForAdmins(change, {
         ...details,
         hostName: host ? name(host) : null,
-        atSyncedVenue: atCaptainVenue,
-        autoEntered: atCaptainVenue && await oneFoursomeThatDay(admin, event) && await syncIsEntering(admin, event.course_id),
+        atSyncedVenue: synced,
+        autoEntered: synced && await oneFoursomeThatDay(admin, event) && await syncIsEntering(admin, event.course_id),
       })))
     }
     if (host && host !== byMemberId && !(await isAdmin(admin, host))) {

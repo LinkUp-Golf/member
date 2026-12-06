@@ -300,7 +300,7 @@ export function isMaterialChange(changes: readonly EventChange[]): boolean {
 // ---- Unconfirmed warning ----------------------------------------------------
 
 /**
- * Whether to warn the host (and, at the Captain venue, the Captain) that the
+ * Whether to warn the host (and, at a synced venue, its lead host) that the
  * event still isn't confirmed with the course: from `warningDays` out until the
  * day itself, once.
  */

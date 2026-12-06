@@ -100,7 +100,7 @@ export async function extensionAuthorised(admin: AdminClient, header: string | n
 
 async function venueOrThrow(admin: AdminClient) {
   const venue = await loadSheetVenue(admin)
-  if (!venue) throw new Error('No Captain venue is set, so there is no tee sheet to sync.')
+  if (!venue) throw new Error('No venue has its tee sheet synced (Admin → Courses), so there is nothing to sync.')
   return venue
 }
 

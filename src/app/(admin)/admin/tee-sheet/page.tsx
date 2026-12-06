@@ -1,6 +1,6 @@
 'use client'
 
-// Admin → Tee Sheet: the syncs of the Captain venue's own tee sheet (Aviara's)
+// Admin → Tee Sheet: the syncs of a synced venue's own tee sheet (Aviara's)
 // with the calendar. What the last one changed, what needs somebody, and
 // connecting the Chrome extension that runs them. src/lib/tee-sheet.
 

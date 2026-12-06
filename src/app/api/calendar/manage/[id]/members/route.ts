@@ -19,11 +19,11 @@ export const dynamic = 'force-dynamic'
 //   admin tells them) and not the waitlist (so a swap doesn't set off a race
 //   for the slot, as Greg asked).
 //
-// Every one of these tells the event's host away from the Captain venue, who
+// Every one of these tells the event's host away from a synced venue (Aviara), who
 // books the club themselves (noticeRosterChanged), unless the host made it.
-// At the Captain venue the tee sheet sync picks it up (src/lib/tee-sheet).
+// At a synced venue the tee sheet sync picks it up (src/lib/tee-sheet).
 //
-// Who may: canManagePlayers (admins; the Captain in their community). A Host
+// Who may: canManagePlayers (admins). A Host
 // sees who's playing on their own screen and asks an admin for changes.
 
 import type { NextRequest } from 'next/server'
@@ -52,7 +52,7 @@ async function authorise(admin: Admin, ctx: AuthContext, eventId: string) {
   if (!event) return { ok: false as const, res: NextResponse.json({ error: 'That event no longer exists.' }, { status: 404 }) }
   const { data: venue } = await admin.from('courses').select('id, community_id').eq('id', event.course_id).maybeSingle()
   const actor = await loadActor(admin, ctx.memberId, ctx.isAdmin)
-  if (!venue || !canManagePlayers(actor, venue)) {
+  if (!venue || !canManagePlayers(actor)) {
     return { ok: false as const, res: NextResponse.json({ error: 'You can’t manage this event.' }, { status: 403 }) }
   }
   return { ok: true as const, event: event as EventRow }

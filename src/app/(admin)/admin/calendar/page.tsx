@@ -4,9 +4,7 @@
 // repeating series, edit, confirm with the course (grey → blue, with the
 // actual tee time), and cancel. Release 2 of the community calendar.
 //
-// Admins today; a Host has their own screen (/host/events). The API
-// (src/app/api/calendar/manage) already applies the Captain's rules, so this one
-// opens to them once the admin module lets Captains in.
+// Admins today; a Host has their own screen (/host/events).
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminPageHeader, AdminButton } from '@/components/admin/AdminUI'

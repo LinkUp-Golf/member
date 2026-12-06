@@ -21,6 +21,14 @@ describe('venueDays', () => {
     expect(day).toMatchObject({ slotsTaken: 5, slotsTotal: 8, foursomes: 2 })
   })
 
+  it('leads with the first foursome’s host when a day has two hosts', () => {
+    const [day] = venueDays([
+      ev([p('Zed', { host: true }), p('Amy')]),
+      ev([p('Abe', { host: true }), p('Bea')]),
+    ], null)
+    expect(day!.players.map(x => x.name)).toEqual(['Zed', 'Abe', 'Amy', 'Bea'])
+  })
+
   it('reads the same for one event with several foursomes', () => {
     const [day] = venueDays([ev([p('Greg', { host: true }), p('Amy')], 'Aviara', 3)], null)
     expect(day).toMatchObject({ foursomes: 3, slotsTotal: 12 })
