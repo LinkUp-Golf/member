@@ -768,6 +768,22 @@ export const NotificationTemplates = {
 
   // A host asked for a club that isn't on LinkUp yet (Add a club, or Become a
   // Host). Nothing else says there's one to set up.
+  // Every host, when members join (src/lib/hosts/restrictions.ts): restrict
+  // them from your events or not. Answering nothing leaves them unrestricted.
+  hostReviewOfNewMembers: (lines: string[], firstMemberId: string): PushPayload => {
+    const shown = lines.slice(0, 10)
+    const more = lines.length - shown.length
+    const list = shown.join('; ') + (more > 0 ? `; and ${more} more` : '')
+    return {
+      title: lines.length === 1 ? 'New member' : `${lines.length} new members`,
+      body:  `New to LinkUp: ${list}. If any of them compete with you, you can restrict them from your events. They won't be told. Nothing changes if you leave them be.`,
+      url:   `/host/members?review=${firstMemberId}`,
+      tag:   `host-member-review-${firstMemberId}`,
+      subject: lines.length === 1 ? `New LinkUp member: ${shown[0]}` : `${lines.length} new LinkUp members`,
+      cta:   'Review in the app',
+    }
+  },
+
   venueProposedForAdmins: (hostName: string, courseName: string): PushPayload => ({
     title: 'A host asked for a new club',
     body:  `${titleCaseName(hostName)} wants to host at ${courseName}, which isn't on LinkUp yet. Set it up under Courses and approve it; they're told when it's live.`,

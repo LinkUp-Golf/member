@@ -39,6 +39,7 @@ describe('coverage of the template set', () => {
     NotificationTemplates.memberEventRejected('Event', 'no'),
     NotificationTemplates.hostedEventPublished('Aviara', 'Sat'),
     NotificationTemplates.venueProposedForAdmins('Dana', 'Aviara'),
+    NotificationTemplates.hostReviewOfNewMembers(['Dana Lee (Wealth Advisor, Acme)'], 'm1'),
     NotificationTemplates.hostedEventApproved('Aviara', 'Sat'),
     NotificationTemplates.venueApproved('Aviara'),
     NotificationTemplates.hostedEventDatesHeld('Aviara', 2),

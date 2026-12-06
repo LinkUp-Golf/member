@@ -31,6 +31,8 @@ import {
 import { cancelTerms, type RegistrationRow } from '@/lib/events/rules'
 import { noticeJoined, noticeLateRequest, noticeRosterChanged, noticeSlotOpen } from '@/lib/events/notify'
 import { logger } from '@/lib/logger'
+import { isHiddenFrom } from '@/lib/hosts/restrictions'
+import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
 import type { AuthContext } from '@/lib/auth/types'
 
 function parts(req: NextRequest): { id: string; action: string } {
@@ -63,6 +65,13 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const { id, action } = parts(req)
   if (!validateUUID(id, 'id').valid) return fail('event_not_found', 404)
   const admin = createAdminClient()
+
+  // A member a host restricted can't join or claim that host's events: to them
+  // the event doesn't exist (src/lib/hosts/restrictions.ts).
+  if (action === 'join' || action === 'claim') {
+    const { data: target } = await admin.from('events').select('id, host_member_id').eq('id', id).maybeSingle()
+    if (target && isHiddenFrom(target, await loadViewerRestrictions(admin, ctx.memberId, ctx.isAdmin))) return fail('event_not_found', 404)
+  }
 
   if (action === 'join') {
     const body = (await req.json().catch(() => ({}))) as { guest_names?: unknown }

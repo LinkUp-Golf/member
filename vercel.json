@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/event-contact-lists",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/host-member-reviews",
+      "schedule": "30 * * * *"
     }
   ]
 }
