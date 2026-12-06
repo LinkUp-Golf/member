@@ -1832,13 +1832,13 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
             {isEdit && (
               <div className="mt-4 rounded-xl border border-gray-100 px-4 py-3 space-y-3">
                 <div>
-                  <label className={labelCls}>Lead host</label>
-                  <select className={field(false)} {...register('lead_host_member_id')}>
+                  <label htmlFor="lead-host" className={labelCls}>Lead host</label>
+                  <select id="lead-host" className={field(false)} {...register('lead_host_member_id')}>
                     <option value="">No lead host</option>
                     {leadOptions.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                   </select>
                   <p className={infoText}>
-                    New events here start with them as host, and they're warned about events the club hasn't confirmed.
+                    New events here start with them as host, and they’re warned about events the club hasn’t confirmed.
                     Only hosts approved at this venue (Admin → Hosts) are listed.
                   </p>
                 </div>
@@ -1849,10 +1849,10 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
                     {...register('tee_sheet_synced')}
                   />
                   <span>
-                    <span className="block text-sm font-medium text-gray-700">LinkUp keeps this club's tee sheet</span>
+                    <span className="block text-sm font-medium text-gray-700">LinkUp keeps this club’s tee sheet</span>
                     <span className={infoText}>
                       Aviara: the tee sheet sync (Admin → Tee Sheet) enters players, with the lead host in slot 1, and
-                      admins rather than the event's host are told when players join or cancel. Only one venue can have it.
+                      admins rather than the event’s host are told when players join or cancel. Only one venue can have it.
                     </span>
                   </span>
                 </label>

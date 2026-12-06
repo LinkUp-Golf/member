@@ -36,18 +36,11 @@ const PARTNER_WORKSPACE_ITEM: MoreItem = {
   desc: 'Your referrals, commission & payouts',
 }
 
-const HOST_APPLY_ITEM: MoreItem = {
-  href: '/more/host',
-  label: 'Become a Host',
-  icon: <Flag className="w-5 h-5" strokeWidth={1.9} />,
-  desc: 'Run your own events and earn credits',
-}
-
 const HOST_WORKSPACE_ITEM: MoreItem = {
   href: '/host',
   label: 'Host Dashboard',
   icon: <Flag className="w-5 h-5" strokeWidth={1.9} />,
-  desc: 'Your events, spots & credits',
+  desc: 'Your events and who’s playing',
 }
 
 const ADMIN_WORKSPACE_ITEM: MoreItem = {
@@ -69,7 +62,6 @@ export const MORE_ITEMS: MoreGroup[] = [
       ...(FEATURES.FOCUS_LINKUPS ? [{ href: '/more/focus-linkups', label: 'Focus LinkUps', icon: svgIcon('focus-linkup'), desc: 'Manage your category subscriptions' }] : []),
       { href: '/more/referrals', label: 'Refer a Member', icon: svgIcon('new-member'), desc: 'Invite someone to the community' },
       PARTNER_APPLY_ITEM,
-      HOST_APPLY_ITEM,
       { href: '/more/payments', label: 'Payments', icon: <CreditCard className="w-5 h-5" strokeWidth={1.9} />, desc: 'Cancellation fees and invoices' },
     ],
   },
@@ -109,7 +101,6 @@ export function getMoreItems(roles: MemberRoles): MoreGroup[] {
   // drops out in favour of the workspace link.
   const hiddenApplyHrefs = new Set<string>()
   if (roles.isPartner) hiddenApplyHrefs.add(PARTNER_APPLY_ITEM.href)
-  if (roles.isHost) hiddenApplyHrefs.add(HOST_APPLY_ITEM.href)
 
   const groups = hiddenApplyHrefs.size
     ? MORE_ITEMS.map(g => ({

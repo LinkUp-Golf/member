@@ -45,7 +45,6 @@ const PUBLIC_ROUTES = [
   // does (see docs/decisions.md, 2026-11-28).
   '/api/cron/slot-release-notices',
   '/api/cron/event-unconfirmed-warnings', // checks CRON_SECRET itself
-  '/api/cron/event-photo-reminders',      // checks CRON_SECRET itself; Greg, 2026-11-30
   '/api/cron/tee-sheet-reminders',        // checks CRON_SECRET itself
   '/api/cron/booking-reminders',          // checks CRON_SECRET itself; opened 2026-11-28 (Greg)
   '/api/cron/ai-visibility',              // checks CRON_SECRET itself; 2026-12-02
@@ -260,13 +259,13 @@ export async function middleware(request: NextRequest) {
           .maybeSingle()
 
         if (retryError || !retried) {
-          const redirectResponse = NextResponse.redirect(new URL('/more/host', request.url))
+          const redirectResponse = NextResponse.redirect(new URL('/more', request.url))
           redirectResponse.headers.set('X-Request-Id', requestId)
           return redirectResponse
         }
       } else if (!host) {
-        // Not a host — send them to the page where they can apply.
-        const redirectResponse = NextResponse.redirect(new URL('/more/host', request.url))
+        // Not a host. Becoming one is Greg's call, by the GHL host tag (2026-12-05).
+        const redirectResponse = NextResponse.redirect(new URL('/more', request.url))
         redirectResponse.headers.set('X-Request-Id', requestId)
         return redirectResponse
       }

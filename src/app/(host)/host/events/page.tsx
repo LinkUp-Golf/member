@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminPageHeader, AdminButton, AdminCard } from '@/components/admin/AdminUI'
 import { ContentLoader } from '@/components/ui/Loading'
-import EventPhotos from '@/components/host/EventPhotos'
 import ProposeClub from '@/components/host/ProposeClub'
 import { EventDialog, EventRowCard, SeriesDialog, field, fmtDate, hhmm, labelText, type ManagedEvent, type Person, type Venue } from '@/components/calendar/ManageEvents'
 
@@ -87,8 +86,6 @@ export default function HostEventsPage() {
           {toast.msg}
         </div>
       )}
-
-      <EventPhotos onToast={notify} />
 
       {loading ? (
         <ContentLoader />

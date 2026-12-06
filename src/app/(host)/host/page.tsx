@@ -115,21 +115,11 @@ export default function HostOverviewPage() {
             />
           </div>
 
-          <AdminCard title="How credits work">
-            <ul className="text-sm text-gray-600 space-y-2 list-disc pl-5">
-              <li>
-                After an event you hosted, send a photo of the group from My
-                Events. One credit per day at a venue, when at least one member
-                played.
-              </li>
-              <li>
-                An admin reviews your proof and approves the credit — based on
-                your member guest rate.
-              </li>
-              <li>
-                Redeem your available balance any time from the Credits tab.
-              </li>
-            </ul>
+          <AdminCard title="About credits">
+            <p className="text-sm text-gray-600">
+              Hosting no longer earns credits: hosts have a free membership instead. Credit you’ve
+              already earned stays yours. Redeem it any time from the Credits tab.
+            </p>
           </AdminCard>
         </>
       )}

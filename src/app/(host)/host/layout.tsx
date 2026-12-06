@@ -40,7 +40,7 @@ export default function HostLayout({ children }: { children: React.ReactNode }) 
   const isMember = !!profile?.home_course_id
 
   useEffect(() => {
-    if (!loading && !isHost) router.push('/more/host')
+    if (!loading && !isHost) router.push('/more')
   }, [loading, isHost, router])
 
   if (loading) return <FullScreenLoader />

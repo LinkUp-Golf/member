@@ -51,6 +51,22 @@ export async function ensureHostRow(userId: string, contact: GHLContact, ctx: Sy
   }
 }
 
+/**
+ * The GHL host tag starts and ends a host (Greg, 2026-12-05): with the tag the
+ * hosts row exists and is active; without it an existing row is suspended,
+ * which takes away the host screens and posting while keeping their venues and
+ * past events, so adding the tag back restores them as they were.
+ */
+export async function syncHostStatus(userId: string, contact: GHLContact, tagged: boolean, ctx: SyncContext): Promise<void> {
+  if (tagged) await ensureHostRow(userId, contact, ctx)
+  const { error } = await ctx.supabase
+    .from('hosts')
+    .update({ status: tagged ? 'active' : 'suspended' })
+    .eq('member_id', userId)
+    .eq('status', tagged ? 'suspended' : 'active')
+  if (error) logger.warn('syncHostStatus failed', { requestId: ctx.requestId, userId, errorMessage: error.message })
+}
+
 // A readable-ish, unique public code for an auto-provisioned partner. The admin
 // can rename it later; uniqueness is enforced by referral_partners_code_unique.
 function candidateCode(name: string, attempt: number): string {
