@@ -1,25 +1,26 @@
 'use client'
 
-// Admin Hosts: the host roster, host applications, and event/credit review —
-// all on one page as tabs, mirroring the admin Referral Partners page.
+// Admin Hosts: the host roster, each host's monthly activity, and the old-style
+// rounds — all on one page as tabs, mirroring the admin Referral Partners page.
 
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { AdminPageHeader, AdminTable, AdminTr, AdminTd, Badge } from '@/components/admin/AdminUI'
-import EventPhotosAdmin from '@/components/admin/EventPhotosAdmin'
 import HostedEventsAdmin from '@/components/admin/HostedEventsAdmin'
+import HostActivity from '@/components/admin/HostActivity'
 import { errorMessage } from '@/lib/errors/error-message'
 import type { CreditSummary } from '@/types'
 
 const fmtMoney = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
-type Tab = 'hosts' | 'events'
+type Tab = 'hosts' | 'activity' | 'events'
 
 // Module-level so the array isn't rebuilt on every render.
 const TABS: { key: Tab; label: string }[] = [
   { key: 'hosts', label: 'Hosts' },
-  { key: 'events', label: 'Events & Credits' },
+  { key: 'activity', label: 'Activity' },
+  { key: 'events', label: 'Old rounds' },
 ]
 
 interface AdminHostRow {
@@ -39,7 +40,7 @@ type StatusFilter = 'all' | 'active' | 'suspended'
 const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
-  { key: 'suspended', label: 'Suspended' },
+  { key: 'suspended', label: 'No host tag' },
 ]
 
 export default function AdminHostsPage() {
@@ -49,7 +50,6 @@ export default function AdminHostsPage() {
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [busyId, setBusyId] = useState<string | null>(null)
 
   const showToast = useCallback((msg: string, ok = true) => {
     setToast({ msg, ok }); setTimeout(() => setToast(null), 3500)
@@ -71,36 +71,14 @@ export default function AdminHostsPage() {
     }
   }, [showToast])
 
-  // The photo notice opens on the credits.
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'events') setTab('events') }, [])
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t === 'events' || t === 'activity') setTab(t)
+  }, [])
   useEffect(() => { if (tab === 'hosts') loadHosts() }, [tab, loadHosts])
 
   const memberName = (h: AdminHostRow) =>
     h.member ? `${h.member.first_name} ${h.member.last_name}`.trim() : '—'
-
-  const setHostStatus = async (h: AdminHostRow, status: 'active' | 'suspended') => {
-    if (busyId) return
-    if (status === 'suspended' && !window.confirm(
-      `Suspend ${h.name}? They lose the host workspace and their upcoming events stop being listed. Existing reservations are kept.`
-    )) return
-
-    setBusyId(h.id)
-    try {
-      const res = await fetch(`/api/admin/hosts/${h.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) { showToast(errorMessage(json, 'Could not update the host.'), false); return }
-      showToast(status === 'suspended' ? `${h.name} suspended.` : `${h.name} reactivated.`)
-      loadHosts()
-    } catch {
-      showToast('Could not update the host.', false)
-    } finally {
-      setBusyId(null)
-    }
-  }
 
   const counts = hosts.reduce<Record<string, number>>((acc, h) => {
     acc[h.status] = (acc[h.status] ?? 0) + 1
@@ -179,7 +157,7 @@ export default function AdminHostsPage() {
                   <AdminTd className="font-medium text-gray-900">
                     <span className="flex flex-wrap items-center gap-1.5">
                       {h.name}
-                      {h.status === 'suspended' && <Badge label="Suspended" colour="red" />}
+                      {h.status === 'suspended' && <Badge label="No host tag" colour="red" />}
                       {/* Provenance: a host auto-provisioned from the GHL tag never
                           went through review, which is worth seeing on the roster. */}
                       {h.source === 'ghl_tag' && <Badge label="GHL tag" colour="yellow" />}
@@ -193,17 +171,6 @@ export default function AdminHostsPage() {
                   <AdminTd>{h.event_count}</AdminTd>
                   <AdminTd className="font-medium">{fmtMoney(h.credits.balance)}</AdminTd>
                   <AdminTd className="text-right whitespace-nowrap">
-                    <button
-                      onClick={() => setHostStatus(h, h.status === 'suspended' ? 'active' : 'suspended')}
-                      disabled={busyId === h.id}
-                      className={`text-xs font-medium px-2 py-1 disabled:opacity-40 ${
-                        h.status === 'suspended'
-                          ? 'text-gray-500 hover:text-green-800'
-                          : 'text-gray-500 hover:text-red-600'
-                      }`}
-                    >
-                      {h.status === 'suspended' ? 'Reactivate' : 'Suspend'}
-                    </button>
                     <Link href={`/admin/hosts/${h.id}`} className="text-xs font-medium text-gray-500 hover:text-green-800 px-2 py-1">
                       Manage
                     </Link>
@@ -215,10 +182,10 @@ export default function AdminHostsPage() {
         )
       )}
 
+      {tab === 'activity' && <HostActivity onToast={showToast} />}
+
       {tab === 'events' && (
         <>
-          <EventPhotosAdmin onToast={showToast} />
-          <h2 className="mb-3 text-sm font-semibold text-gray-700">Old rounds</h2>
           <HostedEventsAdmin onToast={showToast} />
         </>
       )}

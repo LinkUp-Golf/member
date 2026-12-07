@@ -1192,6 +1192,8 @@ type CourseFormValues = {
   slot_release_notice_hours: number
   slot_release_notice_min_players: number
   slot_release_notice_body: string
+  lead_host_member_id: string
+  tee_sheet_synced: boolean
 }
 
 function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onManageSlots }: {
@@ -1242,6 +1244,8 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
       slot_release_notice_min_players: editingCourse?.slot_release_notice_min_players ?? DEFAULT_NOTICE_MIN_PLAYERS,
       // The saved wording, or the default to start from.
       slot_release_notice_body: editingCourse?.slot_release_notice_body || DEFAULT_NOTICE_BODY,
+      lead_host_member_id: editingCourse?.lead_host_member_id ?? '',
+      tee_sheet_synced: editingCourse?.tee_sheet_synced ?? false,
     },
   })
 
@@ -1285,6 +1289,13 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
     const calUrl = `/api/admin/ghl/calendars${calParams.toString() ? `?${calParams}` : ''}`
     fetch(calUrl).then(r => r.json()).then(d => setGhlCalendars(d.calendars ?? [])).catch(() => setGhlCalendars([])).finally(() => setCalsLoading(false))
   }, [editingCourse?.ghl_group_id, editingCourse?.id])
+
+  // Who may be the venue's lead host: its approved hosts (edit only).
+  const [leadOptions, setLeadOptions] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    if (!editingCourse?.id) return
+    fetch(`/api/admin/courses/${editingCourse.id}/hosts`).then(r => r.json()).then(d => setLeadOptions(d.hosts ?? [])).catch(() => setLeadOptions([]))
+  }, [editingCourse?.id])
 
   const selectedCalendar = ghlCalendars.find(c => c.id === watchedCalendarId) ?? null
 
@@ -1815,6 +1826,37 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
                   Save changes to enable the date &amp; slot editor for this course.
                 </p>
               )
+            )}
+
+            {/* Lead host and tee sheet (20261206000001). Edit only, like the notice below. */}
+            {isEdit && (
+              <div className="mt-4 rounded-xl border border-gray-100 px-4 py-3 space-y-3">
+                <div>
+                  <label htmlFor="lead-host" className={labelCls}>Lead host</label>
+                  <select id="lead-host" className={field(false)} {...register('lead_host_member_id')}>
+                    <option value="">No lead host</option>
+                    {leadOptions.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+                  </select>
+                  <p className={infoText}>
+                    New events here start with them as host, and they’re warned about events the club hasn’t confirmed.
+                    Only hosts approved at this venue (Admin → Hosts) are listed.
+                  </p>
+                </div>
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-green-700 focus:ring-green-600"
+                    {...register('tee_sheet_synced')}
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-gray-700">LinkUp keeps this club’s tee sheet</span>
+                    <span className={infoText}>
+                      Aviara: the tee sheet sync (Admin → Tee Sheet) enters players, with the lead host in slot 1, and
+                      admins rather than the event’s host are told when players join or cancel. Only one venue can have it.
+                    </span>
+                  </span>
+                </label>
+              </div>
             )}
 
             {/* Slot-release notice — see src/lib/venues/slot-release-notice.ts.

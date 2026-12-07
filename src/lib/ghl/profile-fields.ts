@@ -82,6 +82,8 @@ export function isStoredGender(v: unknown): v is StoredGender {
  */
 export const COMMUNITY_BY_TAG: Record<string, string> = {
   'member-active-sd': 'San Diego',
+  'member-active-oc': 'Orange County',
+  'member-active-riverside': 'Riverside',
 }
 
 export function communityFromTags(tags: readonly string[]): string | null {

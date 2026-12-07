@@ -13,10 +13,16 @@ import {
 import type { AuthContext } from '@/lib/auth/types'
 import { listedInDirectory } from '@/lib/members/directory'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 // GET /api/members
 // ?limit=n         — max results (default: all)
 // ?exclude_self=true — exclude the authenticated user
 // ?order=created_at — order by field (default: first_name)
+// ?community=<id>  — another community's members (the community filter,
+//                     Greg 2026-12-05): those whose home course is one of its
+//                     venues and who carry its membership tag. Default: the
+//                     caller's own home course, as before.
 //
 // Cache strategy: per-course + variant, 15-min TTL.
 // All active members of a course see the same list: those carrying the
@@ -38,9 +44,11 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const limit      = parseInt(searchParams.get('limit') ?? '0', 10)
   const excludeSelf = searchParams.get('exclude_self') === 'true'
   const orderBy    = searchParams.get('order') === 'created_at' ? 'created_at' : 'first_name'
+  const communityParam = searchParams.get('community') ?? ''
+  const communityId = UUID_RE.test(communityParam) ? communityParam : null
 
   const cacheKey = courseMembersKey(
-    courseId,
+    communityId ? `community-${communityId}` : courseId,
     `${orderBy}:excl${excludeSelf ? '1' : '0'}`,
     limit
   )
@@ -55,9 +63,29 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       // The community's membership tag decides who is listed
       // (@/lib/members/directory). Unreadable or unset falls back to any
       // membership tag, which still leaves guests out.
+      if (communityId) {
+        const [{ data: community }, { data: venues }] = await Promise.all([
+          admin.from('communities').select('membership_tag').eq('id', communityId).maybeSingle(),
+          admin.from('courses').select('id').eq('community_id', communityId),
+        ])
+        const venueIds = (venues ?? []).map(v => v.id as string)
+        if (!community || venueIds.length === 0) return []
+        let q = admin
+          .from('members')
+          .select('*, profile:member_profiles(*), home_course:courses!members_home_course_id_fkey(*)')
+          .in('home_course_id', venueIds)
+          .eq('membership_status', 'active')
+          .order(orderBy, { ascending: orderBy === 'first_name' })
+        if (excludeSelf) q = q.neq('id', ctx.userId)
+        const { data, error } = await q
+        if (error) throw new Error(error.message)
+        const listed = (data ?? []).filter(m => listedInDirectory(m, (community.membership_tag as string | null) ?? null))
+        return limit > 0 ? listed.slice(0, limit) : listed
+      }
+
       const { data: course } = await admin
         .from('courses')
-        // Named: communities also points at courses through captain_venue_id.
+        // Named: communities also points at courses through captain_venue_id (kept for the Captain model).
         .select('community:communities!courses_community_id_fkey(membership_tag)')
         .eq('id', courseId)
         .maybeSingle()

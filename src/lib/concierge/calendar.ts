@@ -8,6 +8,8 @@ import { memberNames } from '@/lib/events/manage'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import type { EventRow } from '@/lib/events/rules'
 import { calendarDigest, type DigestEvent, type DigestRegistration } from './digest'
+import { visibleEvents } from '@/lib/hosts/restrictions'
+import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -31,7 +33,9 @@ export async function loadCalendarDigest(
     .lte('event_date', addDays(today, CONCIERGE_HORIZON_DAYS))
     .order('event_date')
   if (error) throw new Error(`events: ${error.message}`)
-  const list = (events ?? []) as (Pick<EventRow, 'id' | 'course_id' | 'event_date' | 'tee_time' | 'actual_tee_time' | 'foursomes' | 'price' | 'host_member_id' | 'confirmed_with_course'>)[]
+  // Not a host's events the asker was restricted from (src/lib/hosts/restrictions.ts).
+  const viewer = await loadViewerRestrictions(admin, asker.id, false)
+  const list = visibleEvents((events ?? []) as (Pick<EventRow, 'id' | 'course_id' | 'event_date' | 'tee_time' | 'actual_tee_time' | 'foursomes' | 'price' | 'host_member_id' | 'confirmed_with_course'>)[], viewer)
 
   const courseIds = [...new Set(list.map(e => e.course_id))]
   const eventIds = list.map(e => e.id)

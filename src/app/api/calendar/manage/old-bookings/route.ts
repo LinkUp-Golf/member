@@ -17,7 +17,7 @@ import { withAdminAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
-import { captainHosts, memberNames } from '@/lib/events/manage'
+import { leadHosts, memberNames } from '@/lib/events/manage'
 import { SEAT_COLUMNS } from '@/lib/events/move-seats'
 import { planOldBookings, seatsToLink, type OldEvent, type OldReg, type OldSeat, type PlannedGroup } from '@/lib/events/old-bookings'
 import { FOURSOME, effectiveTeeTime } from '@/lib/events/rules'
@@ -74,7 +74,7 @@ async function apply(admin: Admin, g: PlannedGroup, adminId: string): Promise<nu
     hostId = (data.host_member_id as string | null) ?? null
   } else if (missing.length) {
     const { data: venue } = await admin.from('courses').select('cost_per_player').eq('id', g.course_id).maybeSingle()
-    hostId = missing.find(s => s.seat.playing_host)?.owner ?? (await captainHosts(admin)).get(g.course_id) ?? null
+    hostId = missing.find(s => s.seat.playing_host)?.owner ?? (await leadHosts(admin)).get(g.course_id) ?? null
     const players = missing.filter(s => s.owner !== hostId || s.guest !== null).length + (hostId ? 1 : 0)
     const { data, error } = await admin
       .from('events')
@@ -175,7 +175,8 @@ export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => 
     for (let i = 0; i < ids.length; i += 100) (await memberNames(admin, ids.slice(i, i + 100))).forEach((v, k) => names.set(k, v))
     const { data: courses } = await admin.from('courses').select('id, name').in('id', [...new Set(groups.map(g => g.course_id))])
     const courseName = new Map((courses ?? []).map(c => [c.id as string, c.name as string]))
-    const captains = await captainHosts(admin)
+    const { data: synced } = await admin.from('courses').select('id').eq('tee_sheet_synced', true)
+    const syncedIds = new Set((synced ?? []).map(c => c.id as string))
     const eventTime = new Map(events.map(e => [e.id, effectiveTeeTime(e)]))
     const nameOf = (s: (typeof groups)[number]['seats'][number]) =>
       s.guest === null ? names.get(s.owner) ?? 'Member' : `${s.guest} (guest of ${names.get(s.owner) ?? 'a member'})`
@@ -194,7 +195,7 @@ export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => 
         .map(g => ({
           key: g.key,
           venue: courseName.get(g.course_id) ?? '',
-          at_captain_venue: captains.has(g.course_id),
+          at_synced_venue: syncedIds.has(g.course_id),
           date: g.date,
           tee_time: g.tee_time,
           new_event: !g.eventId,

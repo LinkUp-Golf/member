@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 // DELETE /api/calendar/manage/[id] — cancels the event (kept, status
 //   'cancelled', so members' sign-ups and history stay readable).
 //
-// Who may: canEditEvent (admins; the Captain in their community; a Host only an
+// Who may: canEditEvent (admins; a Host only an
 // event they host, and not once it's past).
 //
 // Members signed up are told (src/lib/events/notify.ts): the confirmation with
@@ -46,7 +46,7 @@ async function loadForManage(admin: ReturnType<typeof createAdminClient>, ctx: A
   if (!venue || !canEditEvent(actor, venue, event as EventRow)) {
     return { ok: false as const, error: NextResponse.json({ error: 'You can’t manage this event.' }, { status: 403 }) }
   }
-  if (isPastForHost(actor, venue, event.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE))) {
+  if (isPastForHost(actor, event.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE))) {
     return { ok: false as const, error: NextResponse.json({ error: 'That event has already happened.' }, { status: 409 }) }
   }
   return { ok: true as const, event: event as EventRow & Record<string, unknown>, venue, actor }
@@ -78,13 +78,13 @@ export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   }
 
   const after = { ...event, ...patch } as EventRow
-  if (isPastForHost(actor, venue, after.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE))) {
+  if (isPastForHost(actor, after.event_date, todayAtVenue(venue.timezone || AVIARA_TIMEZONE))) {
     return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
   }
   const moved = after.course_id !== event.course_id
   if (moved || after.host_member_id !== event.host_member_id) {
     const options = await hostOptionsByVenue(admin, [{ ...venue, max_players_per_day: venue.max_players_per_day ?? DEFAULT_MAX_PLAYERS_PER_DAY }])
-    const problem = namedHostProblem(actor, venue, after.host_member_id, (options[venue.id] ?? []).map(p => p.id), moved ? null : event.host_member_id)
+    const problem = namedHostProblem(actor, after.host_member_id, (options[venue.id] ?? []).map(p => p.id), moved ? null : event.host_member_id)
     if (problem) return NextResponse.json({ error: problem }, { status: 403 })
   }
   if (patch.event_date || patch.foursomes || patch.course_id) {

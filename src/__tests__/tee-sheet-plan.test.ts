@@ -31,7 +31,7 @@ const reg = (member_id: string, over: Partial<AppRegistration> = {}): AppRegistr
   event_id: 'e1', member_id, guests: 0, guest_names: [], status: 'joined', awaiting_confirmation: false, ...over,
 })
 const plan = (reservations: SheetReservation[], events: AppEvent[], registrations: AppRegistration[], now = { date: '2026-11-29', time: '10:00' }) =>
-  planSync({ reservations, events, registrations, nameOf: id => NAMES[id] ?? null, captainId: 'greg', now })
+  planSync({ reservations, events, registrations, nameOf: id => NAMES[id] ?? null, leadHostId: 'greg', now })
 const moves = (p: ReturnType<typeof plan>) => p.changes.map(c => [c.slot, c.from, c.to])
 
 describe('adding', () => {
@@ -205,7 +205,7 @@ describe('several foursomes on one day', () => {
   it('does not add one who may be there, however their middle name was entered', () => {
     const p = planSync({
       reservations: [early('Gaetani, Chris'), sheet()], events: both, registrations: [reg('chris')],
-      nameOf: () => 'Francis Gaetani, Christopher', captainId: 'greg', now: { date: '2026-11-29', time: '10:00' },
+      nameOf: () => 'Francis Gaetani, Christopher', leadHostId: 'greg', now: { date: '2026-11-29', time: '10:00' },
     })
     expect(p.changes).toEqual([])
     expect(p.problems.map(x => x.text)).toEqual(['“Gaetani, Chris” on the tee sheet may be Francis Gaetani, Christopher in the app. Neither was changed.'])
@@ -261,7 +261,7 @@ describe('several foursomes on one day', () => {
 })
 
 describe('what needs Greg', () => {
-  it('reads the Captain signed up with no host as slot 1', () => {
+  it('reads the lead host signed up with no host as slot 1', () => {
     expect(plan([sheet()], [event({ host_member_id: null })], [reg('greg')])).toEqual({ changes: [], problems: [] })
     expect(plan([sheet()], [event({ host_member_id: 'jim' })], [reg('greg')]).problems).toHaveLength(2)
   })

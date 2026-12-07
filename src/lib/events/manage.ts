@@ -7,6 +7,7 @@ import { venuesForEvents, type Actor } from '@/lib/communities/permissions'
 import { DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
 import { nameOrEmail } from '@/lib/utils'
 import { FOURSOME } from './rules'
+import { loadHostCommunities, venueInHostCommunities } from '@/lib/hosts/community'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -38,22 +39,20 @@ export async function manageableVenues(admin: AdminClient, actor: Actor): Promis
 }
 
 /**
- * Who may host at each venue: its approved hosts and its community's Captain.
- * An event can also have no host (a public course).
+ * Who may host at each venue: its approved hosts, and its lead host
+ * (`courses.lead_host_member_id`). An event can also have no host (a public
+ * course).
  */
 export async function hostOptionsByVenue(
   admin: AdminClient,
   venues: readonly ManageVenue[],
 ): Promise<Record<string, PersonOption[]>> {
   const ids = venues.map(v => v.id)
-  const communityIds = [...new Set(venues.map(v => v.community_id).filter((c): c is string => !!c))]
   if (ids.length === 0) return {}
 
-  const [{ data: hosted }, { data: communities }] = await Promise.all([
+  const [{ data: hosted }, leads] = await Promise.all([
     admin.from('host_venues').select('course_id, hosts!inner(member_id, status)').in('course_id', ids).eq('status', 'approved').eq('hosts.status', 'active'),
-    communityIds.length
-      ? admin.from('communities').select('id, captain_member_id').in('id', communityIds)
-      : Promise.resolve({ data: [] as { id: string; captain_member_id: string | null }[] }),
+    leadHosts(admin),
   ])
 
   const byVenue: Record<string, Set<string>> = Object.fromEntries(ids.map(id => [id, new Set<string>()]))
@@ -61,10 +60,20 @@ export async function hostOptionsByVenue(
     const hosts = Array.isArray(row.hosts) ? row.hosts : [row.hosts]
     hosts.forEach(h => byVenue[row.course_id]?.add(h.member_id))
   }
-  const captainOf = new Map((communities ?? []).map(c => [c.id, c.captain_member_id]))
   for (const v of venues) {
-    const captain = v.community_id ? captainOf.get(v.community_id) : null
-    if (captain) byVenue[v.id]?.add(captain)
+    const lead = leads.get(v.id)
+    if (lead) byVenue[v.id]?.add(lead)
+  }
+
+  // A host is offered only at venues in a community their host tag names.
+  const tagged = [...new Set(Object.values(byVenue).flatMap(s => [...s]))]
+  const communities = await loadHostCommunities(admin, tagged)
+  for (const v of venues) {
+    const set = byVenue[v.id]
+    if (!set) continue
+    for (const id of [...set]) {
+      if (!venueInHostCommunities(v.community_id ?? null, communities.get(id) ?? null)) set.delete(id)
+    }
   }
 
   const memberIds = [...new Set(Object.values(byVenue).flatMap(s => [...s]))]
@@ -77,14 +86,25 @@ export async function hostOptionsByVenue(
   )
 }
 
-/** Who hosts at each Captain venue unless it's changed by hand: its Captain. */
-export async function captainHosts(admin: AdminClient): Promise<Map<string, string>> {
-  const { data } = await admin
-    .from('communities')
-    .select('captain_member_id, captain_venue_id')
-    .not('captain_venue_id', 'is', null)
-    .not('captain_member_id', 'is', null)
-  return new Map((data ?? []).map(c => [c.captain_venue_id as string, c.captain_member_id as string]))
+/**
+ * Each venue's lead host (`courses.lead_host_member_id`, 20261206000001): who
+ * hosts its events unless changed by hand, and the name in slot 1 of a synced
+ * club tee sheet. Greg at Aviara. Replaced the Captain (the git tag captain-model).
+ */
+export async function leadHosts(admin: AdminClient): Promise<Map<string, string>> {
+  const { data } = await admin.from('courses').select('id, lead_host_member_id').not('lead_host_member_id', 'is', null)
+  return new Map((data ?? []).map(c => [c.id as string, c.lead_host_member_id as string]))
+}
+
+/**
+ * Whether LinkUp keeps this club's tee sheet (`courses.tee_sheet_synced`):
+ * Aviara. There, admins make the club's entries whoever hosts. Throws on a
+ * failed read, so the caller decides.
+ */
+export async function isSyncedVenue(admin: AdminClient, courseId: string): Promise<boolean> {
+  const { data, error } = await admin.from('courses').select('tee_sheet_synced').eq('id', courseId).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data?.tee_sheet_synced === true
 }
 
 export async function memberNames(admin: AdminClient, ids: readonly string[]): Promise<Map<string, string>> {

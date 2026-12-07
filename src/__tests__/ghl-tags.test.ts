@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { communityFromTags } from '@/lib/ghl/profile-fields'
 import {
-  ALL_ACCESS_TAGS,
   ALL_LOGIN_TAGS,
   COURSE_SLUGS,
   MEMBERSHIP_TAGS,
@@ -15,6 +15,8 @@ import {
   MEMBER_GUEST_TAG,
   tagsOverlap,
   roleTagsChanged,
+  hostCommunitySlugs,
+  communityMemberSlugs,
 } from '@/lib/ghl/tags'
 
 // The tag map is the gate on login, home course, course_memberships and
@@ -130,7 +132,7 @@ describe('derived lists stay consistent', () => {
   it('every membership tag is also an access tag', () => {
     // The reverse isn't true (nbd client). But a membership tag that didn't
     // grant access would pay commission to someone who can't book.
-    for (const tag of MEMBERSHIP_TAGS) expect(ALL_ACCESS_TAGS, tag).toContain(tag)
+    for (const tag of MEMBERSHIP_TAGS) expect(hasCourseAccessTag([tag]), tag).toBe(true)
   })
 
   it('exposes one course slug, deduplicated across the four tags', () => {
@@ -172,5 +174,48 @@ describe('roleTagsChanged', () => {
   it('ignores spelling and tags that are not roles', () => {
     expect(roleTagsChanged(['host'], [' Host ', 'member-active-SD'])).toBe(false)
     expect(roleTagsChanged([], ['santaluz host', 'hosts'])).toBe(false)
+  })
+})
+
+describe('host-<community> tags', () => {
+  it('makes a host and names their community', () => {
+    expect(hasHostTag(['Host-San Diego'])).toBe(true)
+    expect(hostCommunitySlugs(['member-active-SD', 'host-san diego'])).toEqual(['san-diego'])
+  })
+
+  it('still reads the old host tag, with no community', () => {
+    expect(hasHostTag(['host'])).toBe(true)
+    expect(hostCommunitySlugs(['host'])).toEqual([])
+  })
+
+  it('ignores host-something that is not a community', () => {
+    expect(hasHostTag(['host-application'])).toBe(false)
+    expect(hostCommunitySlugs(['host-application'])).toEqual([])
+  })
+
+  it('notices the community changing', () => {
+    expect(roleTagsChanged(['host'], ['host-san diego'])).toBe(true)
+    expect(roleTagsChanged(['host-san diego'], ['HOST-SAN DIEGO'])).toBe(false)
+  })
+})
+
+describe('Orange County and Riverside tags', () => {
+  it('makes members of them, not guests', () => {
+    for (const tag of ['member-active-oc', 'MEMBER-ACTIVE-Riverside']) {
+      expect(hasCourseAccessTag([tag])).toBe(true)
+      expect(isGuestOnly([tag])).toBe(false)
+    }
+    expect(communityMemberSlugs(['member-active-oc'])).toEqual(['orange-county'])
+    expect(communityMemberSlugs(['member-active-riverside'])).toEqual(['riverside'])
+  })
+
+  it('makes hosts of them, in their community', () => {
+    expect(hostCommunitySlugs(['host-oc'])).toEqual(['orange-county'])
+    expect(hostCommunitySlugs(['host-riverside', 'host-san diego'])).toEqual(['riverside', 'san-diego'])
+  })
+
+  it('names the community on the profile', () => {
+    expect(communityFromTags(['member-active-oc'])).toBe('Orange County')
+    expect(communityFromTags(['member-active-riverside'])).toBe('Riverside')
   })
 })

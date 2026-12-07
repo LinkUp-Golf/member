@@ -1,7 +1,7 @@
 'use client'
 
 // Admin → Calendar → Copy other rounds: the switch-over's copy of every round
-// ahead that isn't at a Captain venue (Aviara comes from its CSV import) onto
+// ahead that isn't at a synced venue (Aviara comes from its CSV import) onto
 // the calendar. Preview first. API: POST /api/calendar/manage/copy.
 
 import { useEffect, useState } from 'react'
@@ -49,7 +49,7 @@ export default function CalendarCopyDialog({ onClose, onSaved, onError }: {
       <div role="dialog" aria-modal="true" aria-label="Copy other rounds" className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
         <h2 className="mb-2 text-lg font-semibold text-gray-900">Copy other rounds</h2>
         <p className="mb-3 text-xs text-gray-500">
-          Every round from today on that isn’t at the Captain venue (Aviara comes from its CSV import): hosted rounds and booked
+          Every round from today on that isn’t at Aviara (Aviara comes from its CSV import): hosted rounds and booked
           tee times become events confirmed with the course, and everyone signed up moves with them. Unanswered invitations
           are left out. Nobody is notified. Rounds already copied aren’t copied again.
         </p>

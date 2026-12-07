@@ -10,7 +10,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { motion } from 'framer-motion'
-import { LayoutDashboard, CalendarDays, History, Wallet, ChevronLeft } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, History, Wallet, ChevronLeft, UserX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FullScreenLoader } from '@/components/ui/Loading'
 import { useMemberRoles } from '@/hooks/useMemberRoles'
@@ -22,6 +22,7 @@ import { DEFAULT_LANDING_PATH } from '@/lib/constants'
 const NAV_ITEMS = [
   { href: '/host',         label: 'Overview',  short: 'Overview', icon: LayoutDashboard },
   { href: '/host/events',  label: 'My Events', short: 'Events',   icon: CalendarDays },
+  { href: '/host/members', label: 'Members',   short: 'Members',  icon: UserX },
   { href: '/host/rounds',  label: 'Past rounds', short: 'Past',  icon: History },
   { href: '/host/credits', label: 'Credits',   short: 'Credits',  icon: Wallet },
 ]
@@ -40,7 +41,7 @@ export default function HostLayout({ children }: { children: React.ReactNode }) 
   const isMember = !!profile?.home_course_id
 
   useEffect(() => {
-    if (!loading && !isHost) router.push('/more/host')
+    if (!loading && !isHost) router.push('/more')
   }, [loading, isHost, router])
 
   if (loading) return <FullScreenLoader />

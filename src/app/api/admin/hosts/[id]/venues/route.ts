@@ -15,6 +15,17 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { validateUUID } from '@/lib/validation'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
+import { loadHostCommunities, venueInHostCommunities, type HostCommunities } from '@/lib/hosts/community'
+
+type AdminClient = ReturnType<typeof createAdminClient>
+
+/** The host's communities from their GHL host tag, named (null: the old tag, any venue). */
+async function hostCommunitiesOf(admin: AdminClient, memberId: string): Promise<{ ids: HostCommunities; names: string[] }> {
+  const ids = (await loadHostCommunities(admin, [memberId])).get(memberId) ?? null
+  if (!ids || ids.length === 0) return { ids, names: [] }
+  const { data } = await admin.from('communities').select('name').in('id', [...ids])
+  return { ids, names: (data ?? []).map(c => c.name as string).sort() }
+}
 
 type RouteCtx = { params: Record<string, string> }
 
@@ -27,12 +38,14 @@ export const GET = withAuth(
 
     const { data: host, error: hostError } = await admin
       .from('hosts')
-      .select('id, venues_unrestricted')
+      .select('id, member_id, venues_unrestricted')
       .eq('id', id)
       .maybeSingle()
 
     if (hostError) return NextResponse.json({ error: hostError.message }, { status: 500 })
     if (!host) return NextResponse.json({ error: 'Host not found' }, { status: 404 })
+
+    const communities = await hostCommunitiesOf(admin, host.member_id as string)
 
     const { data, error } = await admin
       .from('host_venues')
@@ -48,7 +61,13 @@ export const GET = withAuth(
       .filter((c): c is VenueRow => !!c)
       .sort((a, b) => a.name.localeCompare(b.name))
 
-    return NextResponse.json({ venues, venues_unrestricted: host.venues_unrestricted === true })
+    return NextResponse.json({
+      venues,
+      venues_unrestricted: host.venues_unrestricted === true,
+      // null: only the old 'host' tag, so any community's venues may be ticked.
+      community_ids: communities.ids,
+      community_names: communities.names,
+    })
   },
   { requireAdmin: true, skipGHLCheck: true }
 )
@@ -75,12 +94,14 @@ export const PUT = withAuth(
 
     const { data: host, error: hostError } = await admin
       .from('hosts')
-      .select('id, venues_unrestricted')
+      .select('id, member_id, venues_unrestricted')
       .eq('id', id)
       .maybeSingle()
 
     if (hostError) return NextResponse.json({ error: hostError.message }, { status: 500 })
     if (!host) return NextResponse.json({ error: 'Host not found' }, { status: 404 })
+
+    const communities = await hostCommunitiesOf(admin, host.member_id as string)
 
     // Pending courses are grantable: that's a club a host proposed which an admin
     // hasn't set up yet, and it is exactly the venue they're being approved for.
@@ -89,12 +110,21 @@ export const PUT = withAuth(
     if (courseIds.length) {
       const { data: courses, error: coursesError } = await admin
         .from('courses')
-        .select('id')
+        .select('id, community_id')
         .in('id', courseIds)
         .eq('active', true)
         .in('approval_status', ['active', 'pending'])
 
       if (coursesError) return NextResponse.json({ error: coursesError.message }, { status: 500 })
+
+      // A host hosts only in the communities their GHL host tag names.
+      const outside = (courses ?? []).filter(c => !venueInHostCommunities(c.community_id as string | null, communities.ids))
+      if (outside.length) {
+        return NextResponse.json(
+          { error: `Their host tag is for ${communities.names.join(' and ') || 'another community'}. Pick venues there, or change the tag in GHL.`, rejected: outside.map(c => c.id) },
+          { status: 409 }
+        )
+      }
 
       grantable = (courses ?? []).map(c => c.id)
       const rejected = courseIds.filter(cid => !grantable.includes(cid))

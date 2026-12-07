@@ -440,7 +440,7 @@ export const NotificationTemplates = {
   // A slot was taken or given up, so the club's tee sheet has to change. The
   // whole list of players goes with it, to check the tee sheet against.
   // hostName is set where the event's host books the club themselves (anywhere
-  // but the Captain venue): they get eventRosterChangedForHost, and this copy
+  // but a synced venue): they get eventRosterChangedForHost, and this copy
   // says so rather than asking the admin to make the entry.
   eventRosterChangedForAdmins: (
     change: 'joined' | 'cancelled',
@@ -455,7 +455,7 @@ export const NotificationTemplates = {
       /** The sign-up's id: each change keeps its own notification on the phone. */
       key: string
       hostName?: string | null
-      /** The Captain venue, whose tee sheet is synced (Admin → Tee Sheet). */
+      /** A synced venue (Aviara), whose tee sheet LinkUp keeps (Admin → Tee Sheet). */
       atSyncedVenue?: boolean
       /** The sync is entering changes itself, so nobody is asked to. */
       autoEntered?: boolean
@@ -489,7 +489,7 @@ export const NotificationTemplates = {
     }
   },
 
-  // The host of an event away from the Captain venue: they make the booking
+  // The host of an event away from a synced venue: they make the booking
   // with the club themselves (Greg, 2026-11-29). 'pending' is a late request,
   // held until LinkUp confirms it.
   eventRosterChangedForHost: (
@@ -534,7 +534,7 @@ export const NotificationTemplates = {
     }
   },
 
-  // ---- The Captain venue's tee sheet sync (src/lib/tee-sheet) ---------------
+  // ---- A synced venue's tee sheet sync (src/lib/tee-sheet) ---------------
   // Only what needs somebody: a sync that worked says nothing.
 
   teeSheetNeedsYou: (lines: string[]): PushPayload => {
@@ -648,7 +648,7 @@ export const NotificationTemplates = {
     cta: 'Take the slot',
   }),
 
-  // Admins and the Captain confirm on Admin → Calendar; a Host on their own screen.
+  // Admins confirm on Admin → Calendar; a Host on their own screen.
   eventUnconfirmed: (courseName: string, date: string, time: string, daysAway: number, signedUp: number, forHost = false): PushPayload => ({
     title: 'Round not confirmed yet',
     body: `Your event at ${courseName} on ${date} at ${time} is ${daysAway === 0 ? 'today' : `${daysAway} day${daysAway === 1 ? '' : 's'} away`} and still isn't confirmed with the course. ${signedUp} signed up. Confirm it with the course, then tick Confirmed with course in the calendar.`,
@@ -768,6 +768,22 @@ export const NotificationTemplates = {
 
   // A host asked for a club that isn't on LinkUp yet (Add a club, or Become a
   // Host). Nothing else says there's one to set up.
+  // Every host, when members join (src/lib/hosts/restrictions.ts): restrict
+  // them from your events or not. Answering nothing leaves them unrestricted.
+  hostReviewOfNewMembers: (lines: string[], firstMemberId: string): PushPayload => {
+    const shown = lines.slice(0, 10)
+    const more = lines.length - shown.length
+    const list = shown.join('; ') + (more > 0 ? `; and ${more} more` : '')
+    return {
+      title: lines.length === 1 ? 'New member' : `${lines.length} new members`,
+      body:  `New to LinkUp: ${list}. If any of them compete with you, you can restrict them from your events. They won't be told. Nothing changes if you leave them be.`,
+      url:   `/host/members?review=${firstMemberId}`,
+      tag:   `host-member-review-${firstMemberId}`,
+      subject: lines.length === 1 ? `New LinkUp member: ${shown[0]}` : `${lines.length} new LinkUp members`,
+      cta:   'Review in the app',
+    }
+  },
+
   venueProposedForAdmins: (hostName: string, courseName: string): PushPayload => ({
     title: 'A host asked for a new club',
     body:  `${titleCaseName(hostName)} wants to host at ${courseName}, which isn't on LinkUp yet. Set it up under Courses and approve it; they're told when it's live.`,
@@ -855,34 +871,6 @@ export const NotificationTemplates = {
     tag:   'hosted-event-proof',
     subject: `${titleCaseName(hostName)} submitted proof for ${courseName}`,
     cta:   'Review the proof',
-  }),
-
-  // Calendar events (src/lib/events/host-credit.ts).
-  eventPhotoReminder: (courseName: string, date: string, amount: number, eventId: string): PushPayload => ({
-    title: 'Send your group photo',
-    body:  `Send a photo of the group from your event at ${courseName} on ${date} to earn your $${amount} host credit.`,
-    url:   '/host/events',
-    tag:   `event-photo-reminder-${eventId}`,
-    subject: `Send your group photo: ${courseName}, ${date}`,
-    cta:   'Send the photo',
-  }),
-
-  eventPhotoSubmittedForAdmins: (hostName: string, courseName: string, date: string, eventId: string): PushPayload => ({
-    title: 'Host photo to approve',
-    body:  `${titleCaseName(hostName)} sent a photo from their event at ${courseName} on ${date}. Pay the credit or turn it down.`,
-    url:   '/admin/hosts?tab=events',
-    tag:   `event-photo-submitted-${eventId}`,
-    subject: `Host photo to approve: ${titleCaseName(hostName)}, ${courseName}, ${date}`,
-    cta:   'See the photo',
-  }),
-
-  eventPhotoDeclined: (reason: string, eventId: string): PushPayload => ({
-    title: 'Your photo wasn’t accepted',
-    body:  `Your event's credit wasn't approved: ${reason} You can send another photo.`,
-    url:   '/host/events',
-    tag:   `event-photo-declined-${eventId}`,
-    subject: 'About the photo from your LinkUp event',
-    cta:   'Send another photo',
   }),
 
   hostCreditApproved: (amount: number): PushPayload => ({

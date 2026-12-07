@@ -30,6 +30,8 @@ import {
 } from '@/lib/events/rules'
 import { maxNonMemberGuests } from '@/lib/bookings/guest-policy'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
+import { visibleEvents } from '@/lib/hosts/restrictions'
+import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
 import type { AuthContext } from '@/lib/auth/types'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -51,7 +53,9 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     .order('event_date')
     .order('tee_time')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  const list = (events ?? []) as (EventRow & { notes: string | null })[]
+  // A host's events are hidden from members they restricted (src/lib/hosts/restrictions.ts).
+  const viewer = await loadViewerRestrictions(admin, ctx.memberId, ctx.isAdmin)
+  const list = visibleEvents((events ?? []) as (EventRow & { notes: string | null })[], viewer)
 
   const courseIds = [...new Set(list.map(e => e.course_id))]
   const eventIds = list.map(e => e.id)

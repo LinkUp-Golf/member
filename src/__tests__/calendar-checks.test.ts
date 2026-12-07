@@ -1,8 +1,8 @@
-// Admin → Calendar's checks: who hosts at the Captain venue, and old bookings
+// Admin → Calendar's checks: who hosts at the lead host's venue, and old bookings
 // that never reached the calendar.
 
 import { describe, expect, it } from 'vitest'
-import { planCaptainHosts, type HostEvent, type HostReg } from '@/lib/events/captain-hosts'
+import { planLeadHosts, type HostEvent, type HostReg } from '@/lib/events/lead-hosts'
 import { planOldBookings, seatsToLink, type OldEvent, type OldReg, type OldSeat } from '@/lib/events/old-bookings'
 
 const event = (over: Partial<HostEvent & OldEvent> = {}): HostEvent & OldEvent => ({
@@ -10,11 +10,11 @@ const event = (over: Partial<HostEvent & OldEvent> = {}): HostEvent & OldEvent =
 })
 
 describe('who hosts', () => {
-  const captains = new Map([['av', 'greg']])
+  const leads = new Map([['av', 'greg']])
   const reg = (member_id: string, over: Partial<HostReg> = {}): HostReg => ({ event_id: 'e1', member_id, guests: 0, status: 'joined', ...over })
-  const notes = (events: HostEvent[], regs: HostReg[] = []) => planCaptainHosts(events, regs, captains).map(p => [p.id, p.note])
+  const notes = (events: HostEvent[], regs: HostReg[] = []) => planLeadHosts(events, regs, leads).map(p => [p.id, p.note])
 
-  it('suggests the Captain where there is no host and a slot free', () => {
+  it('suggests the lead host where there is no host and a slot free', () => {
     expect(notes([event()], [reg('a'), reg('b')])).toEqual([['e1', null]])
   })
   it('leaves his own events, and other venues, alone', () => {

@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 // POST /api/calendar/manage/copy   { commit?: boolean }
 //
-// The switch-over's copy of every round ahead that isn't at a Captain venue
+// The switch-over's copy of every round ahead that isn't at a synced venue
 // (Aviara comes from its CSV import instead), onto the community calendar.
 // Admins only. Without `commit` it only previews.
 //
@@ -53,13 +53,9 @@ export const POST = withAdminAuth(async (req: NextRequest, ctx: AuthContext) => 
   const admin = createAdminClient()
   const today = todayAtVenue(AVIARA_TIMEZONE)
 
-  // ---- Venues: all but the Captain venues ----------------------
-  const [{ data: courses }, { data: communities }] = await Promise.all([
-    admin.from('courses').select('id, name, cost_per_player, playing_host_member_id'),
-    admin.from('communities').select('captain_venue_id'),
-  ])
-  const captainVenues = new Set((communities ?? []).map(c => c.captain_venue_id).filter(Boolean))
-  const venues = (courses ?? []).filter(c => !captainVenues.has(c.id))
+  // ---- Venues: all but the synced ones (Aviara: its CSV import) -
+  const { data: courses } = await admin.from('courses').select('id, name, cost_per_player, playing_host_member_id, tee_sheet_synced')
+  const venues = (courses ?? []).filter(c => !c.tee_sheet_synced)
   const venueById = new Map(venues.map(v => [v.id as string, v]))
   const venueIds = [...venueById.keys()]
   if (venueIds.length === 0) return NextResponse.json({ preview: { events: [], skipped: [] } })

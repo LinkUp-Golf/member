@@ -37,10 +37,6 @@
       "schedule": "0 * * * *"
     },
     {
-      "path": "/api/cron/event-photo-reminders",
-      "schedule": "*/15 * * * *"
-    },
-    {
       "path": "/api/cron/event-unconfirmed-warnings",
       "schedule": "0 16 * * *"
     },
@@ -51,6 +47,10 @@
     {
       "path": "/api/cron/event-contact-lists",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/host-member-reviews",
+      "schedule": "30 * * * *"
     }
   ]
 }

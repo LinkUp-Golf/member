@@ -49,11 +49,11 @@ export const PATCH = withAuth(
       patch.name = body.name.trim()
     }
 
+    // Starting and ending a host is the GHL host tag (Greg, 2026-12-05), which
+    // only Greg changes. The sync sets hosts.status from it, so a change made
+    // here would be undone at the host's next sign-in.
     if (body.status !== undefined) {
-      if (body.status !== 'active' && body.status !== 'suspended') {
-        return NextResponse.json({ error: 'Status must be active or suspended' }, { status: 400 })
-      }
-      patch.status = body.status
+      return NextResponse.json({ error: 'Add or remove the host tag in GHL to start or end a host.' }, { status: 400 })
     }
 
     if (body.venues_unrestricted !== undefined) {
