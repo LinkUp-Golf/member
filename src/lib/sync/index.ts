@@ -9,7 +9,7 @@
 // ============================================================
 
 import { logger } from '@/lib/logger'
-import { COURSE_TAG_MAP, courseTagsHeld, hasCourseAccessTag, hasHostTag, hasPartnerTag } from '@/lib/ghl/tags'
+import { COURSE_TAG_MAP, communityMemberSlugs, courseTagsHeld, hasCourseAccessTag, hasHostTag, hasPartnerTag } from '@/lib/ghl/tags'
 import { getContactByIdStrict } from '@/lib/ghl/client'
 import { repairContactId } from './contact-repair'
 import { upsertMember, deactivateMember, stampMembershipLifecycle } from './member.sync'
@@ -60,6 +60,25 @@ export async function syncMember(params: {
       return { success: false, userId, action: 'skipped', error: `Course not found: ${courseSlug}` }
     }
     homeCourseId = homeCourse.id
+  } else if (isMember) {
+    // A community membership tag (member-active-oc): the home course is the
+    // community's first active venue, or none while it has no venue yet.
+    const slug = communityMemberSlugs(tags)[0]
+    const { data: community } = await ctx.supabase.from('communities').select('id').eq('slug', slug).maybeSingle()
+    if (community) {
+      const { data: venue } = await ctx.supabase
+        .from('courses')
+        .select('id')
+        .eq('community_id', community.id)
+        .eq('active', true)
+        .eq('approval_status', 'active')
+        .order('name')
+        .limit(1)
+        .maybeSingle()
+      homeCourseId = venue?.id ?? null
+    } else {
+      log.warn('Community not found for membership tag', { metadata: { slug } })
+    }
   }
 
   // Upsert member row (course-less for a non-member)

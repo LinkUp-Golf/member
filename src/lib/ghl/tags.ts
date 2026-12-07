@@ -37,6 +37,17 @@ export const COURSE_TAG_MAP = {
 } as const satisfies Record<string, string>
 
 export type CourseTag = keyof typeof COURSE_TAG_MAP
+
+// ---- Community membership tags --------------------------------
+// A community's membership tag where the home course isn't fixed by the tag
+// (Greg, 2026-12-06): Orange County and Riverside, which have no venues yet.
+// The home course is the community's first active venue (by name), and none
+// until it has one; they're members either way. Value: communities.slug.
+// San Diego's 'member-active-SD' stays in COURSE_TAG_MAP, pointing at Aviara.
+export const COMMUNITY_MEMBER_TAGS: Record<string, string> = {
+  'member-active-oc':        'orange-county',
+  'member-active-riverside': 'riverside',
+}
 export type CourseSlug = (typeof COURSE_TAG_MAP)[CourseTag]
 
 // ---- Derived helpers ----------------------------------------
@@ -60,6 +71,8 @@ export const PARTNER_ROLE_TAG = 'referral-partner'
 // COMMUNITY_BY_TAG. Value: the community's slug (communities.slug).
 export const HOST_COMMUNITY_TAGS: Record<string, string> = {
   'host-san diego': 'san-diego',
+  'host-oc':        'orange-county',
+  'host-riverside': 'riverside',
 }
 /**
  * The tag before 2026-12-06, which named no community. Still read while
@@ -71,7 +84,7 @@ export const HOST_ROLE_TAGS: string[] = [...Object.keys(HOST_COMMUNITY_TAGS), LE
 export const ROLE_ACCESS_TAGS: string[] = [PARTNER_ROLE_TAG, ...HOST_ROLE_TAGS]
 
 /** Every tag that lets someone into the app — course/membership tags plus roles. */
-export const ALL_LOGIN_TAGS = [...ALL_ACCESS_TAGS, ...ROLE_ACCESS_TAGS] as string[]
+export const ALL_LOGIN_TAGS = [...ALL_ACCESS_TAGS, ...Object.keys(COMMUNITY_MEMBER_TAGS), ...ROLE_ACCESS_TAGS] as string[]
 
 // ---- Case-insensitive matching ------------------------------
 // Tag checks compare normalised forms, never raw strings. GHL applies its own
@@ -173,12 +186,17 @@ export function hasMemberGuestTag(tags: string[]): boolean {
  * a round needs the member-guest tag to have course access.
  */
 export function hasAnyAccessTag(tags: string[]): boolean {
-  return ALL_ACCESS_TAGS.some(tag => holds(tags, tag)) || ROLE_ACCESS_TAGS.some(tag => holds(tags, tag))
+  return hasCourseAccessTag(tags) || ROLE_ACCESS_TAGS.some(tag => holds(tags, tag))
 }
 
 /** Whether the person holds a course access tag (i.e. is a golf member, not a role-only user). */
 export function hasCourseAccessTag(tags: string[]): boolean {
-  return ALL_ACCESS_TAGS.some(tag => holds(tags, tag))
+  return ALL_ACCESS_TAGS.some(tag => holds(tags, tag)) || communityMemberSlugs(tags).length > 0
+}
+
+/** The communities (slugs) a community membership tag puts them in, in map order. */
+export function communityMemberSlugs(tags: string[]): string[] {
+  return Object.entries(COMMUNITY_MEMBER_TAGS).filter(([tag]) => holds(tags, tag)).map(([, slug]) => slug)
 }
 
 // ---- Membership tags ----------------------------------------
@@ -189,11 +207,12 @@ export function hasCourseAccessTag(tags: string[]): boolean {
 // active member, so a referral that converts into one has to earn commission
 // the same as 'avi member - active' does. `satisfies` keeps this list honest —
 // a tag named here that isn't a real course tag won't compile.
-export const MEMBERSHIP_TAGS = [
+export const MEMBERSHIP_TAGS: readonly string[] = [
   'avi member',
   'avi member - active',
   'member-active-SD',
-] as const satisfies readonly CourseTag[]
+  ...Object.keys(COMMUNITY_MEMBER_TAGS),
+]
 
 /** Returns true if a tag array marks the person as a member. */
 export function hasMembershipTag(tags: string[]): boolean {

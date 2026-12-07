@@ -17,7 +17,15 @@ export async function syncCourseMemberships(params: {
   const activeTags = courseTagsHeld(tags)
 
   if (activeTags.length === 0) {
-    log.debug('No active course tags — skipping membership sync')
+    // A community membership tag (member-active-oc) names no course: the home
+    // course came from the community's venues, so record that one.
+    const { error } = await ctx.supabase
+      .from('course_memberships')
+      .upsert(
+        { member_id: userId, course_id: homeCourseId, access_type: 'home', status: 'active' },
+        { onConflict: 'member_id,course_id,access_type' }
+      )
+    if (error) log.error('Course membership upsert failed', { errorMessage: error.message, metadata: { homeCourseId } })
     return
   }
 
