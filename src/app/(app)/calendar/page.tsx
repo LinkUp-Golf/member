@@ -387,8 +387,20 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
 }) {
   const tone = e.confirmed ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-gray-100'
   const moved = e.tee_time !== e.posted_tee_time
+  // A tap anywhere on a card the member can join opens the Join sheet, as a
+  // tee time did on the old Book screen. Members (Felix on an iPhone, Dec 2026)
+  // tapped the time and took the card for broken when only the button answered.
+  // Cards with Cancel / Take the open slot stay inert, so those buttons are
+  // never set off by a stray tap.
+  const joinable = !e.is_host && !e.mine && e.join.ok && !busy
   return (
-    <div className={`rounded-2xl border p-4 ${tone}`}>
+    // The card's tap is a touch convenience; keyboard and screen-reader users
+    // have the Join button inside it, so the card itself takes no focus.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className={`rounded-2xl border p-4 ${tone} ${joinable ? 'cursor-pointer active:opacity-80' : ''}`}
+      onClick={joinable ? onJoin : undefined}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-lg font-semibold" style={{ color: 'var(--color-green-900)' }}>
@@ -438,7 +450,12 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
             <button type="button" disabled={busy} onClick={onCancel} className="ml-auto rounded-xl px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Leave waitlist</button>
           </>
         ) : e.join.ok ? (
-          <button type="button" disabled={busy} onClick={onJoin} className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={ev => { ev.stopPropagation(); onJoin() }}
+            className="w-full rounded-xl bg-green-900 px-5 py-3 text-base font-semibold text-white sm:w-auto sm:py-2 sm:text-sm"
+          >
             {e.join.status === 'waitlisted' ? 'Join the waitlist' : 'Join'}
           </button>
         ) : (
