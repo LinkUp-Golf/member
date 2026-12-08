@@ -51,6 +51,10 @@
     {
       "path": "/api/cron/host-member-reviews",
       "schedule": "30 * * * *"
+    },
+    {
+      "path": "/api/cron/partner-trials",
+      "schedule": "0 16 * * *"
     }
   ]
 }

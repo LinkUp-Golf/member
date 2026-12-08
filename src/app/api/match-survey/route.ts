@@ -23,7 +23,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { hasMembershipTag } from '@/lib/ghl/tags'
+import { hasMembershipTag, hasTrialTag } from '@/lib/ghl/tags'
 import { logActivity } from '@/lib/activity/log'
 import { logger } from '@/lib/logger'
 import { eligibleForIntroductions, toMatchProfile } from '@/lib/matching/survey'
@@ -63,7 +63,8 @@ export const GET = withAuth(async (_req: NextRequest, ctx: AuthContext) => {
       ? eligibleForIntroductions({
           home_course_id: member.home_course_id,
           membership_status: member.membership_status,
-          hasMembership: hasMembershipTag(member.ghl_tags ?? []),
+          // A partner's free month is full access (Greg, 2026-12-07).
+          hasMembership: hasMembershipTag(member.ghl_tags ?? []) || hasTrialTag(member.ghl_tags ?? []),
         })
       : false
     const completed = Boolean(match.completed_at)

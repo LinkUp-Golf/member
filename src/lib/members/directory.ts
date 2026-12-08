@@ -13,7 +13,8 @@
 // directory. Only the listing changed: what the old tags let someone do in the
 // app (sign in, book as a guest) is unchanged.
 
-import { hasMembershipTag } from '@/lib/ghl/tags'
+import { hasMembershipTag, hasTrialTag, partnerTrialOf } from '@/lib/ghl/tags'
+import { partnerName } from '@/lib/partners/trial'
 
 /** Whether a member row has any name to list them by. */
 export function hasName(m: { first_name?: string | null; last_name?: string | null }): boolean {
@@ -36,10 +37,26 @@ export function holdsCommunityMembership(
   return wanted ? tags.some(t => norm(t) === wanted) : hasMembershipTag(tags)
 }
 
-/** Whether the directory lists this member. */
+/**
+ * Whether the directory lists this member. Someone on a partner's free month
+ * (BabesGolf) is listed too, with the partner's label beside their name
+ * (`trialLabel`): Greg, 2026-12-07. Their trial tag points at the home course,
+ * so they're only in their own community's list.
+ */
 export function listedInDirectory(
   m: { first_name?: string | null; last_name?: string | null; ghl_tags?: string[] | null },
   communityTag: string | null | undefined,
 ): boolean {
-  return hasName(m) && holdsCommunityMembership(m, communityTag)
+  return hasName(m) && (holdsCommunityMembership(m, communityTag) || hasTrialTag(m.ghl_tags ?? []))
+}
+
+/**
+ * The label shown beside a member on a partner's free month ('BabesGolf'), or
+ * null for everyone else. A member who has since joined shows none.
+ */
+export function trialLabel(m: { ghl_tags?: string[] | null }): string | null {
+  const tags = m.ghl_tags ?? []
+  if (hasMembershipTag(tags)) return null
+  const partner = partnerTrialOf(tags)
+  return partner ? partnerName(partner) : null
 }
