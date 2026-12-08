@@ -23,7 +23,8 @@ import { FORMER_MEMBER_LANDING_PATH, isClosedToFormerMember, isFormerMember } fr
 
 const PUBLIC_ROUTES = [
   '/login',
-  '/join',
+  '/join',                         // also /join/<partner>, a partner's free-month sign-up
+  '/api/join/',                   // that sign-up's POST; the code is its only credential
   '/install',
   '/auth/error',
   '/auth/confirm',                // admin-generated copy-paste magic links (token_hash verify)
@@ -47,6 +48,7 @@ const PUBLIC_ROUTES = [
   '/api/cron/event-unconfirmed-warnings', // checks CRON_SECRET itself
   '/api/cron/tee-sheet-reminders',        // checks CRON_SECRET itself
   '/api/cron/host-member-reviews',        // checks CRON_SECRET itself; Greg, 2026-12-05
+  '/api/cron/partner-trials',             // checks CRON_SECRET itself; Greg, 2026-12-07
   '/api/cron/booking-reminders',          // checks CRON_SECRET itself; opened 2026-11-28 (Greg)
   '/api/cron/ai-visibility',              // checks CRON_SECRET itself; 2026-12-02
   '/api/cron/event-contact-lists',        // checks CRON_SECRET itself; 2026-12-02 (Greg)

@@ -12,6 +12,7 @@ import { MemberRowSkeleton } from "@/components/ui/Loading";
 import EmptyState from "@/components/ui/EmptyState";
 import RecommendedPartners from "@/components/matching/RecommendedPartners";
 import SuggestedTag from "@/components/matching/SuggestedTag";
+import { trialLabel } from "@/lib/members/directory";
 import { useRecommendations, type Recommendation } from "@/hooks/useRecommendations";
 import { INDUSTRY_CATEGORIES } from "@/types";
 import type { MemberWithProfile } from "@/types";
@@ -229,6 +230,14 @@ const MemberRow = memo(function MemberRow({
               }}
             >
               You
+            </span>
+          )}
+          {trialLabel(m) && (
+            <span
+              className="text-[10px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap"
+              style={{ color: "var(--color-green-900)", background: "rgba(0,38,105,0.06)" }}
+            >
+              {trialLabel(m)}
             </span>
           )}
         </div>

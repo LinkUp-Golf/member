@@ -18,8 +18,9 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { sendToUsers } from './push/pushService'
 import type { PushPayload, SendResult } from './push/types'
 import { titleCaseName } from '@/lib/utils'
-import { MY_BOOKINGS_PATH } from '@/lib/constants'
+import { MY_BOOKINGS_PATH, MEMBERSHIP_CHECKOUT_URL } from '@/lib/constants'
 import { CONTACT_LIST_NOTICE } from '@/lib/events/contact-list'
+import { formatDay } from '@/lib/partners/trial'
 import type { PayoutMethod } from '@/types'
 
 /** "A", "A and B", "A, B and C" — names as they read in a sentence. */
@@ -978,5 +979,36 @@ export const NotificationTemplates = {
     tag:   'cancellation-fee',
     subject: `Payment received: ${amount} cancellation fee for ${eventName} on ${date}`,
     cta:   'View payments',
+  }),
+
+  // ---- A partner's free month (src/lib/partners/trial.ts) ----
+  // Email only: sent to the address she signed up with, before she has signed
+  // in (no member row, no push subscription). `lastDay` is 'YYYY-MM-DD'.
+
+  partnerTrialWelcome: (partner: string, firstName: string, lastDay: string): PushPayload => ({
+    title: `Welcome to LinkUp Golf, ${firstName}`,
+    body:  `Your free ${partner} month has started. Until ${formatDay(lastDay)} you can join events, meet the members and use everything in the app. Sign in with this email address: we’ll send you a code, no password needed.`,
+    url:   '/login',
+    tag:   'partner-trial',
+    subject: `Your free ${partner} month with LinkUp Golf`,
+    cta:   'Sign in',
+  }),
+
+  partnerTrialEnding: (partner: string, firstName: string, lastDay: string): PushPayload => ({
+    title: `${firstName}, your free month ends ${formatDay(lastDay)}`,
+    body:  `We hope you’ve enjoyed your ${partner} month with LinkUp Golf. Become a member to keep joining events and meeting the community after ${formatDay(lastDay)}.`,
+    url:   MEMBERSHIP_CHECKOUT_URL,
+    tag:   'partner-trial',
+    subject: `Your free ${partner} month ends in 5 days`,
+    cta:   'Become a member',
+  }),
+
+  partnerTrialEnded: (partner: string, firstName: string): PushPayload => ({
+    title: `Thanks for playing with us, ${firstName}`,
+    body:  `Your free ${partner} month with LinkUp Golf has ended. We’d love to have you back as a member: join to keep signing up for events and meeting the community.`,
+    url:   MEMBERSHIP_CHECKOUT_URL,
+    tag:   'partner-trial',
+    subject: `Your free ${partner} month has ended`,
+    cta:   'Become a member',
   }),
 }

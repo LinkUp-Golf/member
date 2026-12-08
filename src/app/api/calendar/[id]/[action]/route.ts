@@ -33,6 +33,8 @@ import { noticeJoined, noticeLateRequest, noticeRosterChanged, noticeSlotOpen } 
 import { logger } from '@/lib/logger'
 import { isHiddenFrom } from '@/lib/hosts/restrictions'
 import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
+import { trialExpiryFor } from '@/lib/partners/store'
+import { trialAllowsDate } from '@/lib/partners/trial'
 import type { AuthContext } from '@/lib/auth/types'
 
 function parts(req: NextRequest): { id: string; action: string } {
@@ -69,8 +71,12 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   // A member a host restricted can't join or claim that host's events: to them
   // the event doesn't exist (src/lib/hosts/restrictions.ts).
   if (action === 'join' || action === 'claim') {
-    const { data: target } = await admin.from('events').select('id, host_member_id').eq('id', id).maybeSingle()
+    const { data: target } = await admin.from('events').select('id, host_member_id, event_date').eq('id', id).maybeSingle()
     if (target && isHiddenFrom(target, await loadViewerRestrictions(admin, ctx.memberId, ctx.isAdmin))) return fail('event_not_found', 404)
+    // Someone on a partner's free month joins only events before it ends
+    // (src/lib/partners/trial.ts, Greg 2026-12-07).
+    const trialEnds = target ? await trialExpiryFor(admin, ctx.memberId, ctx.isAdmin) : null
+    if (target && trialEnds && !trialAllowsDate(trialEnds, target.event_date as string)) return fail('after_trial')
   }
 
   if (action === 'join') {

@@ -571,6 +571,36 @@ fit a member, and the admin chooses who to recommend, with a note.
   ones first, **Merge** and **Undo**. **Release pieces 2–4 together**
   (migrations `20261203000001` and `20261203000002` first).
 
+### Partner trials (BabesGolf, 2026-12-07)
+
+A partner league's members get a free month. Rules in `src/lib/partners/trial.ts`
+(pure, tested in `partner-trial.test.ts`); the why is in `docs/decisions.md`.
+
+- **Sign-up**: `/join/<partner>` (public) → `POST /api/join/[partner]` (public,
+  10 tries / 15 min per IP) → `signUpForTrial` (`src/lib/partners/signup.ts`):
+  the code (`partner_trial_codes`, open `issued_on`..`valid_until`, 30 days, any
+  number of uses), refuses a GHL contact that's already a member, writes the
+  `partner_trials` row (unique by email and by phone: **one per person, ever**),
+  then the GHL contact gets `trial-babesgolf` (access) and `source-babesgolf`
+  (kept for good); GHL failing deletes the row. Emails `partnerTrialWelcome`.
+  No payment details, no member row until she signs in (found by `ghl_contact_id`).
+- **The tag** (`PARTNER_TRIAL_TAGS` in `src/lib/ghl/tags.ts`) is in
+  `COURSE_TAG_MAP` (Aviara, San Diego) but not `MEMBERSHIP_TAGS`: full access
+  (`isGuestOnly` false), no membership workflow, no referral commission. Listed
+  in the directory with the partner's label (`trialLabel`), and offered Curated
+  Introductions.
+- **Joining events**: only dated before `expires_on` (`trialAllowsDate`,
+  `trialExpiryFor` in `src/lib/partners/store.ts`, in `/api/calendar/[id]/join|claim`,
+  409 `after_trial`).
+- **Cron** `/api/cron/partner-trials` (daily 16:00 UTC, public in middleware,
+  checks `CRON_SECRET`, `?dry=1`, `?now=`): `partnerTrialEnding` 5 days before;
+  on `expires_on` the tag comes off (she's a guest), `ended`, `partnerTrialEnded`;
+  a membership tag at any point marks it `converted`, nothing sent.
+- **Admin → Partner Trials** (`/admin/partners`, `GET`/`POST /api/admin/partners`,
+  `DELETE /api/admin/partners/codes/[id]`): codes, sign-ups, **Download CSV**
+  (`trialReportCsv`: name, email, phone, signed up, code, events joined), which
+  Greg sends the partner. Migration `20261207000001`.
+
 ### Business dashboard (/insights, 2026-12-02)
 
 Admins and dashboard-only viewers (`dashboard_viewers`, by email; may hold no

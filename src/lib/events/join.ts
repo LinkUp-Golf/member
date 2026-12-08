@@ -27,6 +27,7 @@ export type EventActionError =
   | 'slot_taken'
   | 'not_joined'
   | 'not_awaiting'
+  | 'after_trial'
   | 'failed'
 
 export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
@@ -36,6 +37,7 @@ export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
   slot_taken: 'Someone else took that slot first.',
   not_joined: 'You’re not signed up for this event.',
   not_awaiting: 'That request has already been answered.',
+  after_trial: 'This event is after your free month ends. Become a member to join it.',
   failed: 'Something went wrong. Please try again.',
 }
 

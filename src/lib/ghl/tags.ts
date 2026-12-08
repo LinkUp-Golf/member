@@ -34,6 +34,9 @@ export const COURSE_TAG_MAP = {
   // Access only, never a membership — see MEMBER_GUEST_TAG above. Points at the
   // one community there is; a second would need guests mapped to theirs.
   [MEMBER_GUEST_TAG]:    'aviara',
+  // A partner league's free month (BabesGolf, Greg 2026-12-07): full access as
+  // a San Diego member for 30 days. See PARTNER_TRIAL_TAGS below.
+  'trial-babesgolf':     'aviara',
 } as const satisfies Record<string, string>
 
 export type CourseTag = keyof typeof COURSE_TAG_MAP
@@ -49,6 +52,24 @@ export const COMMUNITY_MEMBER_TAGS: Record<string, string> = {
   'member-active-riverside': 'riverside',
 }
 export type CourseSlug = (typeof COURSE_TAG_MAP)[CourseTag]
+
+// ---- Partner trial tags ---------------------------------------
+// A free month for a partner league's members (BabesGolf first; Greg,
+// 2026-12-07; src/lib/partners/trial.ts). The tag gives full access, as a
+// member has, not a guest's. It is not a membership: it's not in
+// MEMBERSHIP_TAGS, so it starts no GHL membership workflow and earns no
+// referral commission. The daily cron takes it off when the month ends.
+// Value: the partner's key (partner_trials.partner).
+export const PARTNER_TRIAL_TAGS: Record<string, string> = {
+  'trial-babesgolf': 'babesgolf',
+}
+/**
+ * Left on the contact for good when someone signs up through a partner, so GHL
+ * can tell later where they came from. Grants nothing.
+ */
+export const PARTNER_SOURCE_TAGS: Record<string, string> = {
+  babesgolf: 'source-babesgolf',
+}
 
 // ---- Derived helpers ----------------------------------------
 
@@ -176,6 +197,18 @@ export function hasMemberGuestTag(tags: string[]): boolean {
   return holds(tags, MEMBER_GUEST_TAG)
 }
 
+/** The partner whose free month these tags hold, or null. */
+export function partnerTrialOf(tags: string[]): string | null {
+  const held = new Set(tags.map(norm))
+  const hit = Object.entries(PARTNER_TRIAL_TAGS).find(([tag]) => held.has(norm(tag)))
+  return hit ? hit[1] : null
+}
+
+/** Whether the person is on a partner's free month. */
+export function hasTrialTag(tags: string[]): boolean {
+  return partnerTrialOf(tags) !== null
+}
+
 /**
  * Returns true if a tag array grants course access or a role — a course access
  * tag OR a role tag (referral partner / host).
@@ -228,5 +261,5 @@ export function hasMembershipTag(tags: string[]): boolean {
  * that's a property of the member row, not of the tags, so callers check it.
  */
 export function isGuestOnly(tags: string[]): boolean {
-  return !hasMembershipTag(tags) && !hasPartnerTag(tags) && !hasHostTag(tags)
+  return !hasMembershipTag(tags) && !hasTrialTag(tags) && !hasPartnerTag(tags) && !hasHostTag(tags)
 }
