@@ -605,7 +605,12 @@ export default function MatchingPage() {
       <AdminPageHeader
         title="Curated Introductions"
         description="Pick a member, choose who they should play with, and send it. Golf preferences are applied before anyone is listed."
-        action={<Link href="/admin/matching/categories" className="btn btn-outline btn-sm">Industries &amp; roles</Link>}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/matching/outreach" className="btn btn-outline btn-sm">External Outreach</Link>
+            <Link href="/admin/matching/categories" className="btn btn-outline btn-sm">Industries &amp; roles</Link>
+          </div>
+        }
       />
       <div className="grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] items-start">
         {/* Sticky on wide screens, so the queue stays put while a long list

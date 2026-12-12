@@ -55,6 +55,10 @@
     {
       "path": "/api/cron/partner-trials",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/cron/external-outreach-renewals",
+      "schedule": "0 17 * * *"
     }
   ]
 }
