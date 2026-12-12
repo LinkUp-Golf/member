@@ -91,7 +91,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       const icp = action === 'renew' ? (await loadLastIcp(admin, ctx.memberId)) ?? EMPTY_ICP : parseIcp(body)
       if (icpIsEmpty(icp)) {
         return NextResponse.json(
-          { error: 'Choose at least one: industry, company size, role or years of experience.' },
+          { error: 'Fill in at least one: industry, role, company size or years of experience.' },
           { status: 400 },
         )
       }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  COMPANY_SIZES_BY,
+  ANSWER_MAX,
   describeIcp,
   icpIsEmpty,
   latestPeriod,
@@ -23,30 +23,31 @@ function period(daysAgo: number, extra: Partial<PeriodLike> = {}): PeriodLike {
 }
 
 describe('parseIcp', () => {
-  it('keeps only listed choices, once each', () => {
+  it('keeps typed answers as written, tidied', () => {
     const icp = parseIcp({
-      industries: ['Real Estate', 'Real Estate', 'Made up'],
-      roles: ['Finance', 'Pilot'],
-      experience: ['10–20 years', 7],
-      size_metric: 'employees',
-      company_sizes: ['11–50 employees', 'Under $1M revenue'],
+      industry: '  Commercial   real estate ',
+      role: 'CFO, Controller',
+      size_headcount: '50-500',
+      size_revenue: '$10M+',
     })
-    expect(icp.industries).toEqual(['Real Estate'])
-    expect(icp.roles).toEqual(['Finance'])
-    expect(icp.experience).toEqual(['10–20 years'])
-    expect(icp.company_sizes).toEqual(['11–50 employees'])
+    expect(icp).toMatchObject({
+      industry: 'Commercial real estate',
+      role: 'CFO, Controller',
+      size_headcount: '50-500',
+      size_revenue: '$10M+',
+    })
   })
 
-  it('reads company size against the metric chosen', () => {
-    const icp = parseIcp({ size_metric: 'revenue', company_sizes: [COMPANY_SIZES_BY.revenue[1], COMPANY_SIZES_BY.employees[0]] })
-    expect(icp.size_metric).toBe('revenue')
-    expect(icp.company_sizes).toEqual([COMPANY_SIZES_BY.revenue[1]])
+  it('caps a typed answer', () => {
+    expect(parseIcp({ industry: 'x'.repeat(500) }).industry.length).toBe(ANSWER_MAX)
   })
 
-  it('trims the Other answers and caps them', () => {
-    const icp = parseIcp({ industry_other: '  Wine   imports ', role_other: 'x'.repeat(200) })
-    expect(icp.industry_other).toBe('Wine imports')
-    expect(icp.role_other.length).toBe(60)
+  it('keeps experience to the list, once each', () => {
+    expect(parseIcp({ experience: ['10–20 years', '10–20 years', 'forever', 7] }).experience).toEqual(['10–20 years'])
+  })
+
+  it('ignores answers that are not text', () => {
+    expect(parseIcp({ industry: ['Insurance'], role: 5 })).toMatchObject({ industry: '', role: '' })
   })
 
   it('survives a body that is not an object', () => {
@@ -58,16 +59,19 @@ describe('icpIsEmpty', () => {
   it('a message alone is not an ICP', () => {
     expect(icpIsEmpty(parseIcp({ message: 'Hello' }))).toBe(true)
   })
-  it('any one criterion is enough ("and/or")', () => {
+  it('blank spaces are not an answer', () => {
+    expect(icpIsEmpty(parseIcp({ industry: '   ' }))).toBe(true)
+  })
+  it('any one answer is enough ("and/or")', () => {
     expect(icpIsEmpty(parseIcp({ experience: ['20+ years'] }))).toBe(false)
-    expect(icpIsEmpty(parseIcp({ role_other: 'Fleet manager' }))).toBe(false)
+    expect(icpIsEmpty(parseIcp({ size_revenue: '$5M' }))).toBe(false)
   })
 })
 
 describe('describeIcp', () => {
-  it('names what was chosen, Other included', () => {
-    expect(describeIcp(parseIcp({ industries: ['Insurance'], industry_other: 'Marine', roles: ['Sales'] })))
-      .toBe('Industry: Insurance, Marine · Role: Sales')
+  it('names each answer given', () => {
+    expect(describeIcp(parseIcp({ industry: 'Insurance', role: 'Sales', size_headcount: '10-50' })))
+      .toBe('Industry: Insurance · Role: Sales · Headcount: 10-50')
   })
 })
 
@@ -104,20 +108,23 @@ describe('renewal email', () => {
 })
 
 describe('requestsCsv', () => {
-  it('writes one row per request, readable labels, safe cells', () => {
-    const csv = requestsCsv([{
-      ...parseIcp({ industries: ['Insurance'], size_metric: 'revenue', company_sizes: ['$1M–$10M revenue'], roles: ['Sales', 'Finance'] }),
-      message: '=HYPERLINK("x")',
-      created_at: '2026-12-12T18:00:00Z',
-      member_name: 'Dana Smith',
-      member_email: 'dana@example.com',
-      action: 'start',
-    }])
-    const [header, row] = csv.trim().split('\r\n')
-    expect(header?.startsWith('Sent,Member,Email,Button,Industry')).toBe(true)
-    expect(row).toContain('Start')
-    expect(row).toContain('Revenue')
-    expect(row).toContain('Sales; Finance')
-    expect(row).toContain(`"'=HYPERLINK(""x"")"`)
+  const row = (extra: Record<string, unknown>) => ({
+    ...parseIcp({ industry: 'Insurance', role: 'Sales, Finance', size_revenue: '$1M–$10M', ...extra }),
+    created_at: '2026-12-12T18:00:00Z',
+    member_name: 'Dana Smith',
+    member_email: 'dana@example.com',
+    action: 'start' as const,
+  })
+
+  it('writes one row per request, the typed answers as written, safe cells', () => {
+    const csv = requestsCsv([row({ message: '=HYPERLINK("x")' })])
+    const [header, line] = csv.trim().split('\r\n')
+    expect(header).toBe('Sent,Member,Email,Button,Industry,Role,Company size (headcount),Company size (revenue),Years of experience,Outreach message')
+    expect(line).toContain('Start,Insurance,"Sales, Finance",,$1M–$10M')
+    expect(line).toContain(`"'=HYPERLINK(""x"")"`)
+  })
+
+  it('says when the default message is the one going out', () => {
+    expect(requestsCsv([row({})])).toContain('Default message')
   })
 })

@@ -14,18 +14,15 @@ import { ContentLoader, Spinner } from '@/components/ui/Loading'
 import { cn } from '@/lib/utils'
 import { ONE_ON_ONE_CALL_URL } from '@/lib/constants'
 import {
-  COMPANY_SIZES_BY,
+  ANSWER_MAX,
+  DEFAULT_OUTREACH_MESSAGE,
   EMPTY_ICP,
   EXPERIENCE_OPTIONS,
   MESSAGE_MAX,
-  OTHER_MAX,
-  OUTREACH_INDUSTRIES,
-  OUTREACH_ROLES,
   icpIsEmpty,
   type Icp,
   type OutreachStage,
   type PeriodStatus,
-  type SizeMetric,
 } from '@/lib/outreach/rules'
 
 interface PeriodView {
@@ -73,7 +70,7 @@ export default function ExternalOutreachPage() {
     setError(null)
     setNotice(null)
     if ((action === 'start' || action === 'renew_edited') && icpIsEmpty(icp)) {
-      setError('Choose at least one: industry, company size, role or years of experience.')
+      setError('Fill in at least one: industry, role, company size or years of experience.')
       return
     }
     const confirmText = {
@@ -279,99 +276,72 @@ function PeriodCard({
   )
 }
 
-function Chips({
-  options,
-  selected,
-  onToggle,
+function TextAnswer({
+  id,
+  label,
+  placeholder,
+  value,
+  onChange,
 }: {
-  options: readonly string[]
-  selected: string[]
-  onToggle: (value: string) => void
+  id: string
+  label: string
+  placeholder: string
+  value: string
+  onChange: (value: string) => void
 }) {
   return (
-    <div className="flex flex-wrap gap-2 mt-2.5">
-      {options.map(o => (
-        <button
-          key={o}
-          type="button"
-          aria-pressed={selected.includes(o)}
-          onClick={() => onToggle(o)}
-          className={cn('chip', selected.includes(o) && 'active')}
-        >
-          {o}
-        </button>
-      ))}
+    <div>
+      <label htmlFor={id} className="text-sm font-semibold text-green-950">{label}</label>
+      <input
+        id={id}
+        className="input mt-2"
+        placeholder={placeholder}
+        maxLength={ANSWER_MAX}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+      />
     </div>
   )
 }
 
 function IcpForm({ icp, onChange }: { icp: Icp; onChange: (icp: Icp) => void }) {
-  const toggle = (key: 'industries' | 'company_sizes' | 'roles' | 'experience') => (value: string) => {
-    const list = icp[key]
-    onChange({ ...icp, [key]: list.includes(value) ? list.filter(v => v !== value) : [...list, value] })
-  }
-  const setMetric = (metric: SizeMetric) => {
-    if (metric !== icp.size_metric) onChange({ ...icp, size_metric: metric, company_sizes: [] })
-  }
+  const set = (key: 'industry' | 'role' | 'size_headcount' | 'size_revenue') => (value: string) =>
+    onChange({ ...icp, [key]: value })
+  const toggleExperience = (value: string) =>
+    onChange({
+      ...icp,
+      experience: icp.experience.includes(value) ? icp.experience.filter(v => v !== value) : [...icp.experience, value],
+    })
 
   return (
     <div className="card card-pad space-y-6">
       <div>
         <h2 className="text-base font-semibold text-green-950">Your Ideal Client Profile</h2>
         <p className="text-xs text-green-900/55 leading-relaxed mt-1">
-          Choose as many as you like in each. Leave a question blank if it doesn&apos;t matter to you.
+          Describe who you&apos;d like us to reach, in your own words. Leave a question blank if it doesn&apos;t matter to you.
         </p>
       </div>
 
-      <fieldset>
-        <legend className="text-sm font-semibold text-green-950">Industry</legend>
-        <Chips options={OUTREACH_INDUSTRIES} selected={icp.industries} onToggle={toggle('industries')} />
-        <input
-          className="input mt-2.5"
-          placeholder="Another industry (optional)"
-          maxLength={OTHER_MAX}
-          value={icp.industry_other}
-          onChange={e => onChange({ ...icp, industry_other: e.target.value })}
-        />
-      </fieldset>
-
-      <fieldset>
-        <legend className="text-sm font-semibold text-green-950">Company size</legend>
-        <div className="inline-flex mt-2.5 rounded-xl bg-green-900/5 p-1" role="radiogroup" aria-label="Measure company size by">
-          {(['employees', 'revenue'] as const).map(m => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={icp.size_metric === m}
-              onClick={() => setMetric(m)}
-              className={cn(
-                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
-                icp.size_metric === m ? 'bg-white text-green-950 shadow-sm' : 'text-green-900/60',
-              )}
-            >
-              {m === 'employees' ? 'By employees' : 'By revenue'}
-            </button>
-          ))}
-        </div>
-        <Chips options={COMPANY_SIZES_BY[icp.size_metric]} selected={icp.company_sizes} onToggle={toggle('company_sizes')} />
-      </fieldset>
-
-      <fieldset>
-        <legend className="text-sm font-semibold text-green-950">Role</legend>
-        <Chips options={OUTREACH_ROLES} selected={icp.roles} onToggle={toggle('roles')} />
-        <input
-          className="input mt-2.5"
-          placeholder="Another role (optional)"
-          maxLength={OTHER_MAX}
-          value={icp.role_other}
-          onChange={e => onChange({ ...icp, role_other: e.target.value })}
-        />
-      </fieldset>
+      <TextAnswer id="icp-industry" label="Industry" placeholder="e.g. Commercial real estate, family offices" value={icp.industry} onChange={set('industry')} />
+      <TextAnswer id="icp-role" label="Role" placeholder="e.g. CFO, Head of Operations" value={icp.role} onChange={set('role')} />
+      <TextAnswer id="icp-headcount" label="Company size (headcount)" placeholder="e.g. 50 to 500 employees" value={icp.size_headcount} onChange={set('size_headcount')} />
+      <TextAnswer id="icp-revenue" label="Company size (revenue)" placeholder="e.g. $10M to $100M a year" value={icp.size_revenue} onChange={set('size_revenue')} />
 
       <fieldset>
         <legend className="text-sm font-semibold text-green-950">Years of experience</legend>
-        <Chips options={EXPERIENCE_OPTIONS} selected={icp.experience} onToggle={toggle('experience')} />
+        <div className="flex flex-wrap gap-2 mt-2.5">
+          {EXPERIENCE_OPTIONS.map(o => (
+            <button
+              key={o}
+              type="button"
+              aria-pressed={icp.experience.includes(o)}
+              onClick={() => toggleExperience(o)}
+              className={cn('chip', icp.experience.includes(o) && 'active')}
+            >
+              {o}
+            </button>
+          ))}
+        </div>
       </fieldset>
 
       <div>
@@ -379,12 +349,13 @@ function IcpForm({ icp, onChange }: { icp: Icp; onChange: (icp: Icp) => void }) 
           Outreach message <span className="font-normal text-green-900/45">(optional)</span>
         </label>
         <p className="text-xs text-green-900/50 mt-1 leading-relaxed">
-          What you&apos;d like prospects to hear. Leave it blank and we&apos;ll draft one with you.
+          Write your own, or leave it blank and we&apos;ll send the message shown.
         </p>
         <textarea
           id="outreach-message"
-          className="input mt-2.5 min-h-[7rem]"
+          className="input mt-2.5 min-h-[9rem]"
           maxLength={MESSAGE_MAX}
+          placeholder={DEFAULT_OUTREACH_MESSAGE}
           value={icp.message}
           onChange={e => onChange({ ...icp, message: e.target.value })}
         />

@@ -15,12 +15,10 @@ interface RequestRow {
   member_name: string
   member_email: string
   action: 'discuss' | 'start' | 'renew' | 'renew_edited'
-  industries: string[]
-  industry_other: string
-  size_metric: 'employees' | 'revenue'
-  company_sizes: string[]
-  roles: string[]
-  role_other: string
+  industry: string
+  role: string
+  size_headcount: string
+  size_revenue: string
   experience: string[]
   message: string
 }
@@ -55,8 +53,8 @@ function day(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function list(values: string[], other?: string): string {
-  return [...values, ...(other ? [other] : [])].join(', ') || '—'
+function list(values: string[]): string {
+  return values.join(', ') || '—'
 }
 
 export default function AdminExternalOutreachPage() {
@@ -158,8 +156,8 @@ export default function AdminExternalOutreachPage() {
                       <th className="py-2 pr-3 font-medium">Member</th>
                       <th className="py-2 pr-3 font-medium">Button</th>
                       <th className="py-2 pr-3 font-medium">Industry</th>
-                      <th className="py-2 pr-3 font-medium">Company size</th>
                       <th className="py-2 pr-3 font-medium">Role</th>
+                      <th className="py-2 pr-3 font-medium">Company size</th>
                       <th className="py-2 font-medium">Experience</th>
                     </tr>
                   </thead>
@@ -172,9 +170,13 @@ export default function AdminExternalOutreachPage() {
                           <div className="text-xs text-gray-500">{r.member_email}</div>
                         </td>
                         <td className="py-2 pr-3 whitespace-nowrap">{ACTION[r.action]}</td>
-                        <td className="py-2 pr-3">{list(r.industries, r.industry_other)}</td>
-                        <td className="py-2 pr-3">{list(r.company_sizes)}</td>
-                        <td className="py-2 pr-3">{list(r.roles, r.role_other)}</td>
+                        <td className="py-2 pr-3">{r.industry || '—'}</td>
+                        <td className="py-2 pr-3">{r.role || '—'}</td>
+                        <td className="py-2 pr-3">
+                          {r.size_headcount && <div>Headcount: {r.size_headcount}</div>}
+                          {r.size_revenue && <div>Revenue: {r.size_revenue}</div>}
+                          {!r.size_headcount && !r.size_revenue && '—'}
+                        </td>
                         <td className="py-2">
                           {list(r.experience)}
                           {r.message && <div className="mt-1 text-xs text-gray-500 whitespace-pre-line">Message: {r.message}</div>}

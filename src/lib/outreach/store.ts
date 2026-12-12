@@ -48,7 +48,7 @@ const PERIOD_COLUMNS =
   'id, member_id, request_id, amount, status, started_at, invoice_url, invoice_number, stripe_invoice_id, renewal_email_sent_at, ended_at'
 
 const REQUEST_COLUMNS =
-  'id, created_at, member_name, member_email, action, industries, industry_other, size_metric, company_sizes, roles, role_other, experience, message'
+  'id, created_at, member_name, member_email, action, industry, role, size_headcount, size_revenue, experience, message'
 
 async function memberName(admin: SupabaseClient, memberId: string): Promise<{ name: string; email: string; first: string }> {
   const { data } = await admin.from('members').select('first_name, last_name, email').eq('id', memberId).maybeSingle()
@@ -72,12 +72,10 @@ export async function logRequest(
       member_name: who.name,
       member_email: who.email,
       action,
-      industries: icp.industries,
-      industry_other: icp.industry_other || null,
-      size_metric: icp.size_metric,
-      company_sizes: icp.company_sizes,
-      roles: icp.roles,
-      role_other: icp.role_other || null,
+      industry: icp.industry,
+      role: icp.role,
+      size_headcount: icp.size_headcount,
+      size_revenue: icp.size_revenue,
       experience: icp.experience,
       message: icp.message || null,
     })
@@ -89,12 +87,10 @@ export async function logRequest(
 
 function asIcp(row: Record<string, unknown>): Icp {
   return {
-    industries: (row.industries as string[] | null) ?? [],
-    industry_other: (row.industry_other as string | null) ?? '',
-    size_metric: row.size_metric === 'revenue' ? 'revenue' : 'employees',
-    company_sizes: (row.company_sizes as string[] | null) ?? [],
-    roles: (row.roles as string[] | null) ?? [],
-    role_other: (row.role_other as string | null) ?? '',
+    industry: (row.industry as string | null) ?? '',
+    role: (row.role as string | null) ?? '',
+    size_headcount: (row.size_headcount as string | null) ?? '',
+    size_revenue: (row.size_revenue as string | null) ?? '',
     experience: (row.experience as string[] | null) ?? [],
     message: (row.message as string | null) ?? '',
   }

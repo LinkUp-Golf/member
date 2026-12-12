@@ -2,16 +2,17 @@
 // (src/__tests__/external-outreach.test.ts).
 //
 // A paid prospecting service beside Curated Introductions. The member
-// describes an Ideal Client Profile (ICP): industries, company size (by
-// employees or by revenue), roles, years of experience; and, optionally, the
-// outreach message. Discuss books a call with Greg; Start issues a $500 Stripe
-// invoice, due in 7 days. Thirty days after a start the member is emailed to
-// end, renew as is, or renew with edits.
+// describes an Ideal Client Profile (ICP): industry, role and company size (by
+// headcount and/or by revenue) typed in their own words, years of experience
+// picked from a short list; and, optionally, the outreach message. Discuss
+// books a call with Greg; Start issues a $500 Stripe invoice, due in 7 days.
+// Thirty days after a start the member is emailed to end, renew as is, or
+// renew with edits.
 //
-// Values are stored as their labels, so the CSV log reads as the member chose.
+// Typed rather than picked (Greg, same day): a list never has the member's own
+// words for who they sell to, and the team reads every profile anyway.
 
 import { toCsv } from '@/lib/csv'
-import { SURVEY_INDUSTRIES, ROLES } from '@/lib/matching/survey'
 
 export const OUTREACH_PRICE_USD = 500
 export const OUTREACH_DAYS_UNTIL_DUE = 7
@@ -23,15 +24,12 @@ export const OUTREACH_MONTHLY_MAX = 4000
 /** Stripe metadata key carrying the period's id, for the webhook. */
 export const OUTREACH_METADATA_KEY = 'linkup_outreach_period_id'
 
-export const OUTREACH_INDUSTRIES: readonly string[] = SURVEY_INDUSTRIES
-export const OUTREACH_ROLES: readonly string[] = ROLES.map(r => r.label)
-
-export type SizeMetric = 'employees' | 'revenue'
-
-export const COMPANY_SIZES_BY: Record<SizeMetric, readonly string[]> = {
-  employees: ['1–10 employees', '11–50 employees', '51–200 employees', '201–1,000 employees', '1,000+ employees'],
-  revenue: ['Under $1M revenue', '$1M–$10M revenue', '$10M–$50M revenue', '$50M–$250M revenue', '$250M+ revenue'],
-}
+/**
+ * Greg's message, shown in the empty box as its placeholder. A member who
+ * leaves the box blank is sent this one.
+ */
+export const DEFAULT_OUTREACH_MESSAGE =
+  'LinkUp Golf is a curated business community for golfers. Based on your industry and role, you are a very good match for one of our members. Would you welcome an introduction to this member over a round of golf at The Park Hyatt Aviara or their private club?'
 
 export const EXPERIENCE_OPTIONS: readonly string[] = [
   '0–5 years',
@@ -40,27 +38,24 @@ export const EXPERIENCE_OPTIONS: readonly string[] = [
   '20+ years',
 ]
 
-export const OTHER_MAX = 60
+/** Longest typed answer: room to list a few industries or roles. */
+export const ANSWER_MAX = 200
 export const MESSAGE_MAX = 2000
 
 export interface Icp {
-  industries: string[]
-  industry_other: string
-  size_metric: SizeMetric
-  company_sizes: string[]
-  roles: string[]
-  role_other: string
+  industry: string
+  role: string
+  size_headcount: string
+  size_revenue: string
   experience: string[]
   message: string
 }
 
 export const EMPTY_ICP: Icp = {
-  industries: [],
-  industry_other: '',
-  size_metric: 'employees',
-  company_sizes: [],
-  roles: [],
-  role_other: '',
+  industry: '',
+  role: '',
+  size_headcount: '',
+  size_revenue: '',
   experience: [],
   message: '',
 }
@@ -78,46 +73,31 @@ function text(value: unknown, max: number): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
 }
 
-/**
- * The ICP from a request body. Anything not on a list is dropped rather than
- * refused: the form only offers listed choices, so an unknown one is stale.
- */
+/** The ICP from a request body: typed answers trimmed and capped, experience kept to the list. */
 export function parseIcp(body: unknown): Icp {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
-  const size_metric: SizeMetric = b.size_metric === 'revenue' ? 'revenue' : 'employees'
-  const message = typeof b.message === 'string' ? b.message.trim().slice(0, MESSAGE_MAX) : ''
   return {
-    industries: pick(b.industries, OUTREACH_INDUSTRIES),
-    industry_other: text(b.industry_other, OTHER_MAX),
-    size_metric,
-    company_sizes: pick(b.company_sizes, COMPANY_SIZES_BY[size_metric]),
-    roles: pick(b.roles, OUTREACH_ROLES),
-    role_other: text(b.role_other, OTHER_MAX),
+    industry: text(b.industry, ANSWER_MAX),
+    role: text(b.role, ANSWER_MAX),
+    size_headcount: text(b.size_headcount, ANSWER_MAX),
+    size_revenue: text(b.size_revenue, ANSWER_MAX),
     experience: pick(b.experience, EXPERIENCE_OPTIONS),
-    message,
+    message: typeof b.message === 'string' ? b.message.trim().slice(0, MESSAGE_MAX) : '',
   }
 }
 
-/** True when the member chose nothing to aim at. The message alone isn't an ICP. */
+/** True when the member gave nothing to aim at. The message alone isn't an ICP. */
 export function icpIsEmpty(icp: Icp): boolean {
-  return (
-    icp.industries.length === 0 &&
-    !icp.industry_other &&
-    icp.company_sizes.length === 0 &&
-    icp.roles.length === 0 &&
-    !icp.role_other &&
-    icp.experience.length === 0
-  )
+  return !icp.industry && !icp.role && !icp.size_headcount && !icp.size_revenue && icp.experience.length === 0
 }
 
-/** The ICP in a sentence or two, for the admin email and the invoice memo. */
+/** The ICP in a sentence or two, for the admin email. */
 export function describeIcp(icp: Icp): string {
   const parts: string[] = []
-  const industries = [...icp.industries, ...(icp.industry_other ? [icp.industry_other] : [])]
-  const roles = [...icp.roles, ...(icp.role_other ? [icp.role_other] : [])]
-  if (industries.length) parts.push(`Industry: ${industries.join(', ')}`)
-  if (icp.company_sizes.length) parts.push(`Company size: ${icp.company_sizes.join(', ')}`)
-  if (roles.length) parts.push(`Role: ${roles.join(', ')}`)
+  if (icp.industry) parts.push(`Industry: ${icp.industry}`)
+  if (icp.role) parts.push(`Role: ${icp.role}`)
+  if (icp.size_headcount) parts.push(`Headcount: ${icp.size_headcount}`)
+  if (icp.size_revenue) parts.push(`Revenue: ${icp.size_revenue}`)
   if (icp.experience.length) parts.push(`Experience: ${icp.experience.join(', ')}`)
   return parts.length ? parts.join(' · ') : 'No ICP given'
 }
@@ -203,18 +183,19 @@ export function safeCell(value: string): string {
 
 export function requestsCsv(rows: RequestRow[]): string {
   return toCsv(
-    ['Sent', 'Member', 'Email', 'Button', 'Industry', 'Company size by', 'Company size', 'Role', 'Years of experience', 'Outreach message'],
+    ['Sent', 'Member', 'Email', 'Button', 'Industry', 'Role', 'Company size (headcount)', 'Company size (revenue)', 'Years of experience', 'Outreach message'],
     rows.map(r => [
       r.created_at,
       r.member_name,
       r.member_email,
       ACTION_LABEL[r.action] ?? r.action,
-      [...r.industries, ...(r.industry_other ? [r.industry_other] : [])].join('; '),
-      r.company_sizes.length ? (r.size_metric === 'revenue' ? 'Revenue' : 'Employees') : '',
-      r.company_sizes.join('; '),
-      [...r.roles, ...(r.role_other ? [r.role_other] : [])].join('; '),
+      r.industry,
+      r.role,
+      r.size_headcount,
+      r.size_revenue,
       r.experience.join('; '),
-      r.message ?? '',
+      // Blank means Greg's default message goes out.
+      r.message || 'Default message',
     ].map(v => safeCell(v ?? ''))),
   ) + '\r\n'
 }

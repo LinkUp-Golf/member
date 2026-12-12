@@ -608,13 +608,15 @@ Outreach** (`/more/external-outreach`, listed right under Curated
 Introductions, and linked from the bottom of that page). Greg's wording for the
 offer is on the page as he wrote it. Rules in `src/lib/outreach/rules.ts`
 (pure, tested in `external-outreach.test.ts`); reads/writes in `store.ts`;
-migration `20261212000001` (`external_outreach_requests`, `external_outreach_periods`,
-RLS on, no policies).
+migrations `20261212000001` (`external_outreach_requests`, `external_outreach_periods`,
+RLS on, no policies) and `20261212000002` (typed answers).
 
-- **The form** (the ICP): industries (`SURVEY_INDUSTRIES` + another in their
-  words), company size **by employees or by revenue** (`COMPANY_SIZES_BY`),
-  roles (`ROLES` + another), years of experience, and an optional outreach
-  message. Stored as labels. Start needs at least one criterion (`icpIsEmpty`).
+- **The form** (the ICP): industry, role, company size (headcount) and company
+  size (revenue) are **typed text fields**, not choices (Greg, 2026-12-12,
+  `20261212000002`); years of experience is a short list of chips. The optional
+  outreach message shows Greg's message as its placeholder
+  (`DEFAULT_OUTREACH_MESSAGE`), and a blank one means that message is sent (the
+  CSV says "Default message"). Start needs at least one answer (`icpIsEmpty`).
 - **Discuss** logs the form (`action = 'discuss'`), tells admins, and opens
   Greg's 1:1 scheduler (`ONE_ON_ONE_CALL_URL`, the Let's Talk button on
   linkup.golf/join). **Start** logs it, writes a period, and issues a **$500
