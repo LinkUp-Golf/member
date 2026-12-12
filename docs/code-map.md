@@ -25,6 +25,7 @@ Route groups: `(app)` signed-in members and guests, `(admin)` admins, `(host)` h
 | `/admin/hosts/[id]` | `src/app/(admin)/admin/hosts/[id]/page.tsx` | Admin host detail: the venues they host at, credit summary, ledger history, and a manual adjustment. |
 | `/admin/hosts` | `src/app/(admin)/admin/hosts/page.tsx` | Admin Hosts: the host roster, each host's monthly activity, and the old-style rounds — all on one page as tabs, mirroring the admin Referral Partners page. |
 | `/admin/matching/categories` | `src/app/(admin)/admin/matching/categories/page.tsx` | Admin → Curated Introductions → Industries & roles. The lists grow by themselves when members' words name one that isn't there (Greg, 2026-12-03); this is where an admin folds a near-duplicate into another ("Merge"). … |
+| `/admin/matching/outreach` | `src/app/(admin)/admin/matching/outreach/page.tsx` | Admin → Curated Introductions → External Outreach (Greg, 2026-12-12). Who is running the paid outreach service and their invoices, and the log of every form members sent (Discuss, Start, renewals), downloadable as a … |
 | `/admin/matching` | `src/app/(admin)/admin/matching/page.tsx` | Curated Introductions (admin) — an admin picks a member, the app lists the players who fit them (preferred introductions applied both ways, then ranked by score), and the admin chooses who to introduce. Every … |
 | `/admin/members` | `src/app/(admin)/admin/members/page.tsx` |  |
 | `/admin/messaging` | `src/app/(admin)/admin/messaging/page.tsx` | Messaging — Browse message logs and manage spam controls. |
@@ -54,6 +55,7 @@ Route groups: `(app)` signed-in members and guests, `(admin)` admins, `(host)` h
 | `/more/announcements` | `src/app/(app)/more/announcements/page.tsx` |  |
 | `/more/diagnostics` | `src/app/(app)/more/diagnostics/page.tsx` | Sign-in diagnostics. Not linked from any menu: support asks a member to open /more/diagnostics and send back what it prints. The app keeps two views of who is signed in: the server's (the sb- cookies, read by the … |
 | `/more/events` | `src/app/(app)/more/events/page.tsx` |  |
+| `/more/external-outreach` | `src/app/(app)/more/external-outreach/page.tsx` | External Outreach (Greg, 2026-12-12): the paid prospecting service offered beside Curated Introductions. The offer, then the Ideal Client Profile form with Discuss (Greg's 1:1 scheduler) and Start (a $500 invoice, due … |
 | `/more/focus-linkups` | `src/app/(app)/more/focus-linkups/page.tsx` |  |
 | `/more/install` | `src/app/(app)/more/install/page.tsx` | Install App — Add to your home screen |
 | `/more/match-profile` | `src/app/(app)/more/match-profile/page.tsx` | Curated Introductions — optional. One switch, and below it, while it's on, the five written answers (WrittenAnswersForm) or, once they're saved, what the AI understood from them ("Here's what we understood"), with a way … |
@@ -182,6 +184,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `/api/admin/members/bulk-tags` | POST | POST /api/admin/members/bulk-tags Adds or removes a single GHL tag across many members at once. |
 | `/api/admin/messaging/conversations/[id]/messages` | GET |  |
 | `/api/admin/messaging/conversations` | GET |  |
+| `/api/admin/outreach` | GET | GET /api/admin/outreach → { requests, periods } GET /api/admin/outreach?format=csv → the log as a CSV Admin → Curated Introductions → External Outreach: every form a member sent (Discuss, Start, renewals) and every … |
 | `/api/admin/partners/codes/[id]` | DELETE | DELETE /api/admin/partners/codes/[id] Removes a monthly code (a typo, or one to close early). Trials already started on it are kept and keep the code's name. Admins only. |
 | `/api/admin/partners` | GET, POST | GET /api/admin/partners?partner=babesgolf → { codes, trials } GET /api/admin/partners?partner=babesgolf&format=csv → the sign-ups as a CSV For Admin → Partners. The CSV is what Greg sends the partner (name, email, … |
 | `/api/admin/promotions/[id]` | PATCH, DELETE |  |
@@ -304,6 +307,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `/api/cron/credit-coupons` | GET | GET /api/cron/credit-coupons Runs daily (vercel.json). Reconciles open credit codes against GHL: marks the used ones spent, and voids ones that never reached GHL at all so their credit returns to the wallet. Nothing … |
 | `/api/cron/event-contact-lists` | GET | GET /api/cron/event-contact-lists Runs hourly (vercel.json). From 9 AM venue time the day after a round on the community calendar, everyone who played gets the contact information of everyone who played (Greg, … |
 | `/api/cron/event-unconfirmed-warnings` | GET | GET /api/cron/event-unconfirmed-warnings Runs daily (vercel.json: "0 16 * * *", 8 AM Pacific). Greg (2026-11-28): a host is warned when their event still isn't confirmed with the course 6 days out; at Aviara 30 days … |
+| `/api/cron/external-outreach-renewals` | GET | GET /api/cron/external-outreach-renewals Daily at 17:00 UTC, 9 or 10 AM in San Diego (vercel.json; public in middleware, checks CRON_SECRET). Thirty days after a member starts or renews External Outreach, emails them … |
 | `/api/cron/ghl-member-sync` | GET | Bulk sync walks every access-tagged GHL contact and makes a handful of GHL + Supabase calls each, so it needs far longer than the default function budget. 300s is the Vercel ceiling; a run cut short here is safe (see … |
 | `/api/cron/host-member-reviews` | GET | GET /api/cron/host-member-reviews Runs hourly (vercel.json: "30 * * * *"; public in middleware, checks CRON_SECRET). Greg (2026-12-05): when a member joins, every host is sent their name, title, company and LinkedIn and … |
 | `/api/cron/hosted-event-proof-reminders` | GET | GET /api/cron/hosted-event-proof-reminders Runs every 5 minutes (vercel.json: "*/5 * * * *"). Pushes and emails a host 20 minutes after their round's tee time, asking for the proof photo that earns their credit. … |
@@ -391,6 +395,12 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `/api/notifications/[id]` | PATCH |  |
 | `/api/notifications/read-all` | PATCH |  |
 | `/api/notifications` | GET |  |
+
+### /api/outreach
+
+| Route | Methods | What it does |
+| --- | --- | --- |
+| `/api/outreach` | GET, POST | GET /api/outreach → { stage, period, icp } The member's External Outreach: what the page shows (none / active / renewal), the latest period and its invoice, and the ICP the form starts from (their last one sent). POST … |
 
 ### /api/partner
 
@@ -613,6 +623,8 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `src/lib/nav/launch.ts` | Where the installed app opens. public/manifest.json's start_url has been /book since 2026-08-14, but a phone copies the manifest when the app is added to its home screen, and iOS never refreshes that copy. Every icon … |
 | `src/lib/nav/moreItems.tsx` |  |
 | `src/lib/notify.ts` | Telling a member something, on every channel that suits it. One notification, described once (NotificationTemplates in ./push), delivered as a push and as an email. The two are not interchangeable and that's the point: … |
+| `src/lib/outreach/rules.ts` | External Outreach — the rules (Greg, 2026-12-12). Pure, so tested (src/__tests__/external-outreach.test.ts). A paid prospecting service beside Curated Introductions. The member describes an Ideal Client Profile (ICP): … |
+| `src/lib/outreach/store.ts` | External Outreach — reads and writes (service role; both tables have RLS on and no policies). Rules in ./rules.ts. logRequest every form sent, Discuss included: the log the admin downloads. startPeriod Start / Renew: a … |
 | `src/lib/partners/report.ts` | Loading a partner's sign-ups for Admin → Partners and its CSV. Server-only. |
 | `src/lib/partners/signup.ts` | Signing up for a partner's free month (POST /api/join/[partner]). In order, so nothing half-happens: 1. The code: this partner's, and open today. 2. The GHL contact by email: a member already is refused (sign in … |
 | `src/lib/partners/store.ts` | Reading a member's partner trial. Server-only. |
@@ -842,3 +854,5 @@ Applied in filename order (`npm run db:push`). Newest last.
 | `20261206000002_host_restrictions.sql` | Hosts restrict members from their events (Greg, 2026-12-05). A host's reward is free membership and exclusivity: they decide, member by member, who shouldn't see their events (a wealth manager host keeping other wealth … |
 | `20261206000003_oc_riverside_communities.sql` | Orange County and Riverside (Greg, 2026-12-06), the next communities. Members carry member-active-oc / member-active-riverside, hosts host-oc / host-riverside (src/lib/ghl/tags.ts). The slugs must match … |
 | `20261207000001_partner_trials.sql` | Partner trials: a free month of LinkUp for a partner league's members (BabesGolf first; Greg, 2026-12-07). A partner is given one code a month (BabesGolf-Jan-27). Anyone with it signs up at /join/<partner> with no … |
+| `20261212000001_external_outreach.sql` | External Outreach (Greg, 2026-12-12): a paid prospecting service offered beside Curated Introductions, at More → External Outreach. A member describes their Ideal Client Profile (industries, company size by employees or … |
+| `20261212000002_external_outreach_text_answers.sql` | External Outreach: industry, role and company size are typed, not picked (Greg, 2026-12-12, the same day 20261212000001 went to staging). One text column each for industry, role, company size by headcount and company … |

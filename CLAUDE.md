@@ -601,6 +601,43 @@ A partner league's members get a free month. Rules in `src/lib/partners/trial.ts
   (`trialReportCsv`: name, email, phone, signed up, code, events joined), which
   Greg sends the partner. Migration `20261207000001`.
 
+### External Outreach (2026-12-12)
+
+A paid prospecting service beside Curated Introductions: More → **External
+Outreach** (`/more/external-outreach`, listed right under Curated
+Introductions, and linked from the bottom of that page). Greg's wording for the
+offer is on the page as he wrote it. Rules in `src/lib/outreach/rules.ts`
+(pure, tested in `external-outreach.test.ts`); reads/writes in `store.ts`;
+migrations `20261212000001` (`external_outreach_requests`, `external_outreach_periods`,
+RLS on, no policies) and `20261212000002` (typed answers).
+
+- **The form** (the ICP): industry, role, company size (headcount) and company
+  size (revenue) are **typed text fields**, not choices (Greg, 2026-12-12,
+  `20261212000002`); years of experience is a short list of chips. The optional
+  outreach message shows Greg's message as its placeholder
+  (`DEFAULT_OUTREACH_MESSAGE`), and a blank one means that message is sent (the
+  CSV says "Default message"). Start needs at least one answer (`icpIsEmpty`).
+- **Discuss** logs the form (`action = 'discuss'`), tells admins, and opens
+  Greg's 1:1 scheduler (`ONE_ON_ONE_CALL_URL`, the Let's Talk button on
+  linkup.golf/join). **Start** logs it, writes a period, and issues a **$500
+  Stripe invoice due in 7 days** the way late-cancellation fees are invoiced
+  (`send_invoice`, finalized by us, our email `externalOutreachInvoice`, no
+  `sendInvoice`); admins get `externalOutreachForAdmins`. Stripe failing keeps
+  the period `pending` and tells admins to invoice by hand.
+- **30 days after a start or renewal** `/api/cron/external-outreach-renewals`
+  (daily 17:00 UTC, public in middleware, checks `CRON_SECRET`, `?dry=1`,
+  `?now=`) sends `externalOutreachRenewal` once (claimed on
+  `renewal_email_sent_at`). The page then offers **End the service**, **Renew
+  as is** (last ICP, new invoice) and **Renew with edits** (form, then a new
+  invoice). Each member's newest period decides (`outreachStage`). Ending is
+  allowed any time.
+- **Webhook**: `invoice.paid` / `invoice.voided` with `linkup_outreach_period_id`
+  in the metadata mark the period paid (receipt `externalOutreachPaid`) or void.
+- **Admin → Curated Introductions → External Outreach**
+  (`/admin/matching/outreach`, `GET /api/admin/outreach`, `?format=csv`):
+  subscriptions with invoice status, and the log, **Download CSV**.
+- Nothing about running the outreach itself is in the app: the team does it.
+
 ### Business dashboard (/insights, 2026-12-02)
 
 Admins and dashboard-only viewers (`dashboard_viewers`, by email; may hold no

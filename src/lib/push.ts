@@ -981,6 +981,53 @@ export const NotificationTemplates = {
     cta:   'View payments',
   }),
 
+  // ---- External Outreach (src/lib/outreach/rules.ts) ----
+  // `invoiceUrl` is Stripe's invoice page; without one (Stripe couldn't be
+  // reached) the member is told the invoice will follow.
+
+  externalOutreachInvoice: (invoiceUrl: string | null, renewal: boolean): PushPayload => ({
+    title: renewal ? 'External Outreach renewed' : 'External Outreach is starting',
+    body:  (renewal
+      ? 'Thank you for renewing External Outreach. '
+      : 'Thank you for starting External Outreach. We’ll be in touch about your Ideal Client Profile and outreach message. ')
+      + (invoiceUrl
+        ? 'Your $500 invoice for the next 30 days is ready and due in 7 days.'
+        : 'Your $500 invoice for the next 30 days will follow shortly.'),
+    url:   invoiceUrl ?? '/more/external-outreach',
+    tag:   'external-outreach',
+    subject: renewal ? 'Your External Outreach renewal invoice' : 'Your External Outreach invoice',
+    cta:   invoiceUrl ? 'View invoice' : 'Open External Outreach',
+  }),
+
+  // Thirty days after a start or renewal. The page offers the three choices.
+  externalOutreachRenewal: (firstName: string): PushPayload => ({
+    title: 'Continue External Outreach?',
+    body:  `${firstName ? `${titleCaseName(firstName)}, your` : 'Your'} 30 days of External Outreach are up. Would you like to end the service, renew it as is, or renew with changes to your Ideal Client Profile or outreach message? Open External Outreach to choose.`,
+    url:   '/more/external-outreach',
+    tag:   'external-outreach',
+    subject: 'Your External Outreach month is up: end, renew, or renew with edits?',
+    cta:   'Choose',
+  }),
+
+  externalOutreachPaid: (): PushPayload => ({
+    title: 'Payment received',
+    body:  'Thank you. We received your $500 payment for External Outreach.',
+    url:   '/more/external-outreach',
+    tag:   'external-outreach',
+    subject: 'Payment received: External Outreach',
+    cta:   'Open External Outreach',
+  }),
+
+  // To admins: someone started, renewed, ended, or asked to discuss.
+  externalOutreachForAdmins: (memberName: string, what: string, icp: string): PushPayload => ({
+    title: `External Outreach: ${titleCaseName(memberName)} ${what}`,
+    body:  `${titleCaseName(memberName)} ${what}. ${icp}.`,
+    url:   '/admin/matching/outreach',
+    tag:   'external-outreach-admin',
+    subject: `External Outreach: ${titleCaseName(memberName)} ${what}`,
+    cta:   'Open the log',
+  }),
+
   // ---- A partner's free month (src/lib/partners/trial.ts) ----
   // Email only: sent to the address she signed up with, before she has signed
   // in (no member row, no push subscription). `lastDay` is 'YYYY-MM-DD'.

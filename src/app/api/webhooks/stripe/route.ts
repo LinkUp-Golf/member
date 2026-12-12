@@ -9,6 +9,9 @@ export const dynamic = 'force-dynamic'
 //                     member is sent a receipt.
 //   invoice.voided    an admin voided it in the dashboard: the fee is waived.
 //
+// The same two events settle an External Outreach invoice, which carries
+// OUTREACH_METADATA_KEY instead (src/lib/outreach/store.ts).
+//
 // And, for fees from before invoicing, when a card on file was charged:
 //
 //   checkout.session.completed / payment_intent.succeeded
@@ -29,6 +32,8 @@ import { randomUUID } from 'crypto'
 import type Stripe from 'stripe'
 import { getStripe } from '@/lib/stripe/client'
 import { FEE_METADATA_KEY, settleFeePaid, settleFeeWaived } from '@/lib/cancellation/fees'
+import { OUTREACH_METADATA_KEY } from '@/lib/outreach/rules'
+import { settlePeriod } from '@/lib/outreach/store'
 import { createAdminClient } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 
@@ -64,11 +69,15 @@ export async function POST(req: NextRequest) {
       case 'invoice.paid': {
         const feeId = event.data.object.metadata?.[FEE_METADATA_KEY]
         if (feeId) await settleFeePaid(admin, feeId)
+        const periodId = event.data.object.metadata?.[OUTREACH_METADATA_KEY]
+        if (periodId) await settlePeriod(admin, periodId, 'paid')
         break
       }
       case 'invoice.voided': {
         const feeId = event.data.object.metadata?.[FEE_METADATA_KEY]
         if (feeId) await settleFeeWaived(admin, feeId)
+        const periodId = event.data.object.metadata?.[OUTREACH_METADATA_KEY]
+        if (periodId) await settlePeriod(admin, periodId, 'void')
         break
       }
       case 'checkout.session.completed': {

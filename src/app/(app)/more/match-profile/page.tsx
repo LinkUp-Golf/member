@@ -12,6 +12,7 @@
 // A member who has turned it on before switches it off and on in place
 // (PATCH): off takes them out of introductions both ways and keeps answers.
 
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AppShell from '@/components/layout/AppShell'
 import { ContentLoader, Spinner } from '@/components/ui/Loading'
@@ -188,6 +189,15 @@ export default function CuratedIntroductionsPage() {
             </div>
           </>
         )}
+
+        {/* The paid service beside the free introductions (Greg, 2026-12-12). */}
+        <Link href="/more/external-outreach" className="card px-4 py-3.5 flex items-center justify-between gap-4 hover:bg-green-50/40">
+          <span>
+            <span className="block text-sm font-semibold text-green-950">External Outreach</span>
+            <span className="block text-xs text-green-900/55 mt-0.5">We reach up to 1,000 prospects a week who fit your Ideal Client Profile.</span>
+          </span>
+          <span aria-hidden="true" className="text-green-900/40">›</span>
+        </Link>
       </div>
     </AppShell>
   )

@@ -248,6 +248,10 @@ export const GHL_HOSTED_EVENT_TAKEDOWN_WEBHOOK_PATH = ''
 export const MEMBERSHIP_CHECKOUT_URL = 'https://linkup.golf/golf-membership-checkout'
 export const MEMBERSHIP_JOIN_URL     = 'https://linkup.golf/join'
 
+// Greg's 1:1 call scheduler: the "Let's Talk" button on linkup.golf/join.
+// External Outreach's Discuss button opens it too.
+export const ONE_ON_ONE_CALL_URL = 'https://api.leadconnectorhq.com/widget/bookings/appointment-1-on-1-linkupgolf'
+
 // ---- Aviara course ------------------------------------------
 
 export const AVIARA_ADDRESS  = 'Aviara Golf Club, 7447 Batiquitos Drive, Carlsbad, CA 92011'

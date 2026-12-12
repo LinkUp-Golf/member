@@ -1,4 +1,4 @@
-import { Gift, Bell, Smartphone, FileText, Settings, BadgeDollarSign, ShieldCheck, Flag, CreditCard, SlidersHorizontal } from 'lucide-react'
+import { Gift, Bell, Smartphone, FileText, Settings, BadgeDollarSign, ShieldCheck, Flag, CreditCard, SlidersHorizontal, Send } from 'lucide-react'
 import Icon, { type IconName } from '@/components/ui/Icon'
 import { FEATURES } from '@/lib/features'
 import type { MemberRoles } from '@/hooks/useMemberRoles'
@@ -59,6 +59,8 @@ export const MORE_ITEMS: MoreGroup[] = [
     items: [
       { href: '/more/profile', label: 'My Profile', icon: svgIcon('members'), desc: 'Edit your details and golf life' },
       { href: '/more/match-profile', label: 'Curated Introductions', icon: <SlidersHorizontal className="w-5 h-5" strokeWidth={1.9} />, desc: 'Introductions from the LinkUp team' },
+      // Sits right under Curated Introductions, the free benefit it extends (Greg, 2026-12-12).
+      { href: '/more/external-outreach', label: 'External Outreach', icon: <Send className="w-5 h-5" strokeWidth={1.9} />, desc: 'We reach prospects who fit your ideal client' },
       ...(FEATURES.FOCUS_LINKUPS ? [{ href: '/more/focus-linkups', label: 'Focus LinkUps', icon: svgIcon('focus-linkup'), desc: 'Manage your category subscriptions' }] : []),
       { href: '/more/referrals', label: 'Refer a Member', icon: svgIcon('new-member'), desc: 'Invite someone to the community' },
       PARTNER_APPLY_ITEM,
