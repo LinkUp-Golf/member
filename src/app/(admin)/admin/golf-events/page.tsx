@@ -238,8 +238,7 @@ export default function AdminCoursesPage() {
       const published = Number(json.publishedEvents ?? 0)
       const held = Number(json.heldEvents ?? 0)
       showToast(
-        'Course approved' +
-          (json.course?.ghl_calendar_id ? ' — GHL calendar created.' : '.') +
+        'Course approved.' +
           // Said out loud: approving the course publishes the host rounds the
           // calendar can actually take, and an admin should know both halves —
           // especially the held ones, which are now waiting on them.
@@ -694,12 +693,6 @@ export default function AdminCoursesPage() {
                     }
                   </div>
 
-                  {course.approval_status === 'active' && !course.ghl_calendar_id && (
-                    <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-1.5">
-                      ⚠️ No GHL calendar configured — members cannot book this course yet.
-                    </p>
-                  )}
-
                   {course.approval_status === 'active' && !course.payment_url && offersPayNow(course) && (
                     <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-1.5">
                       ⚠️ No payment link — this course is hidden from members until one is set. Edit the course to add it.
@@ -848,13 +841,10 @@ export default function AdminCoursesPage() {
 /**
  * The stop before a course goes live.
  *
- * Approving is not a small button: it publishes the venue to every member, and
- * publishes the host rounds waiting on it. What it does NOT do is finish the GHL
- * side — a calendar is created, but the workflows and automations that carry a
- * booking from reserved to paid are set up by hand over there. Approving first
- * and setting those up afterwards means live bookings passing through a pipeline
- * that isn't listening yet, which is why the list is read before the press
- * rather than remembered after it.
+ * Approving publishes the venue to members. Since 2026-12-12 it sets nothing up
+ * in GHL (no calendar, no workflows): rounds run on the community calendar.
+ * What's left to check is that the club isn't a duplicate — a host can propose
+ * a club by name that's already active — and that its details are right.
  */
 function ApproveCourseModal({
   course,
@@ -898,15 +888,14 @@ function ApproveCourseModal({
         </p>
 
         <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-6">
-          <p className="text-xs text-amber-700 font-medium mb-1">Before approving, confirm in GHL:</p>
+          <p className="text-xs text-amber-700 font-medium mb-1">Before approving, check:</p>
           <ul className="text-xs text-amber-600 space-y-1 list-disc list-inside">
-            <li>The calendar for this venue is set up and linked here</li>
-            <li>Its workflows are in place</li>
-            <li>Its automations are switched on</li>
+            <li>This club isn&apos;t already on the Active tab</li>
+            <li>Its name, address and price are right</li>
           </ul>
           <p className="text-[11px] text-amber-500 mt-2">
-            Approving puts this venue in front of members and publishes the host
-            rounds waiting on it — bookings can start arriving straight away.
+            Approving makes this venue active, so it can be chosen for calendar
+            events. Nothing is set up in GHL.
           </p>
         </div>
 
@@ -1654,11 +1643,11 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
 
           {/* ---- GHL Calendar ---- */}
           <section>
-            <h3 className="text-sm font-semibold text-gray-700 mb-4 pb-2 border-b border-gray-100">GHL Calendar</h3>
+            <h3 className="text-sm font-semibold text-gray-700 mb-4 pb-2 border-b border-gray-100">GHL Calendar (optional)</h3>
             {!isEdit ? (
-              <div className="mb-4 rounded-xl bg-purple-50 border border-purple-100 px-4 py-3">
-                <p className="text-xs font-semibold text-purple-700 mb-0.5">GHL Calendar Group will be created</p>
-                <p className="text-[11px] text-purple-600">Saving this course auto-creates a Calendar Group in GHL named after the course. You can then add calendars to that group in GHL and link them here.</p>
+              <div className="mb-4 rounded-xl bg-gray-50 border border-gray-100 px-4 py-3">
+                <p className="text-xs font-semibold text-gray-700 mb-0.5">Optional — leave blank</p>
+                <p className="text-[11px] text-gray-500">Rounds now run on the community calendar, so a new venue doesn&apos;t need a GHL calendar.</p>
               </div>
             ) : editingCourse?.ghl_group_id ? (
               <div className="mb-4 rounded-xl bg-green-50 border border-green-100 px-4 py-3">
