@@ -12,8 +12,11 @@
 // 'active' — so taking 'member-active-SD' off someone in GHL left them in the
 // directory. Only the listing changed: what the old tags let someone do in the
 // app (sign in, book as a guest) is unchanged.
+//
+// A host of the community (host-san diego) is listed too: a host is a member
+// of their community (Greg, 2026-12-12; communityMemberSlugs in @/lib/ghl/tags).
 
-import { hasMembershipTag, hasTrialTag, partnerTrialOf } from '@/lib/ghl/tags'
+import { hasMembershipTag, hasTrialTag, hostCommunitySlugs, partnerTrialOf } from '@/lib/ghl/tags'
 import { partnerName } from '@/lib/partners/trial'
 
 /** Whether a member row has any name to list them by. */
@@ -24,15 +27,18 @@ export function hasName(m: { first_name?: string | null; last_name?: string | nu
 const norm = (tag: string) => tag.trim().toLowerCase()
 
 /**
- * Whether the member carries the community's membership tag. With no tag set
- * for the community, any membership tag counts (never an access-only one like
+ * Whether the member carries the community's membership tag, or hosts in it
+ * (`communitySlug`: its host-<community> tag). With no tag set for the
+ * community, any membership tag counts (never an access-only one like
  * 'nbd client' or 'member-guest': those are guests, not members).
  */
 export function holdsCommunityMembership(
   m: { ghl_tags?: string[] | null },
   communityTag: string | null | undefined,
+  communitySlug?: string | null,
 ): boolean {
   const tags = m.ghl_tags ?? []
+  if (communitySlug && hostCommunitySlugs(tags).includes(communitySlug)) return true
   const wanted = communityTag?.trim() ? norm(communityTag) : null
   return wanted ? tags.some(t => norm(t) === wanted) : hasMembershipTag(tags)
 }
@@ -46,8 +52,9 @@ export function holdsCommunityMembership(
 export function listedInDirectory(
   m: { first_name?: string | null; last_name?: string | null; ghl_tags?: string[] | null },
   communityTag: string | null | undefined,
+  communitySlug?: string | null,
 ): boolean {
-  return hasName(m) && (holdsCommunityMembership(m, communityTag) || hasTrialTag(m.ghl_tags ?? []))
+  return hasName(m) && (holdsCommunityMembership(m, communityTag, communitySlug) || hasTrialTag(m.ghl_tags ?? []))
 }
 
 /**

@@ -65,7 +65,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       // membership tag, which still leaves guests out.
       if (communityId) {
         const [{ data: community }, { data: venues }] = await Promise.all([
-          admin.from('communities').select('membership_tag').eq('id', communityId).maybeSingle(),
+          admin.from('communities').select('slug, membership_tag').eq('id', communityId).maybeSingle(),
           admin.from('courses').select('id').eq('community_id', communityId),
         ])
         const venueIds = (venues ?? []).map(v => v.id as string)
@@ -79,19 +79,22 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         if (excludeSelf) q = q.neq('id', ctx.userId)
         const { data, error } = await q
         if (error) throw new Error(error.message)
-        const listed = (data ?? []).filter(m => listedInDirectory(m, (community.membership_tag as string | null) ?? null))
+        const listed = (data ?? []).filter(m =>
+          listedInDirectory(m, (community.membership_tag as string | null) ?? null, community.slug as string))
         return limit > 0 ? listed.slice(0, limit) : listed
       }
 
       const { data: course } = await admin
         .from('courses')
         // Named: communities also points at courses through captain_venue_id (kept for the Captain model).
-        .select('community:communities!courses_community_id_fkey(membership_tag)')
+        .select('community:communities!courses_community_id_fkey(slug, membership_tag)')
         .eq('id', courseId)
         .maybeSingle()
-      type CommunityTag = { membership_tag: string | null }
+      type CommunityTag = { slug: string; membership_tag: string | null }
       const community = (course as { community?: CommunityTag | CommunityTag[] | null } | null)?.community
-      const communityTag = (Array.isArray(community) ? community[0] : community)?.membership_tag ?? null
+      const communityRow = Array.isArray(community) ? community[0] : community
+      const communityTag = communityRow?.membership_tag ?? null
+      const communitySlug = communityRow?.slug ?? null
 
       let query = admin
         .from('members')
@@ -107,7 +110,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       // Filtered here rather than in the query (tags match ignoring case), so
       // the limit comes after it: a limit of 6 is six listed members, not six
       // rows of which some are guests. Nameless members are left out too.
-      const listed = (data ?? []).filter(m => listedInDirectory(m, communityTag))
+      const listed = (data ?? []).filter(m => listedInDirectory(m, communityTag, communitySlug))
       return limit > 0 ? listed.slice(0, limit) : listed
     },
     COURSE_MEMBERS_TTL_MS
