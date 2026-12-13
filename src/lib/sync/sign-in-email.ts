@@ -62,15 +62,19 @@ export async function moveSignInEmail(
       log.info('Sign-in email moved to the one in GHL')
       return { moved: true }
     }
-    if (!isTaken(error)) {
-      log.warn('Sign-in email not moved', { errorMessage: error.message })
-      return refused(`Supabase refused the change: ${error.message}`)
-    }
-
-    // Another Supabase user holds it. generateLink is the one admin call that
-    // names a user by address; the link itself is thrown away.
+    // Another Supabase user may hold it. Supabase used to say so ("already
+    // registered"); it now answers a taken address with a bare 500 "Error
+    // updating user" (unexpected_failure, reproduced on staging 2026-12-12),
+    // so after any refusal, look for who holds the address.
     const holderId = await findUserIdByEmail(admin, newEmail)
-    if (!holderId) return refused('another login holds this address and could not be found')
+    if (!holderId) {
+      log.warn('Sign-in email not moved', { errorMessage: error.message })
+      return refused(
+        isTaken(error)
+          ? 'another login holds this address and could not be found'
+          : `Supabase refused the change: ${error.message}`,
+      )
+    }
     if (holderId === userId) return { moved: true }
 
     const { data: row, error: rowError } = await admin.from('members').select('id').eq('id', holderId).maybeSingle()
@@ -106,11 +110,12 @@ export async function moveSignInEmail(
   }
 }
 
-/** The Supabase user signing in with this address, by generateLink, else by listing. */
+/**
+ * The Supabase user signing in with this address, found by listing users.
+ * Not generateLink: for an address nobody has, it makes a user.
+ */
 export async function findUserIdByEmail(admin: SupabaseClient, email: string): Promise<string | null> {
-  const { data: link } = await admin.auth.admin.generateLink({ type: 'magiclink', email })
-  if (link?.user?.id) return link.user.id
-
+  email = email.trim().toLowerCase()
   const perPage = 1000
   for (let page = 1; page <= 20; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage })
