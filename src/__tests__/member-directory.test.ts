@@ -46,3 +46,20 @@ describe('listedInDirectory', () => {
     expect(listedInDirectory({ first_name: 'Bill', last_name: 'King', ghl_tags: ['nbd client'] }, 'member-active-SD')).toBe(false)
   })
 })
+
+describe('hosts in the directory (Greg, 2026-12-12)', () => {
+  const host = { first_name: 'Hal', last_name: 'Host', ghl_tags: ['host-san diego'] }
+
+  it('lists a host in their own community', () => {
+    expect(holdsCommunityMembership(host, 'member-active-SD', 'san-diego')).toBe(true)
+    expect(listedInDirectory(host, 'member-active-SD', 'san-diego')).toBe(true)
+  })
+
+  it('does not list them in another community', () => {
+    expect(listedInDirectory(host, 'member-active-oc', 'orange-county')).toBe(false)
+  })
+
+  it('does not list a host by the old community-less tag', () => {
+    expect(listedInDirectory({ ...host, ghl_tags: ['host'] }, 'member-active-SD', 'san-diego')).toBe(false)
+  })
+})

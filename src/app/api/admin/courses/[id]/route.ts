@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
-import { createGHLCalendar, deleteGHLCalendar } from '@/lib/ghl/client'
+import { deleteGHLCalendar } from '@/lib/ghl/client'
 import { validateTimezone, sanitiseText } from '@/lib/validation'
 import { activeCourseIds, postAnnouncementToCourses } from '@/lib/announcements/fan-out'
 import { APPROVABLE_STATUSES, canApproveEvent } from '@/lib/hosts/events'
@@ -14,7 +14,6 @@ import {
   loadOccupyingRounds,
   type ExistingRound,
 } from '@/lib/hosts/schedule'
-import { hostUserIdsForCourse } from '@/lib/hosts/provisioning'
 import { openSpotsByDate } from '@/lib/bookings/availability'
 import { NotificationTemplates } from '@/lib/push'
 import { notifyMember } from '@/lib/notify'
@@ -25,9 +24,6 @@ import { invalidEmails, parseEmailList, parseNoticeNumber } from '@/lib/venues/s
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 import type { Course } from '@/types'
-
-const CALENDAR_COLORS = ['#16a34a', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ef4444', '#ec4899']
-function randomColor() { return CALENDAR_COLORS[Math.floor(Math.random() * CALENDAR_COLORS.length)] ?? '#16a34a' }
 
 function isValidUrl(url: string): boolean {
   try {
@@ -132,27 +128,15 @@ export const PATCH = withAuth(
           }
         }
 
-        let ghlCalendarId = course.ghl_calendar_id as string | null
-        if (!ghlCalendarId) {
-          try {
-            ghlCalendarId = await createGHLCalendar({
-              name: course.name,
-              slug: course.slug,
-              // eventTitle left to the house default ({{contact.name}}), so an
-              // appointment in GHL is titled by who booked it.
-              eventColor: randomColor(),
-              seatsPerClass: course.seats_per_class,
-              // Staffed by the hosts who will run it, rather than left to the
-              // fallback assignee — see src/lib/hosts/provisioning.ts.
-              teamMemberIds: await hostUserIdsForCourse(admin, id),
-            })
-          } catch (err) {
-            return NextResponse.json({ error: `GHL calendar creation failed: ${String(err)}` }, { status: 502 })
-          }
-        }
+        // Approving no longer creates a GHL calendar (2026-12-12). Members join
+        // rounds through the community calendar's events, which never read a
+        // venue's GHL calendar, and creating one failed outright once hosts
+        // stopped having GHL users ("GHL API error 400"), which left a club
+        // like the Crosby stuck in Pending. A venue that already has a
+        // calendar keeps it.
         const { data, error } = await admin
           .from('courses')
-          .update({ approval_status: 'active', ghl_calendar_id: ghlCalendarId, reviewed_by: ctx.userId })
+          .update({ approval_status: 'active', reviewed_by: ctx.userId })
           .eq('id', id).select().single()
         if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 

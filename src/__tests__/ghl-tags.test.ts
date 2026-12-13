@@ -17,6 +17,7 @@ import {
   roleTagsChanged,
   hostCommunitySlugs,
   communityMemberSlugs,
+  hasHostMembership,
 } from '@/lib/ghl/tags'
 
 // The tag map is the gate on login, home course, course_memberships and
@@ -217,5 +218,28 @@ describe('Orange County and Riverside tags', () => {
   it('names the community on the profile', () => {
     expect(communityFromTags(['member-active-oc'])).toBe('Orange County')
     expect(communityFromTags(['member-active-riverside'])).toBe('Riverside')
+  })
+})
+
+describe('a host is a member of their community (Greg, 2026-12-12)', () => {
+  it('makes a host-<community> tag a membership of that community', () => {
+    expect(hasCourseAccessTag(['host-san diego'])).toBe(true)
+    expect(communityMemberSlugs(['host-san diego'])).toEqual(['san-diego'])
+    expect(communityMemberSlugs(['HOST-OC'])).toEqual(['orange-county'])
+    expect(hasHostMembership(['host-riverside'])).toBe(true)
+  })
+
+  it('puts a community membership tag ahead of a host tag, each community once', () => {
+    expect(communityMemberSlugs(['host-san diego', 'member-active-oc'])).toEqual(['orange-county', 'san-diego'])
+    expect(communityMemberSlugs(['host-oc', 'member-active-oc'])).toEqual(['orange-county'])
+  })
+
+  it('is still not a membership tag: no GHL workflow, no commission', () => {
+    expect(hasMembershipTag(['host-san diego'])).toBe(false)
+  })
+
+  it('gives the old community-less host tag no membership', () => {
+    expect(hasCourseAccessTag(['host'])).toBe(false)
+    expect(hasHostMembership(['host'])).toBe(false)
   })
 })

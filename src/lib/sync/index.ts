@@ -9,7 +9,7 @@
 // ============================================================
 
 import { logger } from '@/lib/logger'
-import { COURSE_TAG_MAP, communityMemberSlugs, courseTagsHeld, hasCourseAccessTag, hasHostTag, hasPartnerTag } from '@/lib/ghl/tags'
+import { COURSE_TAG_MAP, communityMemberSlugs, courseSlugForTag, courseTagsHeld, hasCourseAccessTag, hasHostTag, hasPartnerTag } from '@/lib/ghl/tags'
 import { getContactByIdStrict } from '@/lib/ghl/client'
 import { repairContactId } from './contact-repair'
 import { upsertMember, deactivateMember, stampMembershipLifecycle } from './member.sync'
@@ -36,8 +36,9 @@ export async function syncMember(params: {
 
   // A golf member carries a course tag. A member left with no access or role
   // tag at all becomes a former member (@/lib/auth/former-member, decided in
-  // upsertMember). Anyone else — a referral partner or host with no
-  // membership, or a contact who was never a member — becomes a course-less
+  // upsertMember). A host-<community> tag counts as membership of that
+  // community (communityMemberSlugs). Anyone else — a referral partner or an
+  // old-'host'-only user, or a contact who was never a member — becomes a course-less
   // non-member. They can still sign in; isGuestOnly decides what they reach.
   const isMember = hasCourseAccessTag(tags)
   let homeCourseId: string | null = null
@@ -61,11 +62,20 @@ export async function syncMember(params: {
     }
     homeCourseId = homeCourse.id
   } else if (isMember) {
-    // A community membership tag (member-active-oc): the home course is the
+    // A community membership tag (member-active-oc) or a host's community tag
+    // (host-san diego): the home course is the one the community's own
+    // membership tag gives its members (Aviara for San Diego), else the
     // community's first active venue, or none while it has no venue yet.
     const slug = communityMemberSlugs(tags)[0]
-    const { data: community } = await ctx.supabase.from('communities').select('id').eq('slug', slug).maybeSingle()
-    if (community) {
+    const { data: community } = await ctx.supabase
+      .from('communities').select('id, membership_tag').eq('slug', slug).maybeSingle()
+    const tagCourseSlug = community?.membership_tag ? courseSlugForTag(community.membership_tag as string) : null
+    const { data: tagCourse } = tagCourseSlug
+      ? await ctx.supabase.from('courses').select('id').eq('slug', tagCourseSlug).maybeSingle()
+      : { data: null }
+    if (tagCourse) {
+      homeCourseId = tagCourse.id
+    } else if (community) {
       const { data: venue } = await ctx.supabase
         .from('courses')
         .select('id')

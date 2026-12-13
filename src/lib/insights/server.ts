@@ -5,6 +5,7 @@
 // widget's totals only; member names and the classifying tools are admins'.
 
 import type { createAdminClient } from '@/lib/supabase-server'
+import { holdsCommunityMembership } from '@/lib/members/directory'
 import {
   buildMix,
   levelFromTitle,
@@ -45,13 +46,14 @@ export async function isAdminMember(admin: Admin, memberId: string): Promise<boo
 export interface CommunityRow {
   id: string
   name: string
+  slug: string
   membership_tag: string | null
   mix_decision_maker_min: number
   mix_startup_max: number
   mix_enterprise_max: number
 }
 
-const COMMUNITY_FIELDS = 'id, name, membership_tag, mix_decision_maker_min, mix_startup_max, mix_enterprise_max'
+const COMMUNITY_FIELDS = 'id, name, slug, membership_tag, mix_decision_maker_min, mix_startup_max, mix_enterprise_max'
 
 export async function loadCommunities(admin: Admin): Promise<CommunityRow[]> {
   const { data, error } = await admin.from('communities').select(COMMUNITY_FIELDS).eq('active', true).order('name')
@@ -104,7 +106,8 @@ const fullName = (m: MemberRow) => `${m.first_name ?? ''} ${m.last_name ?? ''}`.
 
 /**
  * The community's members: active, and carrying its membership tag (the same
- * tag that decides which community a member is in). Every member is returned
+ * tag that decides which community a member is in) or hosting in it (a host
+ * is a member of their community, Greg 2026-12-12). Every member is returned
  * with what the admin needs to classify them; viewers get only the totals.
  */
 export async function loadCommunityMembers(admin: Admin, community: CommunityRow, slots: readonly MixSlot[]): Promise<ClassifiedMember[]> {
@@ -126,7 +129,7 @@ export async function loadCommunityMembers(admin: Admin, community: CommunityRow
 
   const slotIds = new Set(slots.map(s => s.id))
   return ((data ?? []) as unknown as MemberRow[])
-    .filter(m => (m.ghl_tags ?? []).some(t => t.trim().toLowerCase() === tag))
+    .filter(m => holdsCommunityMembership(m, tag, community.slug))
     .map(m => {
       const profile = one(m.profile)
       const match = one(m.match)

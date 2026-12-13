@@ -222,14 +222,35 @@ export function hasAnyAccessTag(tags: string[]): boolean {
   return hasCourseAccessTag(tags) || ROLE_ACCESS_TAGS.some(tag => holds(tags, tag))
 }
 
-/** Whether the person holds a course access tag (i.e. is a golf member, not a role-only user). */
+/**
+ * Whether the person is a golf member: a course access tag, a community
+ * membership tag, or a host's community tag (a host is a member of their
+ * community). False for a referral partner or old-'host'-only user.
+ */
 export function hasCourseAccessTag(tags: string[]): boolean {
   return ALL_ACCESS_TAGS.some(tag => holds(tags, tag)) || communityMemberSlugs(tags).length > 0
 }
 
-/** The communities (slugs) a community membership tag puts them in, in map order. */
+/**
+ * The communities (slugs) someone is a member of by a community tag, with no
+ * course fixed by the tag: a community membership tag (member-active-oc), in
+ * map order, then a host's community tag (host-san diego).
+ *
+ * A host is a member of their community (Greg, 2026-12-12): free membership is
+ * how hosts are paid, so the host tag alone gives them a home course, a place
+ * in the directory and Curated Introductions. It is still not a membership tag
+ * (MEMBERSHIP_TAGS): no GHL membership workflow, no membership dates, no
+ * referral commission. The old 'host' tag names no community and so counts
+ * for nothing here.
+ */
 export function communityMemberSlugs(tags: string[]): string[] {
-  return Object.entries(COMMUNITY_MEMBER_TAGS).filter(([tag]) => holds(tags, tag)).map(([, slug]) => slug)
+  const members = Object.entries(COMMUNITY_MEMBER_TAGS).filter(([tag]) => holds(tags, tag)).map(([, slug]) => slug)
+  return [...new Set([...members, ...hostCommunitySlugs(tags)])]
+}
+
+/** Whether a host tag makes them a member of some community (see communityMemberSlugs). */
+export function hasHostMembership(tags: string[]): boolean {
+  return hostCommunitySlugs(tags).length > 0
 }
 
 // ---- Membership tags ----------------------------------------
