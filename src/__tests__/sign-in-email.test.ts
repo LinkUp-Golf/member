@@ -13,7 +13,7 @@ const NEW = 'ken@new.example'
 interface Row { id: string; email: string; ghl_contact_id: string }
 
 /** Supabase as these two use it: the members table, and users by address. */
-function fake(rows: Row[], users: Record<string, string>, opts: { deleteFails?: boolean; linkFinds?: boolean } = {}) {
+function fake(rows: Row[], users: Record<string, string>, opts: { deleteFails?: boolean; updateFails?: string } = {}) {
   const deleted: string[] = []
   const from = () => {
     const filters: ((r: Row) => boolean)[] = []
@@ -28,13 +28,13 @@ function fake(rows: Row[], users: Record<string, string>, opts: { deleteFails?: 
   const admin = {
     updateUserById: async (id: string, { email }: { email: string }) => {
       const holder = Object.entries(users).find(([, e]) => e === email)?.[0]
-      if (holder && holder !== id) return { error: { code: 'email_exists', message: 'already been registered' } }
+      if (opts.updateFails && id !== 'empty') return { error: { status: 500, code: 'unexpected_failure', message: opts.updateFails } }
+      // What Supabase answers for an address another user holds (2026-12-12).
+      if (holder && holder !== id) return { error: { status: 500, code: 'unexpected_failure', message: 'Error updating user' } }
       users[id] = email
       return { error: null }
     },
-    generateLink: async ({ email }: { email: string }) => ({
-      data: { user: { id: opts.linkFinds === false ? undefined : Object.entries(users).find(([, e]) => e === email)?.[0] } },
-    }),
+    generateLink: async () => { throw new Error('generateLink makes a user for a free address; never call it here') },
     listUsers: async () => ({ data: { users: Object.entries(users).map(([id, email]) => ({ id, email })) }, error: null }),
     deleteUser: async (id: string) => {
       if (opts.deleteFails) return { error: { message: 'Database error deleting user' } }
@@ -67,10 +67,10 @@ describe('moveSignInEmail', () => {
     expect(f.users.ken).toBe(NEW)
   })
 
-  it('finds the empty account by listing when generateLink names nobody', async () => {
-    const f = fake([ken()], { ken: 'ken@old.example', empty: NEW }, { linkFinds: false })
-    expect(await moveSignInEmail(f.client, 'ken', NEW)).toEqual({ moved: true })
-    expect(f.deleted).toEqual(['empty'])
+  it('passes on Supabase’s refusal when nobody holds the address, making no account', async () => {
+    const f = fake([ken()], { ken: 'ken@old.example' }, { updateFails: 'Error updating user' })
+    expect(await moveSignInEmail(f.client, 'ken', NEW)).toEqual({ moved: false, reason: 'Supabase refused the change: Error updating user' })
+    expect(Object.keys(f.users)).toEqual(['ken'])
   })
 
   it('never touches another member’s account', async () => {
