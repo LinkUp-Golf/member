@@ -39,7 +39,7 @@ vi.mock('@/lib/rateLimit', () => ({
 vi.mock('@/lib/ghl/client', () => ({ getContactByEmail: async (e: string) => world.contacts[e] ?? null }))
 vi.mock('@/lib/sync', () => ({ syncMember: vi.fn() }))
 vi.mock('@/lib/sync/email-change', () => ({ adoptChangedEmail: async () => world.adopt }))
-vi.mock('@/lib/sync/sign-in-email', () => ({ moveSignInEmail: async () => world.moveOk }))
+vi.mock('@/lib/sync/sign-in-email', () => ({ moveSignInEmail: async () => (world.moveOk ? { moved: true } : { moved: false, reason: 'test' }) }))
 vi.mock('@/lib/activity/log', () => ({ logActivity: vi.fn() }))
 vi.mock('@/lib/email/client', () => ({
   sendEmail: async (m: { to: string[]; subject: string; text: string }) => {

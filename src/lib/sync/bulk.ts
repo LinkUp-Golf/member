@@ -21,6 +21,7 @@ import { ALL_LOGIN_TAGS, hasAnyAccessTag } from '@/lib/ghl/tags'
 import { logger } from '@/lib/logger'
 import { FORMER_MEMBER_STATUS } from '@/lib/auth/former-member'
 import { syncMember, refreshMembersFromGhl } from './index'
+import { findUserIdByEmail } from './sign-in-email'
 
 export interface BulkGhlSyncResult {
   total: number
@@ -169,12 +170,28 @@ export async function runBulkGhlSync(
           },
         })
 
-        if (createErr || !created.user) {
+        if (createErr && /already|registered|exists/i.test(createErr.message)) {
+          // A login with no member row already has this address: one made by
+          // signing in before the member row could be written (the empty
+          // accounts of docs/decisions.md 2026-11-30). It holds nothing, so it
+          // becomes theirs. Two contacts failed this way every run (2026-12-12).
+          const holderId = await findUserIdByEmail(adminClient, contact.email.toLowerCase())
+          if (!holderId) {
+            errors.push(`${contact.email}: ${createErr.message}, and that login could not be found`)
+            continue
+          }
+          const { data: holderRow } = await adminClient.from('members').select('id').eq('id', holderId).maybeSingle()
+          if (holderRow) {
+            errors.push(`${contact.email}: the login with this address belongs to another member`)
+            continue
+          }
+          userId = holderId
+        } else if (createErr || !created.user) {
           errors.push(`${contact.email}: ${createErr?.message ?? 'unknown error'}`)
           continue
+        } else {
+          userId = created.user.id
         }
-
-        userId = created.user.id
       }
 
       const result = await syncMember({
@@ -182,6 +199,10 @@ export async function runBulkGhlSync(
         userId,
         ctx: { supabase: adminClient, requestId },
       })
+
+      // Synced, but with something left undone (an email that couldn't move):
+      // listed with the errors so the admin who pressed Sync sees it.
+      if (result.warning) errors.push(`${contact.email}: ${result.warning}`)
 
       if (result.success && result.action !== 'skipped') {
         synced++

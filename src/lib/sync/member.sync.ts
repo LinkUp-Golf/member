@@ -63,10 +63,19 @@ export async function upsertMember({
   // row never shows an address they can't sign in with. An admin's isn't moved
   // at all: anyone who can edit a GHL contact could otherwise point an admin's
   // account at their own inbox. A blank in GHL never clears it.
+  // A refusal is returned as the result's `warning`, which the bulk sync lists.
+  let emailNotMoved: string | undefined
   if (prior?.email && base.email !== prior.email) {
     const move = !!base.email && base.email !== prior.email.toLowerCase()
-    if (move && prior.is_admin) log.warn('Email changed in GHL for an admin — not moved')
-    const moved = move && !prior.is_admin && (await moveSignInEmail(ctx.supabase, userId, base.email))
+    let moved = false
+    if (move && prior.is_admin) {
+      log.warn('Email changed in GHL for an admin — not moved')
+      emailNotMoved = `email not changed to ${base.email}: an admin's sign-in address is never moved from GHL`
+    } else if (move) {
+      const result = await moveSignInEmail(ctx.supabase, userId, base.email)
+      moved = result.moved
+      if (!result.moved) emailNotMoved = `email not changed to ${base.email}: ${result.reason}`
+    }
     if (!moved) base.email = prior.email
   }
 
@@ -128,7 +137,7 @@ export async function upsertMember({
   }
 
   log.debug('Member upserted', { ghlContactId: contact.id })
-  return { success: true, userId, action: 'updated' }
+  return { success: true, userId, action: 'updated', ...(emailNotMoved ? { warning: emailNotMoved } : {}) }
 }
 
 /**

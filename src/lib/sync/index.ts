@@ -101,7 +101,7 @@ export async function syncMember(params: {
   if (hasPartnerTag(tags)) await ensurePartnerRow(userId, contact, ctx)
 
   log.info('Member sync complete', { ghlContactId: contact.id, metadata: { isMember } })
-  return { success: true, userId, action: 'updated' }
+  return { success: true, userId, action: 'updated', ...(memberResult.warning ? { warning: memberResult.warning } : {}) }
 }
 
 // ---- Webhook-triggered sync (contact ID known, no userId yet) --

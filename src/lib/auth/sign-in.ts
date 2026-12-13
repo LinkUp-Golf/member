@@ -127,7 +127,7 @@ export async function signIn(opts: {
   // The address signs in as someone other than this member: their email was
   // changed in GHL before the sign-in moved with it. Move it now.
   if (member && data?.user && data.user.id !== member.id) {
-    if (member.is_admin || !(await moveSignInEmail(admin, member.id, email))) {
+    if (member.is_admin || !(await moveSignInEmail(admin, member.id, email)).moved) {
       logger.error('Sign-in address belongs to a different account', { requestId, metadata: { memberId: member.id } })
       return { kind: 'conflict' }
     }

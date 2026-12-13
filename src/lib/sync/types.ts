@@ -15,6 +15,8 @@ export interface SyncResult {
   userId?: string
   action: 'created' | 'updated' | 'skipped' | 'deactivated'
   error?: string
+  /** Synced, but something GHL asked for wasn't done (an email that couldn't move). */
+  warning?: string
 }
 
 export interface BulkSyncResult {
