@@ -133,7 +133,7 @@ export default function VenueDayDetailSheet({
       role="dialog"
       aria-modal="true"
       aria-label={`${course.name} on ${longDate}`}
-      className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6"
+      className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6"
     >
       <button
         type="button"
@@ -148,7 +148,7 @@ export default function VenueDayDetailSheet({
       />
 
       <div
-        className="relative bg-white rounded-t-3xl md:rounded-3xl w-full md:max-w-md flex flex-col overflow-hidden"
+        className="popup-panel relative bg-white rounded-t-3xl md:rounded-3xl w-full md:max-w-md flex flex-col overflow-hidden"
         style={{
           boxShadow: '0 -4px 32px rgba(0,0,0,0.12)',
           maxHeight: '85dvh',

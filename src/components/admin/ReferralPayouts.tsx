@@ -235,9 +235,9 @@ function RecordPayoutModal({ partnerId, outstanding, defaultMethod, onClose, onP
   const labelCls = 'block text-xs font-medium text-gray-600 mb-1'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
         <h2 className="text-lg font-bold text-gray-900 mb-1">Record Payout</h2>
         <p className="text-sm text-gray-500 mb-5">Outstanding balance {fmtMoney(outstanding)}.</p>
 

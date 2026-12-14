@@ -2306,7 +2306,7 @@ function CancelModal({
   if (!mounted || !shown) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
+    <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
       <button
         type="button"
         aria-label="Close"
@@ -2326,7 +2326,7 @@ function CancelModal({
         aria-modal="true"
         aria-labelledby="cancel-booking-title"
         className={[
-          "relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-5 pb-8 space-y-4 w-full md:max-w-md",
+          "popup-panel relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-5 pb-8 space-y-4 w-full md:max-w-md",
           visible ? "translate-y-0" : "translate-y-full",
         ].join(" ")}
         style={{
@@ -2605,7 +2605,7 @@ function EditGuestModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
+    <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
       <button
         type="button"
         aria-label="Close"
@@ -2622,7 +2622,7 @@ function EditGuestModal({
       />
       <div
         className={[
-          "relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-5 pb-8 space-y-4 w-full md:max-w-md",
+          "popup-panel relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-5 pb-8 space-y-4 w-full md:max-w-md",
           visible ? "translate-y-0" : "translate-y-full",
         ].join(" ")}
         style={{
@@ -3816,7 +3816,7 @@ function AddPlayerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
+    <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
       <button
         type="button"
         aria-label="Close"
@@ -3833,7 +3833,7 @@ function AddPlayerModal({
       />
       <div
         className={[
-          "relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-5 pb-8 space-y-4 w-full md:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain",
+          "popup-panel relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-5 pb-8 space-y-4 w-full md:max-w-md",
           visible ? "translate-y-0" : "translate-y-full",
         ].join(" ")}
         style={{
@@ -4667,7 +4667,7 @@ function EventFiltersDrawer({
   }
 
   const drawer = (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end">
+    <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end">
       <button
         type="button"
         aria-label="Close filters"
@@ -4916,7 +4916,7 @@ function CreateFeedDialog({ onClose }: { onClose: () => void }) {
   }
 
   const dialog = (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="popup-layer fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
       {/* Backdrop */}
       <button
         type="button"
@@ -4926,7 +4926,7 @@ function CreateFeedDialog({ onClose }: { onClose: () => void }) {
       />
 
       {/* Sheet */}
-      <div className="relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl px-6 pt-6 pb-8 shadow-2xl">
+      <div className="popup-panel relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl px-6 pt-6 pb-8 shadow-2xl">
         {/* Drag handle — mobile only */}
         <div className="flex justify-center mb-5 sm:hidden">
           <div

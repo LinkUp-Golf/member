@@ -342,7 +342,7 @@ function PartnerDrawer({ editing, onClose, onSaved, onError }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="popup-layer fixed inset-0 z-50 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white w-full max-w-md h-full overflow-y-auto shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 flex-shrink-0">
@@ -466,9 +466,9 @@ function DeletePartnerModal({ partner, processing, onConfirm, onClose }: {
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
         <h2 className="text-lg font-bold text-gray-900 text-center mb-2">Delete Referral Partner</h2>
         <p className="text-sm text-gray-500 text-center mb-1">You&apos;re about to permanently delete</p>
         <p className="text-sm font-semibold text-gray-800 text-center mb-4">&ldquo;{partner.name}&rdquo;</p>

@@ -394,7 +394,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
       {/* ---- Mobile drawer overlay ---------------------------- */}
       {drawerMounted && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="popup-layer fixed inset-0 z-50 md:hidden">
           {/* Backdrop */}
           <div
             className={[

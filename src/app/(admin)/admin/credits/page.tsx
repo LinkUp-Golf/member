@@ -248,9 +248,9 @@ export default function AdminCreditCodesPage() {
       )}
 
       {confirmVoid && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4">
           <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={() => setConfirmVoid(null)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
+          <div className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
             <h2 className="text-lg font-bold text-gray-900 mb-1">Cancel this code?</h2>
             <p className="text-sm text-gray-500 mb-5">
               {confirmVoid.code} stops working and {fmtMoney(Number(confirmVoid.amount))} goes

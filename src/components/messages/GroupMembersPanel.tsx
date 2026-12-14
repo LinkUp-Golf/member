@@ -203,7 +203,7 @@ export function GroupMembersPanel({
       >
       {/* Inner — clips rounded corners and constrains height */}
       <div
-        className="max-h-[75vh] flex flex-col rounded-t-2xl overflow-hidden"
+        className="max-h-[75dvh] flex flex-col rounded-t-2xl overflow-hidden"
         style={{ background: '#FAFAF7' }}
       >
         {/* Handle + header */}
