@@ -19,6 +19,7 @@ import {
 import { activeCourseIds, postAnnouncementToCourses } from '@/lib/announcements/fan-out'
 import type { AuthContext } from '@/lib/auth/types'
 import type { Course } from '@/types'
+import { parseClubRules } from '@/lib/venues/club-rules'
 
 function toSlug(name: string) { return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
 
@@ -92,6 +93,9 @@ export const POST = withAuth(
       return NextResponse.json({ error: 'Timezone must be a valid IANA timezone (e.g. America/Los_Angeles)' }, { status: 400 })
     }
 
+    const clubRules = parseClubRules(body.booking_rules)
+    if (!clubRules.ok) return NextResponse.json({ error: clubRules.error }, { status: 400 })
+
     // Omitted means the default (one), exactly as the column does.
     const maxNonMembers = body.max_non_member_guests === undefined
       ? DEFAULT_MAX_NON_MEMBER_GUESTS
@@ -145,7 +149,7 @@ export const POST = withAuth(
         ghl_calendar_id: ghlCalendarId,
         description: body.description?.trim() || null,
         cost_per_player: body.cost_per_player ?? null,
-        booking_rules: body.booking_rules ?? null,
+        booking_rules: clubRules.value,
         booking_url: body.booking_url?.trim() || null,
         payment_url: paymentUrl,
         payment_options: paymentOptions,

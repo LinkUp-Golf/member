@@ -24,6 +24,7 @@ import { invalidEmails, parseEmailList, parseNoticeNumber } from '@/lib/venues/s
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 import type { Course } from '@/types'
+import { parseClubRules } from '@/lib/venues/club-rules'
 
 function isValidUrl(url: string): boolean {
   try {
@@ -525,6 +526,13 @@ export const PATCH = withAuth(
         }
         updates.lead_host_member_id = lead
       }
+    }
+
+    // Club rules (src/lib/venues/club-rules.ts): tidied, blank clears them.
+    if ('booking_rules' in updates) {
+      const rules = parseClubRules(updates.booking_rules)
+      if (!rules.ok) return NextResponse.json({ error: rules.error }, { status: 400 })
+      updates.booking_rules = rules.value
     }
 
     // Refused rather than clamped, so what's saved is what the admin picked.

@@ -26,6 +26,7 @@ import {
 } from '@/lib/venues/slot-release-notice'
 import { daysUntil } from '@/lib/bookings/lead-time'
 import { MAX_PINNED_COURSES } from '@/lib/constants'
+import { CLUB_RULES_MAX_LENGTH, CLUB_RULES_TOO_LONG_MESSAGE } from '@/lib/venues/club-rules'
 import type { Course, CourseApprovalStatus } from '@/types'
 
 type FilterTab = 'pending' | 'active' | 'rejected' | 'archived'
@@ -1559,8 +1560,19 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
               </div>
 
               <div>
-                <label htmlFor="course-booking-rules" className={labelCls}>Booking Rules</label>
-                <textarea id="course-booking-rules" className={`${field(false)} min-h-[80px] resize-y`} placeholder="Cancellation policy, dress code…" {...register('booking_rules')} />
+                <label htmlFor="course-booking-rules" className={labelCls}>Club rules</label>
+                <textarea
+                  id="course-booking-rules"
+                  className={`${field(!!errors.booking_rules)} min-h-[100px] resize-y`}
+                  placeholder={'No mobile phones in the clubhouse\nNo hats indoors\nNo golf shoes in the parking lot'}
+                  {...register('booking_rules', {
+                    maxLength: { value: CLUB_RULES_MAX_LENGTH, message: CLUB_RULES_TOO_LONG_MESSAGE },
+                  })}
+                />
+                {errors.booking_rules && <p className={errMsg}>{errors.booking_rules.message}</p>}
+                <p className="mt-1 text-xs text-gray-500">
+                  One per line. Members see these on the calendar before joining. The venue&rsquo;s hosts can edit them too, on Host &rarr; My Venues.
+                </p>
               </div>
 
               <div>

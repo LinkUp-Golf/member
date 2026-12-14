@@ -84,6 +84,7 @@ Route groups: `(app)` signed-in members and guests, `(admin)` admins, `(host)` h
 | `/host/members` | `src/app/(host)/host/members/page.tsx` | Host → Members (Greg, 2026-12-05): the host decides, member by member, who shouldn't see the events they host — usually competitors. Likely ones (same industry, or a title in the same line of work) come first. A … |
 | `/host` | `src/app/(host)/host/page.tsx` | Host dashboard: event statistics and the credit summary at a glance. |
 | `/host/rounds` | `src/app/(host)/host/rounds/page.tsx` | Host → Past rounds: the rounds a host listed before events moved onto the community calendar (hosted_events). Nothing new is created here; a host still marks who came and uploads the round's photo, which an admin … |
+| `/host/venues` | `src/app/(host)/host/venues/page.tsx` | Host → My Venues (Greg, 2026-12-14): the venues a host is approved at, each with its club rules — no phones in some areas, no hats in the clubhouse, no golf shoes in the parking lot. Typed as plain text, one rule a … |
 
 ### (partner)
 
@@ -349,6 +350,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `/api/host/events` | GET | GET /api/host/events — the caller's old-style hosted rounds, with who was on them and their proofs (Host → Past rounds). There is no POST: hosts post calendar events instead (POST /api/calendar/manage; Greg, 2026-11-30). |
 | `/api/host/overview` | GET | GET /api/host/overview — the caller's host dashboard: their calendar events in numbers and their credit summary (earned / redeemed / balance). |
 | `/api/host/restrictions` | GET, PUT | GET /api/host/restrictions → { members: [{ id, name, title, company, industry, linkedin, avatar_url, community, likely, restricted }] } Every member (all communities: any member may join any region's events), likely … |
+| `/api/host/venues` | GET, PUT | GET /api/host/venues → { venues: [{ id, name, city, club_rules }] } The venues the caller is an approved host at (in their own community, as loadActor decides), by name. PUT /api/host/venues { course_id, club_rules } … |
 
 ### /api/hosted-events
 
@@ -666,6 +668,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `src/lib/timezone.ts` | Timezone helpers — browser Intl detection (chat/notification timestamp fallback) and IANA validity checks (course timezone form). |
 | `src/lib/utils.ts` | LinkUp Golf — Utility Functions |
 | `src/lib/validation.ts` | LinkUp Golf — Input Validation Lightweight validators for all API inputs. No external dependency — keeps bundle lean. |
+| `src/lib/venues/club-rules.ts` | A venue's club rules (Greg, 2026-12-14): private clubs differ — no phones in some areas, no hats in the clubhouse, no golf shoes in the parking lot — and the host who plays there knows them. Typed as free text by the … |
 | `src/lib/venues/slot-release-notice.ts` | Slot-release notice: when a club is told that a tee time we hold there isn't full, and what the email says. Pure, so it's tested. Agreed between Greg and Aviara management (2026-11-28). 72 hours before every Aviara … |
 
 ## Hooks (`src/hooks`)

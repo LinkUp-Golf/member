@@ -30,6 +30,8 @@ import { WhosPlayingList } from '@/components/calendar/EventFaces'
 import { buildVenueColours } from '@/components/calendar/venue-colours'
 import { dayFaces, venueDays, type DayPlayer, type EventPlayer } from '@/lib/events/day-players'
 import { formatTeeTime } from '@/lib/utils'
+import { ClubRulesDetails, ClubRulesList } from '@/components/venues/ClubRules'
+import { clubRulesLines } from '@/lib/venues/club-rules'
 import { JOIN_REFUSAL_MESSAGES, LATE_REQUEST_MESSAGE, type JoinRefusal } from '@/lib/events/rules'
 
 interface CalendarEvent {
@@ -41,7 +43,7 @@ interface CalendarEvent {
   foursomes: number
   price: number | null
   notes: string | null
-  venue: { id: string; name: string; city: string | null; address: string | null; community_id?: string | null }
+  venue: { id: string; name: string; city: string | null; address: string | null; community_id?: string | null; club_rules?: string | null }
   host_name: string | null
   slots_total: number
   slots_taken: number
@@ -423,6 +425,7 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
         {e.waitlisted > 0 && ` · ${e.waitlisted} waiting`}
       </p>
       {e.notes && <p className="mt-1 text-xs italic" style={muted}>{e.notes}</p>}
+      <ClubRulesDetails rules={e.venue.club_rules} venueName={e.venue.name} />
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {e.is_host ? (
@@ -496,6 +499,13 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
           <p className="mt-3 text-sm text-amber-800">It’s full. If a slot opens, everyone waiting is told at once, and the first to take it gets it.</p>
         )}
         {e.price !== null && <p className="mt-3 text-sm" style={{ color: 'var(--color-green-900)' }}>${Number(e.price).toFixed(2).replace(/\.00$/, '')} per player, paid at the club.</p>}
+
+        {clubRulesLines(e.venue.club_rules).length > 0 && (
+          <div className="mt-3 max-h-48 overflow-y-auto rounded-xl border px-3 py-2.5" style={{ borderColor: 'rgba(0,38,105,0.1)', color: 'var(--color-green-900)' }}>
+            <p className="text-xs font-semibold uppercase tracking-wide" style={muted}>Club rules</p>
+            <ClubRulesList rules={e.venue.club_rules} className="mt-1" />
+          </div>
+        )}
 
         {e.guests_allowed && (
           <div className="mt-3">

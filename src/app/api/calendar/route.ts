@@ -61,7 +61,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const eventIds = list.map(e => e.id)
   const [{ data: courses }, { data: regs }] = await Promise.all([
     courseIds.length
-      ? admin.from('courses').select('id, name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, community_id').in('id', courseIds)
+      ? admin.from('courses').select('id, name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, community_id, booking_rules').in('id', courseIds)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     eventIds.length
       ? admin.from('event_registrations').select('id, event_id, member_id, guests, status, joined_at, awaiting_confirmation').in('event_id', eventIds).neq('status', 'cancelled')
@@ -113,7 +113,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         foursomes: e.foursomes,
         price: e.price,
         notes: e.notes,
-        venue: { id: e.course_id, name: c?.name ?? '', city: c?.city ?? null, address: c?.address ?? null, community_id: c?.community_id ?? null },
+        venue: { id: e.course_id, name: c?.name ?? '', city: c?.city ?? null, address: c?.address ?? null, community_id: c?.community_id ?? null, club_rules: (c?.booking_rules as string | null) ?? null },
         host_name: e.host_member_id ? names.get(e.host_member_id) ?? 'Member' : null,
         slots_total: totalSlots(e),
         slots_taken: takenSlots(e, eventRegs),
