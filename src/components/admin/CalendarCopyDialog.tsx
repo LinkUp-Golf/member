@@ -44,9 +44,9 @@ export default function CalendarCopyDialog({ onClose, onSaved, onError }: {
   const players = preview?.events.reduce((n, e) => n + e.players, 0) ?? 0
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
+    <div className="popup-layer fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label="Copy other rounds" className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Copy other rounds" className="popup-panel relative w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
         <h2 className="mb-2 text-lg font-semibold text-gray-900">Copy other rounds</h2>
         <p className="mb-3 text-xs text-gray-500">
           Every round from today on that isn’t at Aviara (Aviara comes from its CSV import): hosted rounds and booked

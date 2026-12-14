@@ -140,7 +140,7 @@ export default function AdminNewBookingDrawer({
   const trigger = 'w-full text-sm px-3 py-2 border border-gray-200 rounded-lg flex items-center justify-between gap-2 bg-white'
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="popup-layer fixed inset-0 z-50 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white w-full max-w-lg h-full overflow-y-auto shadow-2xl flex flex-col">
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">

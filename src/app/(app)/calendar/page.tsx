@@ -473,9 +473,9 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
   const full = e.join.ok && e.join.status === 'waitlisted'
   const canAddGuest = e.guests_allowed && guests.length < e.max_guests
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+    <div className="popup-layer fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label="Join event" className="relative w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Join event" className="popup-panel relative w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl">
         <h2 className="text-lg font-semibold" style={{ color: 'var(--color-green-900)' }}>
           {full ? 'Join the waitlist' : 'Join this event'}
         </h2>

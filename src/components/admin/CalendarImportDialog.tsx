@@ -67,9 +67,9 @@ export default function CalendarImportDialog({ venues, onClose, onSaved, onError
     !preview.file_venues.some(n => preview.venue.toLowerCase().includes(n.toLowerCase().replace(/\s*golf club$/, '')))
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
+    <div className="popup-layer fixed inset-0 z-40 flex items-end justify-center sm:items-center">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label="Import from CSV" className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Import from CSV" className="popup-panel relative w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
         <h2 className="mb-2 text-lg font-semibold text-gray-900">Import from CSV</h2>
         <p className="mb-3 text-xs text-gray-500">
           Upload the club’s booking table. Each row becomes an event at the club’s exact tee time, confirmed with the course.

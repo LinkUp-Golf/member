@@ -162,7 +162,7 @@ export default function BookingSurveySheet({
     <AnimatePresence>
       {target && (
         <div
-          className="fixed inset-0 z-[60] flex flex-col justify-end md:justify-center md:items-center md:p-6"
+          className="popup-layer fixed inset-0 z-[60] flex flex-col justify-end md:justify-center md:items-center md:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="survey-title"
@@ -178,7 +178,7 @@ export default function BookingSurveySheet({
           <motion.div
             ref={sheet}
             tabIndex={-1}
-            className="relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-6 pb-7 w-full md:max-w-md shadow-float focus:outline-none"
+            className="popup-panel relative bg-white rounded-t-3xl md:rounded-3xl px-5 pt-6 pb-7 w-full md:max-w-md shadow-float focus:outline-none"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}

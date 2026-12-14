@@ -65,7 +65,7 @@ export default function MemberProfileSheet({
   return (
     <AnimatePresence>
       {memberId && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
+        <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
           <motion.button
             type="button"
             aria-label="Close"
@@ -78,8 +78,8 @@ export default function MemberProfileSheet({
             transition={{ duration: 0.2 }}
           />
           <motion.div
-            className="relative bg-white rounded-t-3xl md:rounded-3xl pt-5 pb-8 w-full md:max-w-md shadow-float flex flex-col"
-            style={{ maxHeight: '85vh' }}
+            className="popup-panel relative bg-white rounded-t-3xl md:rounded-3xl pt-5 pb-8 w-full md:max-w-md shadow-float flex flex-col"
+            style={{ maxHeight: '85dvh' }}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
