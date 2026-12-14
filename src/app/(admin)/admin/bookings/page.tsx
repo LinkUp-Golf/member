@@ -612,7 +612,7 @@ function FiltersDrawer({
   if (!mounted) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end sm:hidden">
+    <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end sm:hidden">
       <button
         type="button"
         aria-label="Close filters"
@@ -621,7 +621,7 @@ function FiltersDrawer({
         onClick={onClose}
       />
       <div
-        className="relative bg-white rounded-t-2xl px-4 pt-4 pb-6 max-h-[85vh] overflow-y-auto"
+        className="popup-panel relative bg-white rounded-t-2xl px-4 pt-4 pb-6 overflow-y-auto"
         style={{
           transform: visible ? 'translateY(0)' : 'translateY(100%)',
           transition: visible ? 'transform 280ms cubic-bezier(0.32,0.72,0,1)' : 'transform 200ms cubic-bezier(0.4,0,1,1)',
@@ -1242,8 +1242,8 @@ export default function AdminBookingsPage() {
       {/* Delete confirmation dialog — deletion removes the row from both
           LinkUp (Supabase) and GHL and cannot be undone. */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
-          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5">
+        <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
+          <div className="popup-panel bg-white rounded-2xl shadow-xl max-w-sm w-full p-5">
             <div className="flex items-start gap-3">
               <div className="flex-shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
                 <svg className="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1699,8 +1699,8 @@ function MoveBookingModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
-      <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 max-h-[90vh] overflow-y-auto">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
+      <div className="popup-panel bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 overflow-y-auto">
         <h2 className="text-sm font-bold text-gray-800">Move booking</h2>
         <p className="text-xs text-gray-500 mt-1">
           {first?.course?.name ? `${first.course.name} · ` : ''}
@@ -1828,8 +1828,8 @@ function ReplaceHostModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
-      <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 max-h-[90vh] overflow-y-auto">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
+      <div className="popup-panel bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 overflow-y-auto">
         <h2 className="text-sm font-bold text-gray-800">Replace host</h2>
         <p className="text-xs text-gray-500 mt-1">
           {seat.course?.name ? `${seat.course.name} · ` : ''}

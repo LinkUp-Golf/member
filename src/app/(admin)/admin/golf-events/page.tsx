@@ -859,7 +859,7 @@ function ApproveCourseModal({
 }) {
   if (!course) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
         aria-label="Close"
@@ -868,7 +868,7 @@ function ApproveCourseModal({
       />
 
       <div
-        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+        className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
         role="dialog"
         aria-modal="true"
         aria-label={`Approve ${course.name}`}
@@ -937,7 +937,7 @@ function DeleteCourseModal({
   const [reason, setReason] = useState('')
   if (!course) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <button
         type="button"
@@ -947,7 +947,7 @@ function DeleteCourseModal({
       />
 
       {/* Dialog */}
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
         {/* Icon */}
         <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mb-4 mx-auto">
           <svg className="w-6 h-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1074,10 +1074,10 @@ function OpenDaysModal({ course, onClose, onToast }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="popup-layer fixed inset-0 z-50 flex items-center justify-center p-4">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
 
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
         <h2 className="text-lg font-bold text-gray-900 mb-1">Open days</h2>
         <p className="text-sm text-gray-500 mb-4">
           Within {windowDays} days, members can only join a day at <span className="font-medium text-gray-700">{course.name}</span> that
@@ -1339,7 +1339,7 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
   const infoText = "text-[11px] text-gray-400 mt-1"
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="popup-layer fixed inset-0 z-50 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white w-full max-w-xl h-full overflow-y-auto shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 flex-shrink-0">
@@ -2145,7 +2145,7 @@ function ManageSlotsDrawer({ course, onClose, onToast }: {
   const seatInput = "w-16 px-2 py-1 text-sm rounded-lg border border-gray-200 outline-none focus:border-green-700"
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="popup-layer fixed inset-0 z-50 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white w-full max-w-lg h-full overflow-y-auto shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 flex-shrink-0">

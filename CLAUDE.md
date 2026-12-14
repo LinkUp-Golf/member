@@ -795,6 +795,7 @@ export default function Component() {
 - **Font variables**: `--font-lexend` (Lexend Deca) and `--font-caveat` (Caveat Brush), loaded via `next/font/local` in `src/app/layout.tsx`
 - **CSS modules**: Not used; all styles via Tailwind classes
 - **Dark mode**: Not configured (light theme only)
+- **Pop-ups** (2026-12-14): every dialog, bottom sheet and drawer puts `popup-layer` on its `fixed inset-0` element and `popup-panel` on the box the content sits in (`globals.css`). The layer is the visible screen (`100dvh`) and the panel never grows past it and scrolls. Don't size a pop-up in `vh`: on iPhone Safari `vh` counts the screen as if the toolbars were hidden, and a member couldn't reach the waitlist's Confirm button. A panel with its own header and footer keeps `overflow-hidden` and scrolls its middle. A new pop-up gets both classes; check it at 375×667 (iPhone SE) before shipping
 
 ## Common Gotchas
 

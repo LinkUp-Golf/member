@@ -152,6 +152,33 @@
     .bottom-nav { display: none; }
   }
 
+  /* ---- Pop-ups (dialogs, bottom sheets, drawers) -----------
+     Every pop-up is two boxes: the layer that covers the screen
+     (`popup-layer`, on the `fixed inset-0` element) and the panel the
+     content sits in (`popup-panel`). iPhone Safari's toolbars come and go,
+     and `vh` counts the screen as if they were gone, so a panel sized in
+     `vh` or not sized at all could run off the bottom with its Confirm
+     button out of reach (a member, 2026-12-14). The layer is the visible
+     screen (`dvh`, where the browser has it), and the panel never grows
+     past the layer and scrolls when its content is taller. A panel with a
+     header and footer of its own keeps `overflow-hidden` and scrolls its
+     middle; the height cap still holds. */
+  .popup-layer {
+    overscroll-behavior: contain;
+  }
+  @supports (height: 100dvh) {
+    .popup-layer {
+      bottom: auto;
+      height: 100dvh;
+    }
+  }
+  .popup-panel {
+    max-height: calc(100% - 0.75rem - var(--safe-top));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
   /* Prevent content from hiding behind the fixed bottom nav */
   @media (max-width: 767px) {
     .screen-content {

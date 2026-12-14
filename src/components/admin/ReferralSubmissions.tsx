@@ -170,7 +170,7 @@ function SubmissionDrawer({ submission, percentage, endsAt, onClose, onReviewed,
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="popup-layer fixed inset-0 z-50 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-white w-full max-w-md h-full overflow-y-auto shadow-2xl flex flex-col">
         <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 flex-shrink-0">

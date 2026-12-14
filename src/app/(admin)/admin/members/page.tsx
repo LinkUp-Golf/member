@@ -582,7 +582,7 @@ export default function AdminMembersPage() {
                   : "transform 240ms cubic-bezier(0.4,0,1,1)",
                 willChange: "transform",
               }}>
-              <div className="bg-white rounded-t-2xl lg:rounded-xl border-t lg:border border-gray-200 shadow-2xl lg:shadow-sm max-h-[85vh] overflow-y-auto">
+              <div className="bg-white rounded-t-2xl lg:rounded-xl border-t lg:border border-gray-200 shadow-2xl lg:shadow-sm max-h-[85dvh] overflow-y-auto overscroll-contain">
                 <div className="p-4 sm:p-5">
                   <div className="flex items-start justify-between mb-4">
                     <div>

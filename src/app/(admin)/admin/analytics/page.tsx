@@ -871,7 +871,7 @@ export default function AdminAnalyticsPage() {
 
       {/* ---- Per-member trail ---------------------------- */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="popup-layer fixed inset-0 z-50 flex justify-end">
           <div className="absolute inset-0 bg-black/20" onClick={() => setSelected(null)} aria-hidden />
           <aside className="relative w-full sm:max-w-md bg-white h-full overflow-y-auto shadow-xl">
             <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-start justify-between gap-3">
