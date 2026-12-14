@@ -16,6 +16,7 @@ import { format } from 'date-fns'
 import { cn, formatTeeTime } from '@/lib/utils'
 import { bookingAmountDue, formatRoundPrice } from '@/lib/bookings/price'
 import type { Course, GHLBookingSlot } from '@/types'
+import { ClubRulesList } from '@/components/venues/ClubRules'
 
 export interface VenueDayDetail {
   course: Course
@@ -280,9 +281,9 @@ export default function VenueDayDetailSheet({
           {course.booking_rules && (
             <div className="mt-4 rounded-2xl border border-green-900/[0.07] px-4 py-3.5">
               <p className="text-[10px] uppercase tracking-wider font-medium text-green-900/40 mb-1">
-                Good to know
+                Club rules
               </p>
-              <p className="text-sm leading-relaxed text-green-900/70">{course.booking_rules}</p>
+              <ClubRulesList rules={course.booking_rules} className="text-green-900/70" />
             </div>
           )}
 
