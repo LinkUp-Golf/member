@@ -53,6 +53,7 @@ import { PAY_AT_CLUB } from '@/lib/bookings/payment-options'
 import { seatPlayingHost } from '@/lib/bookings/playing-host'
 import { NotificationTemplates } from '@/lib/push'
 import { notifyMember } from '@/lib/notify'
+import { roundCalendarEntry } from '@/lib/email/calendar'
 import { sanitiseText, validateDate, validateUUID } from '@/lib/validation'
 import { formatTeeTime } from '@/lib/utils'
 import { logger } from '@/lib/logger'
@@ -219,10 +220,19 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   }
 
   // Everyone with an account hears about it; the reminders follow on their own.
+  const calendar = roundCalendarEntry({
+    uid: `round-${course.id}-${date}-${teeTime}`,
+    venue: course.name,
+    date,
+    teeTime,
+    timezone: course.timezone || AVIARA_TIMEZONE,
+    address: course.address || course.city,
+    durationMins: course.meeting_duration_mins,
+  })
   for (const memberId of new Set(resolved.flatMap(r => (r.memberId ? [r.memberId] : [])))) {
     void notifyMember(
       memberId,
-      NotificationTemplates.bookingMadeForYou(course.name, displayDate, formatTeeTime(teeTime)),
+      { ...NotificationTemplates.bookingMadeForYou(course.name, displayDate, formatTeeTime(teeTime)), calendar },
     ).catch(() => {})
   }
 

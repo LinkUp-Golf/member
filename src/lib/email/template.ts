@@ -96,6 +96,11 @@ export interface NotificationEmail {
   detailsText?: string
   /** Small print under the button (the contact-list notice on confirmations). */
   note?: string
+  /**
+   * "Add to calendar" links, shown in one line under the button (the round
+   * emails: confirmations and reminders). Absolute URLs.
+   */
+  calendarLinks?: { label: string; url: string }[]
 }
 
 export interface RenderedEmail {
@@ -206,6 +211,25 @@ function mediaBlock(imageUrls: string[], ctaUrl: string): string {
                       </tr>`
 }
 
+/**
+ * "Add to your calendar: Google · Outlook · Office 365 · Apple", centred under
+ * the button. Plain links rather than more buttons: one action per email is
+ * the rule, and this is a convenience beside it, not a second thing to do.
+ * Expects safe URLs. Returns '' for none.
+ */
+function calendarBlock(links: { label: string; url: string }[]): string {
+  if (!links.length) return ''
+  const anchors = links
+    .map(l => `<a href="${l.url}" target="_blank" rel="noopener noreferrer" style="color:${NAVY};font-weight:600;text-decoration:underline;">${escapeHtml(l.label)}</a>`)
+    .join(' &middot; ')
+  return `
+                      <tr>
+                        <td align="center" style="font-family:${FONT};font-size:13px;line-height:20px;color:${BODY_TEXT};padding:16px 0 0 0;">
+                          Add to your calendar: ${anchors}
+                        </td>
+                      </tr>`
+}
+
 /** The whole email, ready to send. */
 export function renderNotificationEmail(email: NotificationEmail): RenderedEmail {
   const heading = escapeHtml(email.heading)
@@ -226,6 +250,10 @@ export function renderNotificationEmail(email: NotificationEmail): RenderedEmail
     .filter((u): u is string => !!u && u.trim().length > 0)
     .map(u => safeUrl(u))
     .filter(u => u !== '#')
+
+  const calendarLinks = (email.calendarLinks ?? [])
+    .map(l => ({ label: l.label, url: safeUrl(l.url) }))
+    .filter(l => l.label && l.url !== '#')
 
   const html = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en">
@@ -313,6 +341,7 @@ ${mediaBlock(imageUrls, ctaUrl)}
                           </table>
                         </td>
                       </tr>
+${calendarBlock(calendarLinks)}
 ${email.note ? `
                       <tr>
                         <td align="left" style="font-family:${FONT};font-size:12px;line-height:19px;color:${MUTED};padding:24px 0 0 0;">
@@ -356,6 +385,9 @@ ${email.note ? `
     ...(email.detailsText ? [email.detailsText, ''] : []),
     `${email.ctaLabel}: ${ctaUrl}`,
     '',
+    ...(calendarLinks.length
+      ? ['Add to your calendar:', ...calendarLinks.map(l => `${l.label}: ${l.url}`), '']
+      : []),
     ...(email.note ? [email.note, ''] : []),
     "You're receiving this because you're a LinkUp Golf member.",
     `Notification settings: ${settingsUrl}`,

@@ -3,6 +3,8 @@
 // Used by API routes, the service, the repository, and the hook.
 // ============================================================
 
+import type { CalendarEntry } from '@/lib/email/calendar'
+
 // ---- Database row -------------------------------------------
 
 export interface PushSubscriptionRow {
@@ -67,6 +69,12 @@ export interface PushPayload {
    * by push. The contact-list notice on booking confirmations.
    */
   emailNote?: string
+  /**
+   * The round this email is about, for the "Add to calendar" links under the
+   * button (Google, Outlook, Office 365, Apple). Ignored by push. Set on the
+   * booking confirmations and reminders; see src/lib/email/calendar.ts.
+   */
+  calendar?: CalendarEntry
   /** Custom key→value data passed through to the service worker */
   data?: Record<string, unknown>
   /** Up to 2 action buttons (Chrome/Android) */

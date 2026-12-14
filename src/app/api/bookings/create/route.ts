@@ -60,6 +60,7 @@ import type { AdditionalPlayer, Course } from '@/types'
 // so at most 3 additional players may accompany the primary booker.
 const MAX_ADDITIONAL_PLAYERS = 3
 import { calendarLive } from '@/lib/calendar/live'
+import { roundCalendarEntry } from '@/lib/email/calendar'
 import {
   NEW_BOOKING_STATUS,
   PAY_AT_CLUB_BOOKING_STATUS,
@@ -891,16 +892,30 @@ export async function POST(request: NextRequest) {
     metadata: { players: 1 + rawExtraPlayers.length, bookingDate, ...(bookedByAdminId ? { bookedByAdminId } : {}) },
   })
 
+  // The round, for the "Add to your calendar" links in the member's email.
+  const roundCalendar = roundCalendarEntry({
+    uid: `booking-${primaryBookingId}`,
+    venue: courseForResponse?.name ?? eventCourseName,
+    date: bookingDate,
+    teeTime: timeNormalized,
+    timezone: eventTimezone,
+    address: eventAddress,
+    durationMins: eventDurationMinutes,
+  })
+
   // A member an admin booked for hears about it — the round is on their
   // account, and nothing else would tell them.
   if (bookedByAdminId) {
     void notifyMember(
       bookerId,
-      NotificationTemplates.bookingMadeForYou(
-        courseForResponse?.name ?? eventCourseName,
-        displayDate,
-        formatTeeTime(timeNormalized),
-      ),
+      {
+        ...NotificationTemplates.bookingMadeForYou(
+          courseForResponse?.name ?? eventCourseName,
+          displayDate,
+          formatTeeTime(timeNormalized),
+        ),
+        calendar: roundCalendar,
+      },
     ).catch(() => {})
   }
 
@@ -928,11 +943,14 @@ export async function POST(request: NextRequest) {
   if (!bookedByAdminId) {
     void kept(sendEmailToMember(
       bookerId,
-      NotificationTemplates.bookingConfirmed(venueName, displayDate, teeTimeLabel, {
-        players: playerNames,
-        address: eventAddress,
-        payAtClub,
-      }),
+      {
+        ...NotificationTemplates.bookingConfirmed(venueName, displayDate, teeTimeLabel, {
+          players: playerNames,
+          address: eventAddress,
+          payAtClub,
+        }),
+        calendar: roundCalendar,
+      },
     )).catch(() => {})
   }
   void kept(sendEmailToAdmins(

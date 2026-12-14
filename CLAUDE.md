@@ -258,6 +258,15 @@ out to both: `notifyMember()`, `notifyMembers()`, `notifyAdmins()`.
   the line it arrives under — separate from `title` because a push title is
   read beside the app's name ("New reservation") while a subject stands alone
   in an inbox ("Dana reserved a spot at your Aviara event").
+- **"Add to your calendar"** (2026-12-12): `PushPayload.calendar` (email only) puts a
+  line of links under the button — Google, Outlook, Office 365, Apple. Set on
+  `bookingConfirmed`, `bookingMadeForYou`, `eventJoined`, `eventRequestConfirmed`
+  and the reminders. Rules in `src/lib/email/calendar.ts` (pure, tested in
+  `calendar-links.test.ts`): `roundCalendarEntry` (venue-local tee time → UTC),
+  the links, the .ics, and a signed token; Apple's link is
+  `GET /api/email/calendar?t=` (public, reads nothing), which serves the .ics.
+  The uid is `booking-<id>` / `event-<id>`, so the confirmation and the
+  reminders name the same entry.
 - **No key, no channel.** With `RESEND_API_KEY` unset nothing is sent and
   nothing fails. Neither channel can fail its caller — `notify*` never throws
   and every call site `void`s it.
