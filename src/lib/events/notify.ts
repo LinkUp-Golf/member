@@ -10,6 +10,8 @@ import { changeLines, noticeDate, noticeTime } from './notices'
 import { isSyncedVenue, memberNames } from './manage'
 import { syncIsEntering } from '@/lib/tee-sheet/sync'
 import { missingContactFields, personName } from './contact-list'
+import { roundCalendarEntry, type CalendarEntry } from '@/lib/email/calendar'
+import { AVIARA_TIMEZONE } from '@/lib/constants'
 import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -78,12 +80,35 @@ async function alertMissingContact(admin: AdminClient, memberId: string, d: { ve
   await notifyAdmins(NotificationTemplates.playerContactMissingForAdmins(name, d.venue, d.date, missing))
 }
 
+/** The event as a calendar entry, for the "Add to your calendar" links on a member's email. */
+async function eventCalendar(
+  admin: AdminClient,
+  event: Pick<EventRow, 'id' | 'course_id' | 'event_date' | 'tee_time' | 'actual_tee_time'>,
+  venue: string,
+): Promise<CalendarEntry | undefined> {
+  const teeTime = effectiveTeeTime(event)
+  if (!teeTime) return undefined
+  const { data } = await admin.from('courses').select('timezone, address, city, meeting_duration_mins').eq('id', event.course_id).maybeSingle()
+  return roundCalendarEntry({
+    uid: `event-${event.id}`,
+    venue,
+    date: event.event_date,
+    teeTime,
+    timezone: (data?.timezone as string) || AVIARA_TIMEZONE,
+    address: (data?.address as string) || (data?.city as string) || null,
+    durationMins: data?.meeting_duration_mins as number | null,
+  })
+}
+
 /** To the member who just joined: tentative (grey) or confirmed (blue). Not for the waitlist. */
 export function noticeJoined(admin: AdminClient, event: EventRow, memberId: string): Promise<void> {
   return run('joined', event.id, async () => {
     const d = await describe(admin, event)
     await Promise.all([
-      notifyMember(memberId, NotificationTemplates.eventJoined(d.venue, d.date, d.time, event.confirmed_with_course)),
+      notifyMember(memberId, {
+        ...NotificationTemplates.eventJoined(d.venue, d.date, d.time, event.confirmed_with_course),
+        calendar: await eventCalendar(admin, event, d.venue),
+      }),
       alertMissingContact(admin, memberId, d),
     ])
   })
@@ -117,7 +142,7 @@ export function noticeRequestAnswered(
     await notifyMember(
       memberId,
       decision === 'confirm'
-        ? NotificationTemplates.eventRequestConfirmed(d.venue, d.date, d.time)
+        ? { ...NotificationTemplates.eventRequestConfirmed(d.venue, d.date, d.time), calendar: await eventCalendar(admin, event, d.venue) }
         : NotificationTemplates.eventRequestDeclined(d.venue, d.date, d.time),
     )
   })

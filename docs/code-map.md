@@ -321,6 +321,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 
 | Route | Methods | What it does |
 | --- | --- | --- |
+| `/api/email/calendar` | GET | GET /api/email/calendar?t=<token> The "Apple" link under a round email's button: answers with the round as an .ics file, which an iPhone or Mac opens straight into Calendar (and Outlook on a desktop does the same). … |
 | `/api/email/unsubscribe` | GET, POST | GET/POST /api/email/unsubscribe?t=<token> The way out of LinkUp's emails, reachable from an inbox and nowhere else. Public by necessity: the reader may have no session, no app installed and no intention of getting one, … |
 
 ### /api/events
@@ -559,6 +560,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `src/lib/credits/index.ts` | LinkUp Golf — Member credit wallet One wallet per member, whatever earned the credit (hosting an event, a referral payout, an admin adjustment). The ledger is append-only with signed amounts (earned +, redeemed -, … |
 | `src/lib/credits/redeem.ts` | LinkUp Golf — Credit redemption Server-only: sends notifications, so it reaches supabase-server. Kept out of ./index because client components import the pure helpers there and would otherwise pull next/headers into … |
 | `src/lib/csv.ts` | LinkUp Golf — CSV parsing for referral list uploads Pure and isomorphic: the partner's browser validates a file before upload so mistakes are caught immediately, and the server re-validates the same way because … |
+| `src/lib/email/calendar.ts` | "Add to calendar" links on the round emails (Greg, 2026-12-12). The booking confirmations and the reminders carry a row of links under the button: Google, Outlook, Office 365 and Apple. Google and the two Outlooks take … |
 | `src/lib/email/client.ts` | Resend, and the one place that knows whether email is switched on. Server-only. The client is built lazily, like the GHL and Supabase clients, so a missing key is a disabled channel rather than a process that won't boot … |
 | `src/lib/email/send.ts` | Turning a notification into an email to particular members. The payload is the same object the push service takes (src/lib/push.ts), so a notification is written once and reaches a member twice. What this adds is the … |
 | `src/lib/email/suppression.ts` | Addresses we've been told to stop mailing. Three ways an address gets here, and all three are the recipient's mail system telling us something we're obliged to act on: it bounced for good, the recipient marked it as … |

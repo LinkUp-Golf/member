@@ -19,6 +19,7 @@ import {
 import { filterSuppressed } from './suppression'
 import { UNSUBSCRIBE_PATH, unsubscribeToken } from './unsubscribe'
 import type { PushPayload } from '@/lib/push/types'
+import { calendarLinks, calendarSigningKey } from './calendar'
 
 /** What the button says when a notification doesn't name its own action. */
 const DEFAULT_CTA = 'Open in LinkUp'
@@ -135,6 +136,9 @@ export function renderNotification(payload: PushPayload, recipient?: string) {
     preheader: payload.body,
     settingsUrl: `${appUrl()}/more/settings`,
     note: payload.emailNote,
+    calendarLinks: payload.calendar
+      ? calendarLinks(payload.calendar, appUrl(), calendarSigningKey())
+      : undefined,
   })
 }
 

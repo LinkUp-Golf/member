@@ -26,6 +26,7 @@ import { createBooking, deleteBooking, resolveMeetingDurationMins } from '@/lib/
 import { resolveAppointmentIso } from '@/lib/ghl/booking-time'
 import { NotificationTemplates } from '@/lib/push'
 import { notifyMember } from '@/lib/notify'
+import { roundCalendarEntry } from '@/lib/email/calendar'
 import { validateUUID } from '@/lib/validation'
 import { formatTeeTime, titleCaseName } from '@/lib/utils'
 import { logger } from '@/lib/logger'
@@ -131,11 +132,22 @@ export const POST = withAuth(
 
     void notifyMember(
       memberId,
-      NotificationTemplates.bookingMadeForYou(
-        course.name,
-        format(new Date(`${seat.booking_date}T12:00:00`), 'EEEE, MMMM d'),
-        formatTeeTime(teeTime),
-      ),
+      {
+        ...NotificationTemplates.bookingMadeForYou(
+          course.name,
+          format(new Date(`${seat.booking_date}T12:00:00`), 'EEEE, MMMM d'),
+          formatTeeTime(teeTime),
+        ),
+        calendar: roundCalendarEntry({
+          uid: `booking-${id}`,
+          venue: course.name,
+          date: seat.booking_date,
+          teeTime,
+          timezone,
+          address: course.address || course.city,
+          durationMins: duration,
+        }),
+      },
     ).catch(() => {})
 
     logger.info('Admin replaced the playing host', {

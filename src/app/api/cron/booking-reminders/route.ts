@@ -41,6 +41,7 @@ import {
   type ReminderKind,
 } from '@/lib/bookings/reminders'
 import { formatTeeTime } from '@/lib/utils'
+import { roundCalendarEntry } from '@/lib/email/calendar'
 import { AVIARA_TIMEZONE, MY_BOOKINGS_PATH } from '@/lib/constants'
 import { logger } from '@/lib/logger'
 
@@ -60,6 +61,8 @@ interface Round {
   /** 'host_' for an event's host, whose flags are on the event row. */
   flagPrefix?: string
   rowId: string
+  /** The calendar event, for an event_registrations row. */
+  eventId?: string
   memberId: string
   courseId: string
   date: string
@@ -214,6 +217,7 @@ export async function GET(request: NextRequest) {
       rounds.push({
         table: 'event_registrations',
         rowId: r.id,
+        eventId: e.id,
         memberId: r.member_id,
         courseId: e.course_id,
         date: e.event_date,
@@ -226,11 +230,11 @@ export async function GET(request: NextRequest) {
 
   // ---- Venues ------------------------------------------------
   const courseIds = [...new Set(rounds.map(r => r.courseId))]
-  const courseMap = new Map<string, { name: string; timezone: string | null }>()
+  const courseMap = new Map<string, { name: string; timezone: string | null; address: string | null; city: string | null; meeting_duration_mins: number | null }>()
   if (courseIds.length > 0) {
     const { data: courses } = await admin
       .from('courses')
-      .select('id, name, timezone')
+      .select('id, name, timezone, address, city, meeting_duration_mins')
       .in('id', courseIds)
     courses?.forEach(c => courseMap.set(c.id, c))
   }
@@ -261,6 +265,16 @@ export async function GET(request: NextRequest) {
         tag: `booking-reminder-${round.rowId}-${kind}`,
         subject: reminderSubject(kind, venue, dateStr, timeStr),
         cta: 'View my round',
+        // A booking's uid matches its confirmation's, so re-adding updates the same entry.
+        calendar: roundCalendarEntry({
+          uid: round.table === 'bookings' ? `booking-${round.rowId}` : round.table === 'hosted_event_registrations' ? `hosted-${round.rowId}` : `event-${round.table === 'events' ? round.rowId : round.eventId}`,
+          venue,
+          date: round.date,
+          teeTime: round.teeTime,
+          timezone,
+          address: course?.address || course?.city,
+          durationMins: course?.meeting_duration_mins,
+        }),
       })
 
       // An event's host has their flags on the event row, prefixed host_.
