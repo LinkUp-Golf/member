@@ -6,7 +6,6 @@ import type { createAdminClient } from '@/lib/supabase-server'
 import { venuesForEvents, type Actor } from '@/lib/communities/permissions'
 import { DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
 import { nameOrEmail } from '@/lib/utils'
-import { FOURSOME } from './rules'
 import { loadHostCommunities, venueInHostCommunities } from '@/lib/hosts/community'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -126,27 +125,5 @@ export async function memberPhotos(admin: AdminClient, ids: readonly string[]): 
       .not('avatar_url', 'is', null)
     for (const p of data ?? []) if (p.avatar_url) out.set(p.id as string, p.avatar_url as string)
   }
-  return out
-}
-
-/** Slots already posted at a venue on each date (scheduled events only). */
-export async function postedSlotsByDate(
-  admin: AdminClient,
-  courseId: string,
-  dates: readonly string[],
-  excludeEventId?: string,
-): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
-  if (dates.length === 0) return out
-  let q = admin
-    .from('events')
-    .select('id, event_date, foursomes')
-    .eq('course_id', courseId)
-    .eq('status', 'scheduled')
-    .gte('event_date', [...dates].sort()[0]!)
-    .lte('event_date', [...dates].sort().at(-1)!)
-  if (excludeEventId) q = q.neq('id', excludeEventId)
-  const { data } = await q
-  for (const e of data ?? []) out.set(e.event_date, (out.get(e.event_date) ?? 0) + e.foursomes * FOURSOME)
   return out
 }

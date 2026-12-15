@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NIGHT_TEE_TIME_ERROR, editNeedsCapCheck, exceedsDailyCap, isNightTeeTime, parseEventInput, parseEventPatch, parseTime } from '@/lib/events/input'
+import { NIGHT_TEE_TIME_ERROR, isNightTeeTime, parseEventInput, parseEventPatch, parseTime } from '@/lib/events/input'
 
 const VENUE = '6640add3-7ac2-4f90-a34c-14f3c4924336'
 const HOST = '81d39e02-4549-4fe6-b79c-20d8879c43bc'
@@ -45,30 +45,6 @@ describe('parseTime', () => {
     expect(parseTime('13:30')).toBe('13:30:00')
     expect(parseTime('09:05:00')).toBe('09:05:00')
     expect(parseTime('24:00')).toBeNull()
-  })
-})
-
-describe('exceedsDailyCap', () => {
-  it('compares the day’s slots with the venue cap', () => {
-    expect(exceedsDailyCap(0, 3, 15)).toBe(false) // 12
-    expect(exceedsDailyCap(12, 1, 15)).toBe(true) // 16
-    expect(exceedsDailyCap(8, 1, 12)).toBe(false) // 12
-  })
-})
-
-describe('editNeedsCapCheck', () => {
-  const ev = { event_date: '2026-12-18', course_id: VENUE, foursomes: 1 }
-
-  it('lets a save that adds no slots through, even on a day past the cap', () => {
-    // Aviara's Dec 18: 4 foursomes against a cap of 15, and every save was refused.
-    expect(editNeedsCapCheck(ev, { ...ev })).toBe(false)
-    expect(editNeedsCapCheck({ ...ev, foursomes: 2 }, { ...ev, foursomes: 1 })).toBe(false)
-  })
-
-  it('checks a save that adds slots to a day', () => {
-    expect(editNeedsCapCheck(ev, { ...ev, foursomes: 2 })).toBe(true)
-    expect(editNeedsCapCheck(ev, { ...ev, event_date: '2026-12-19' })).toBe(true)
-    expect(editNeedsCapCheck(ev, { ...ev, course_id: HOST })).toBe(true)
   })
 })
 

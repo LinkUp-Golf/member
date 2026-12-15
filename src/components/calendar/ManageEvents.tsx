@@ -315,7 +315,7 @@ export function SeriesDialog({ venues, hostOptions, defaultHosts, hostLocked = f
     setSaving(false)
     if (!res.ok) return onError(json.error ?? 'Could not create the series')
     const made = (json.created ?? []).length
-    const skipped = (json.skipped?.already_posted ?? 0) + (json.skipped?.over_daily_cap?.length ?? 0)
+    const skipped = json.skipped?.already_posted ?? 0
     onSaved(`${made} event${made === 1 ? '' : 's'} added${skipped ? `, ${skipped} skipped` : ''}`)
   }
 
