@@ -241,6 +241,12 @@ export function planSync(input: {
     let placeholders = 0
     for (const r of reservations) {
       const base = r.slots.find(s => s.n === 1)?.name.trim() ?? ''
+      // No booker's name: its empty slots and placeholders can't be told from
+      // names, and the club holds it under nobody we know. Read, never written.
+      if (!base) {
+        problem(`Reservation ${r.confirmation} has no name in slot 1 on the club’s tee sheet, so the sync left it alone. Check it with the club.`)
+        continue
+      }
       // Put in slot 1 by hand: there already, and not written to.
       const first = readName(base)
       if (first && take(expected, p => sameName(p, first))) there.push(first)

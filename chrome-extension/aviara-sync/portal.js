@@ -81,14 +81,29 @@
   async function info(confirmation) {
     const r = await read('/api/account/getreservationinfo?p=' + encodeURIComponent(confirmation))
     if (!r.ok) return r
-    const items = r.data && r.data.Success === true ? r.data.ReservationItems : null
-    const readable =
-      Array.isArray(items) &&
-      items.length > 0 &&
-      items.every(i => Number.isInteger(i.SlotNumber) && typeof i.SlotName === 'string' && i.TeeTime === items[0].TeeTime) &&
-      items.some(i => i.SlotNumber === 1 && i.SlotName.trim())
-    if (readable) return { ok: true, items }
-    return (await signedOut()) ? fail('signed_out') : fail('unreadable', 'Reservation ' + confirmation + ' could not be read.')
+    const problem = unreadableBecause(r.data)
+    if (!problem) return { ok: true, items: r.data.ReservationItems }
+    return (await signedOut())
+      ? fail('signed_out')
+      : fail('unreadable', 'Reservation ' + confirmation + ' could not be read: ' + problem + '.')
+  }
+
+  // Why a reservation's answer isn't one to plan from, in words, or '' if it is.
+  // Saying which part is wrong is what tells a cancelled reservation from a
+  // change in the portal.
+  function unreadableBecause(data) {
+    if (!data || data.Success !== true) return 'the portal said the lookup failed (it may have been cancelled or changed)'
+    const items = data.ReservationItems
+    if (!Array.isArray(items) || !items.length) return 'the portal listed no player slots'
+    const badNumber = items.find(i => !Number.isInteger(i.SlotNumber))
+    if (badNumber) return 'a slot had no slot number'
+    const noName = items.find(i => typeof i.SlotName !== 'string')
+    if (noName) return 'slot ' + noName.SlotNumber + ' came back with no name field'
+    if (items.some(i => i.TeeTime !== items[0].TeeTime)) return 'its slots have different tee times'
+    // A blank slot 1 is read (the app reports it and plans nothing for it);
+    // apply() refuses to write to such a reservation.
+    if (!items.some(i => i.SlotNumber === 1)) return 'it has no slot 1'
+    return ''
   }
 
   async function reservation(confirmation) {
@@ -119,6 +134,7 @@
     if (!before.ok) return { ok: false, stop: before.reason, error: 'Could not read the reservation first.' }
     if (before.items[0].TeeTime !== teeTime) return { ok: false, error: 'The reservation has moved.' }
     const captain = before.items.find(i => i.SlotNumber === 1)
+    if (!captain.SlotName.trim()) return { ok: false, error: 'Slot 1 is blank on this reservation; it is left alone.' }
     const slot = before.items.find(i => i.SlotNumber === change.slot)
     if (!slot || slot.SlotName !== change.from) return { ok: false, error: 'The slot changed in the meantime.' }
     if (!mayWrite(change.to, captain.SlotName.trim(), change.slot)) return { ok: false, error: 'Not a name this may enter.' }

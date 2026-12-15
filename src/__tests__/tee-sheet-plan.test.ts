@@ -278,6 +278,14 @@ describe('what needs Greg', () => {
     expect(p.problems[0]?.text).toContain('no reservation')
   })
 
+  it('reads a reservation with a blank slot 1, writes nothing to it, and says so', () => {
+    const blank = sheet(P(2), P(3), P(4), { slots: [{ n: 1, name: '' }, { n: 2, name: '' }, { n: 3, name: 'Stranger, Sam' }, { n: 4, name: '' }] })
+    const p = plan([blank], [event()], [reg('felix')])
+    expect(p.changes).toEqual([])
+    expect(p.problems.some(x => x.text.includes('no name in slot 1'))).toBe(true)
+    expect(parseReservations([{ confirmation: '683953699', tee_time: '12/6/2026 12:08 PM', slots: [{ n: 1, name: ' ' }, { n: 2, name: '' }] }])).not.toBeNull()
+  })
+
   it('says nothing about an empty reservation that is not on the calendar', () => {
     expect(plan([sheet()], [], [])).toEqual({ changes: [], problems: [] })
   })
