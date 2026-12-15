@@ -35,6 +35,8 @@ import { isHiddenFrom } from '@/lib/hosts/restrictions'
 import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
 import { trialExpiryFor } from '@/lib/partners/store'
 import { trialAllowsDate } from '@/lib/partners/trial'
+import { recordEventAttempt } from '@/lib/events/attempt-log'
+import type { AttemptOutcome, EventAttemptAction } from '@/lib/events/attempts'
 import type { AuthContext } from '@/lib/auth/types'
 
 function parts(req: NextRequest): { id: string; action: string } {
@@ -63,16 +65,48 @@ async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, event
 const fail = (error: keyof typeof EVENT_ACTION_MESSAGES, status = 409) =>
   NextResponse.json({ error: EVENT_ACTION_MESSAGES[error], code: error }, { status })
 
+const ATTEMPTS: readonly string[] = ['join', 'claim', 'cancel']
+
 export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const { id, action } = parts(req)
   if (!validateUUID(id, 'id').valid) return fail('event_not_found', 404)
+  if (!ATTEMPTS.includes(action)) return NextResponse.json({ error: 'Unknown action' }, { status: 404 })
+  const attempt = action as EventAttemptAction
+
+  // Every attempt is recorded with how it ended, so "the app wouldn't let me"
+  // can be answered from Admin → Analytics (src/lib/events/attempts.ts).
+  const record = (outcome: AttemptOutcome, code?: string) =>
+    void recordEventAttempt({ memberId: ctx.memberId, eventId: id, action: attempt, outcome, code, courseId: ctx.homeCourseId })
+  const refuse = (error: keyof typeof EVENT_ACTION_MESSAGES, status = 409, reason?: string) => {
+    record({ ok: false, reason: reason ?? EVENT_ACTION_MESSAGES[error] }, error)
+    return fail(error, status)
+  }
+
+  try {
+    return await handle(req, ctx, id, attempt, refuse, record)
+  } catch (err) {
+    record({ ok: false, reason: `server error: ${err instanceof Error ? err.message : String(err)}` }, 'server_error')
+    throw err
+  }
+})
+
+async function handle(
+  req: NextRequest,
+  ctx: AuthContext,
+  id: string,
+  action: EventAttemptAction,
+  fail: (error: keyof typeof EVENT_ACTION_MESSAGES, status?: number, reason?: string) => NextResponse,
+  record: (outcome: AttemptOutcome, code?: string) => void,
+): Promise<NextResponse> {
   const admin = createAdminClient()
 
   // A member a host restricted can't join or claim that host's events: to them
   // the event doesn't exist (src/lib/hosts/restrictions.ts).
   if (action === 'join' || action === 'claim') {
     const { data: target } = await admin.from('events').select('id, host_member_id, event_date').eq('id', id).maybeSingle()
-    if (target && isHiddenFrom(target, await loadViewerRestrictions(admin, ctx.memberId, ctx.isAdmin))) return fail('event_not_found', 404)
+    if (target && isHiddenFrom(target, await loadViewerRestrictions(admin, ctx.memberId, ctx.isAdmin))) {
+      return fail('event_not_found', 404, 'the host restricted this member (they were told the event no longer exists)')
+    }
     // Someone on a partner's free month joins only events before it ends
     // (src/lib/partners/trial.ts, Greg 2026-12-07).
     const trialEnds = target ? await trialExpiryFor(admin, ctx.memberId, ctx.isAdmin) : null
@@ -89,6 +123,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     // A slot (not a waitlist place) gets the tentative or confirmed notice,
     // or, under 72 hours out, the late-request notice (and the admins hear).
     if (result.value.status === 'joined') await sendJoinNotice(admin, id, result.value)
+    record({ ok: true, status: result.value.status === 'waitlisted' ? 'waitlisted' : 'joined', late: !!result.value.awaiting_confirmation })
     return NextResponse.json({ registration: result.value })
   }
 
@@ -96,6 +131,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const result = await claimEventSlot(admin, { eventId: id, memberId: ctx.memberId })
     if (!result.ok) return fail(result.error)
     await sendJoinNotice(admin, id, result.value)
+    record({ ok: true, status: 'joined', late: !!result.value.awaiting_confirmation })
     return NextResponse.json({ registration: result.value })
   }
 
@@ -112,8 +148,9 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       void noticeSlotOpen(admin, loaded.event, result.value)
       void noticeRosterChanged(admin, loaded.event, mine.id, 'cancelled')
     }
+    record({ ok: true, status: 'joined' })
     return NextResponse.json({ cancelled: true, terms, slots_open: result.value })
   }
 
   return NextResponse.json({ error: 'Unknown action' }, { status: 404 })
-})
+}

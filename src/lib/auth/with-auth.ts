@@ -41,6 +41,8 @@ import { isGuestOnly, roleTagsChanged } from '@/lib/ghl/tags'
 import { getContactByIdStrict } from '@/lib/ghl/client'
 import { syncMember } from '@/lib/sync'
 import { repairContactId } from '@/lib/sync/contact-repair'
+import { authRefusalReason, calendarActionFromPath } from '@/lib/events/attempts'
+import { recordEventAttempt } from '@/lib/events/attempt-log'
 import {
   formerMemberAccessUntil,
   isApiClosedToFormerMember,
@@ -161,6 +163,21 @@ export function withAuth(
       return errorResponse(403, ErrorCode.UNAUTHORIZED, 'Insufficient privileges', requestId)
     }
 
+    // A calendar join, claim or cancel refused here never reaches its route,
+    // so it is recorded here, with why (src/lib/events/attempts.ts).
+    const refusedMemberId = member.id
+    const noteRefusal = (code: string) => {
+      const attempt = req.method === 'POST' ? calendarActionFromPath(req.nextUrl.pathname) : null
+      if (!attempt) return
+      void recordEventAttempt({
+        memberId: refusedMemberId,
+        eventId: attempt.eventId,
+        action: attempt.action,
+        outcome: { ok: false, reason: authRefusalReason(code) },
+        code,
+      })
+    }
+
     // ---- 5. GHL membership re-validation -------------------
     // The tags the guest check reads: GHL's own, live, when this route checks
     // GHL; the member row's mirror of them when it doesn't.
@@ -178,6 +195,7 @@ export function withAuth(
         // the GHL key signed out everyone who was using the app).
         if (!ghlResult.authorized && ghlResult.unavailable) {
           authLog.warn('GHL unavailable: request refused, session kept', { action: 'ghl_auth_check' })
+          noteRefusal(ErrorCode.GHL_UNAVAILABLE)
           return errorResponse(503, ErrorCode.GHL_UNAVAILABLE, 'Please try again in a minute', requestId)
         }
 
@@ -191,6 +209,7 @@ export function withAuth(
             member = { ...member, ghl_contact_id: repaired.id }
             ghlResult = await validateGHLMembership({ userId, ghlContactId: repaired.id, requestId })
             if (!ghlResult.authorized && ghlResult.unavailable) {
+              noteRefusal(ErrorCode.GHL_UNAVAILABLE)
               return errorResponse(503, ErrorCode.GHL_UNAVAILABLE, 'Please try again in a minute', requestId)
             }
           }
@@ -205,12 +224,14 @@ export function withAuth(
           auditLog('AUTH_TAG_REVOKED', {
             requestId, userId, ghlContactId: member.ghl_contact_id,
           })
+          noteRefusal(ErrorCode.MEMBERSHIP_REVOKED)
           return errorResponse(403, ErrorCode.MEMBERSHIP_REVOKED, 'Membership no longer active', requestId)
         }
         tags = ghlResult.tags
       } catch (err) {
         authLog.error('GHL validation threw unexpectedly', { errorMessage: String(err) })
         // Fail-secure: deny on unexpected errors
+        noteRefusal(ErrorCode.GHL_UNAVAILABLE)
         return errorResponse(503, ErrorCode.GHL_UNAVAILABLE, 'Authorization service unavailable', requestId)
       }
     }
@@ -235,6 +256,7 @@ export function withAuth(
         // Not a refusal: a read blip mustn't sign someone out of a round
         // they still have. They can try again.
         authLog.error('Former member access check failed', { errorMessage: String(err) })
+        noteRefusal('FORMER_MEMBER_CHECK_FAILED')
         return errorResponse(503, ErrorCode.INTERNAL_ERROR, 'Please try again', requestId)
       }
       if (!until) {
@@ -242,10 +264,12 @@ export function withAuth(
         auditLog('AUTH_TAG_REVOKED', {
           requestId, userId, ghlContactId: member.ghl_contact_id, metadata: { reason: 'membership_ended' },
         })
+        noteRefusal(ErrorCode.MEMBERSHIP_REVOKED)
         return errorResponse(403, ErrorCode.MEMBERSHIP_REVOKED, 'Membership no longer active', requestId)
       }
       if (isApiClosedToFormerMember(req.nextUrl.pathname, req.method)) {
         authLog.warn('Former member denied a members-only route', { action: 'former_member_check' })
+        noteRefusal(ErrorCode.MEMBERSHIP_REQUIRED)
         return errorResponse(403, ErrorCode.MEMBERSHIP_REQUIRED, 'Membership required', requestId)
       }
     } else if (!options.allowGuests && !member.is_admin && isGuestOnly(tags)) {
@@ -253,6 +277,7 @@ export function withAuth(
       // else behind an overlay, but an overlay is a div — remove it and the
       // page underneath works. This is what doesn't.
       authLog.warn('Guest denied a members-only route', { action: 'guest_check' })
+      noteRefusal(ErrorCode.MEMBERSHIP_REQUIRED)
       return errorResponse(403, ErrorCode.MEMBERSHIP_REQUIRED, 'Membership required', requestId)
     }
 

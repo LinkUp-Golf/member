@@ -416,6 +416,17 @@ item, or changed state), and whether a client may emit it.
 - Admin routes are in their own route group and are never tracked; admins are
   excluded from the report by default.
 
+**Community calendar attempts** (2026-12-15): `/calendar` is its own view
+(`event_calendar_viewed`), apart from `/book`, which redirects there. Every
+join, claim and cancel (`POST /api/calendar/[id]/{join,claim,cancel}`) writes
+one row however it ends — `event_joined`, `event_slot_claimed`,
+`event_cancelled`, or `event_action_refused` with the reason the member was
+shown in `target_label` (`recordEventAttempt`, `src/lib/events/attempt-log.ts`;
+rules in `src/lib/events/attempts.ts`, pure, tested in `event-attempts.test.ts`).
+`withAuth` records the refusals it makes for those routes (GHL unreachable,
+membership not active, guest or former member). The activity feed shows
+refusals in red. Look a member up on Admin → Analytics to see what they tried.
+
 Sign-ins (`signed_in`, area `session`) are recorded by both auth callbacks
 alongside the existing `members.last_sign_in` stamp.
 
