@@ -58,6 +58,7 @@ describe('planSeries', () => {
   it('refuses a bad request rather than guessing', () => {
     expect(seriesProblem({ ...base, endDate: '2027-01-19' })).toBe('end_before_start')
     expect(seriesProblem({ ...base, teeTime: '25:00' })).toBe('bad_tee_time')
+    expect(seriesProblem({ ...base, teeTime: '00:08' })).toBe('night_tee_time')
     expect(seriesProblem({ ...base, foursomes: 0 })).toBe('bad_foursomes')
     expect(seriesProblem({ ...base, price: -1 })).toBe('bad_price')
     expect(seriesProblem({ ...base, endDate: '2030-01-01' })).toBe('too_long')

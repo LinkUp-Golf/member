@@ -21,7 +21,7 @@ import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canEditEvent, canManageEventsAt, canManagePlayers, isPastForHost, namedHostProblem } from '@/lib/communities/permissions'
-import { exceedsDailyCap, parseEventInput, parseTime } from '@/lib/events/input'
+import { NIGHT_TEE_TIME_ERROR, exceedsDailyCap, isNightTeeTime, parseEventInput, parseTime } from '@/lib/events/input'
 import { hostOptionsByVenue, leadHosts, manageableVenues, memberNames, postedSlotsByDate } from '@/lib/events/manage'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
@@ -157,6 +157,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const confirmed = body.confirmed_with_course === true
     const actual = body.actual_tee_time ? parseTime(body.actual_tee_time) : null
     if (body.actual_tee_time && !actual) return NextResponse.json({ error: 'Enter the actual tee time.' }, { status: 400 })
+    if (actual && isNightTeeTime(actual)) return NextResponse.json({ error: NIGHT_TEE_TIME_ERROR }, { status: 400 })
     const { data, error } = await admin
       .from('events')
       .insert({
@@ -196,6 +197,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       end_before_start: 'The end date is before the start date.',
       too_long: 'That’s more than two years of events. Use a shorter range.',
       bad_tee_time: 'Enter a tee time.',
+      night_tee_time: NIGHT_TEE_TIME_ERROR,
       bad_foursomes: 'Foursomes must be a whole number from 1 to 20.',
       bad_price: 'Enter the price as a number, or leave it blank.',
     }
