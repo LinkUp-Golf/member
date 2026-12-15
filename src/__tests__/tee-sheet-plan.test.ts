@@ -286,6 +286,20 @@ describe('what needs Greg', () => {
     expect(parseReservations([{ confirmation: '683953699', tee_time: '12/6/2026 12:08 PM', slots: [{ n: 1, name: ' ' }, { n: 2, name: '' }] }])).not.toBeNull()
   })
 
+  it('reads a reservation with no slot 1, counts who is in it, and writes nothing to it', () => {
+    const other = sheet(P(2), P(3), P(4), { confirmation: '683953699', slots: [{ n: 3, name: 'Cisneros, Felix' }, { n: 4, name: '' }] })
+    const p = plan([other], [event()], [reg('felix')])
+    expect(p.changes).toEqual([])
+    expect(p.problems.map(x => x.text).join(' ')).toContain('shows no slot 1')
+    expect(p.problems.some(x => x.text.includes('no free slot'))).toBe(false)
+    expect(parseReservations([{ confirmation: '683953699', tee_time: '12/6/2026 12:08 PM', slots: [{ n: 3, name: GREG }] }])).not.toBeNull()
+  })
+
+  it('does not add a player already in a reservation with no booker elsewhere that day', () => {
+    const theirs = sheet(P(2), P(3), P(4), { confirmation: '200', slots: [{ n: 2, name: 'Cisneros, Felix' }] })
+    expect(plan([sheet(), theirs], [event({ foursomes: 2 })], [reg('felix')]).changes).toEqual([])
+  })
+
   it('says nothing about an empty reservation that is not on the calendar', () => {
     expect(plan([sheet()], [], [])).toEqual({ changes: [], problems: [] })
   })
@@ -311,7 +325,7 @@ describe('reading the club’s sheet', () => {
       [good, { ...good, confirmation: '2', tee_time: '' }],
       [good, good],
       [{ ...good, slots: [] }],
-      [{ ...good, slots: [{ n: 2, name: 'x' }] }],
+      [{ ...good, slots: [{ n: 2, name: 'x' }, { n: 2, name: 'y' }] }],
       'nope',
     ]) expect(parseReservations(bad)).toBeNull()
   })
