@@ -10,6 +10,8 @@
 //   2027-03-14 → 2027-11-01   1:30 PM, one foursome a day
 // is two series (AVIARA_SERIES_2027).
 
+import { isNightTeeTime } from './input'
+
 export interface SeriesRequest {
   courseId: string
   /** 'YYYY-MM-DD', inclusive. */
@@ -39,7 +41,7 @@ export interface PlannedEvent {
 /** The most dates one request may generate — about two years of daily events. */
 export const MAX_SERIES_EVENTS = 731
 
-export type SeriesProblem = 'bad_dates' | 'end_before_start' | 'too_long' | 'bad_tee_time' | 'bad_foursomes' | 'bad_price'
+export type SeriesProblem = 'bad_dates' | 'end_before_start' | 'too_long' | 'bad_tee_time' | 'night_tee_time' | 'bad_foursomes' | 'bad_price'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/
@@ -71,6 +73,7 @@ export function seriesProblem(req: SeriesRequest): SeriesProblem | null {
   if (Number.isNaN(utcDate(req.startDate).getTime()) || Number.isNaN(utcDate(req.endDate).getTime())) return 'bad_dates'
   if (req.endDate < req.startDate) return 'end_before_start'
   if (!TIME_RE.test(req.teeTime)) return 'bad_tee_time'
+  if (isNightTeeTime(req.teeTime)) return 'night_tee_time'
   if (!Number.isInteger(req.foursomes) || req.foursomes < 1 || req.foursomes > 20) return 'bad_foursomes'
   if (req.price !== null && (!Number.isFinite(req.price) || req.price < 0)) return 'bad_price'
   if (seriesDates(req.startDate, req.endDate, req.weekdays).length > MAX_SERIES_EVENTS) return 'too_long'

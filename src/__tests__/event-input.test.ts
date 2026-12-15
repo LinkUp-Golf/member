@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { exceedsDailyCap, parseEventInput, parseEventPatch, parseTime } from '@/lib/events/input'
+import { NIGHT_TEE_TIME_ERROR, exceedsDailyCap, isNightTeeTime, parseEventInput, parseEventPatch, parseTime } from '@/lib/events/input'
 
 const VENUE = '6640add3-7ac2-4f90-a34c-14f3c4924336'
 const HOST = '81d39e02-4549-4fe6-b79c-20d8879c43bc'
@@ -53,5 +53,20 @@ describe('exceedsDailyCap', () => {
     expect(exceedsDailyCap(0, 3, 15)).toBe(false) // 12
     expect(exceedsDailyCap(12, 1, 15)).toBe(true) // 16
     expect(exceedsDailyCap(8, 1, 12)).toBe(false) // 12
+  })
+})
+
+describe('night tee times', () => {
+  it('refuses 9 PM to before 5 AM — almost always AM typed for PM', () => {
+    for (const t of ['00:08:00', '04:59:00', '21:00:00', '23:30:00']) expect(isNightTeeTime(t)).toBe(true)
+    for (const t of ['05:00:00', '07:30:00', '12:08:00', '20:59:00']) expect(isNightTeeTime(t)).toBe(false)
+  })
+
+  it('applies to a new event, an edit, and the actual tee time', () => {
+    const base = { course_id: VENUE, event_date: '2027-01-20', tee_time: '00:08', foursomes: 1 }
+    expect(parseEventInput(base)).toEqual({ ok: false, error: NIGHT_TEE_TIME_ERROR })
+    expect(parseEventPatch({ tee_time: '00:08' })).toEqual({ ok: false, error: NIGHT_TEE_TIME_ERROR })
+    expect(parseEventPatch({ actual_tee_time: '22:15' })).toEqual({ ok: false, error: NIGHT_TEE_TIME_ERROR })
+    expect(parseEventPatch({ tee_time: '12:08' })).toMatchObject({ ok: true })
   })
 })

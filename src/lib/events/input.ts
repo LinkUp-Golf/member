@@ -37,6 +37,20 @@ export function parseTime(value: unknown): string | null {
   return m ? `${m[1]}:${m[2]}:00` : null
 }
 
+/**
+ * Golf isn't played at night: a tee time from 9 PM to before 5 AM is a typo,
+ * almost always AM for PM (Greg, 2026-12-14: a Dec 17 Aviara event saved as
+ * 12:08 AM broke the tee sheet sync). `time` as parseTime returns it.
+ */
+export const EARLIEST_TEE_HOUR = 5
+export const LATEST_TEE_HOUR = 21
+export const NIGHT_TEE_TIME_ERROR = 'Tee times must be between 5:00 AM and 9:00 PM. Did you mean PM?'
+
+export function isNightTeeTime(time: string): boolean {
+  const hour = Number(time.slice(0, 2))
+  return hour < EARLIEST_TEE_HOUR || hour >= LATEST_TEE_HOUR
+}
+
 function parseDate(value: unknown): string | null {
   if (typeof value !== 'string' || !DATE_RE.test(value)) return null
   return Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? null : value
@@ -69,6 +83,7 @@ export function parseEventInput(body: Record<string, unknown>): Parsed<EventInpu
   if (!event_date) return { ok: false, error: 'Pick a date.' }
   const tee_time = parseTime(body.tee_time)
   if (!tee_time) return { ok: false, error: 'Enter a tee time.' }
+  if (isNightTeeTime(tee_time)) return { ok: false, error: NIGHT_TEE_TIME_ERROR }
   const foursomes = parseFoursomes(body.foursomes)
   if (!foursomes) return { ok: false, error: 'Foursomes must be a whole number from 1 to 20.' }
   const price = parsePrice(body.price)
@@ -96,6 +111,7 @@ export function parseEventPatch(body: Record<string, unknown>): Parsed<EventPatc
   if ('tee_time' in body) {
     const t = parseTime(body.tee_time)
     if (!t) return { ok: false, error: 'Enter a tee time.' }
+    if (isNightTeeTime(t)) return { ok: false, error: NIGHT_TEE_TIME_ERROR }
     out.tee_time = t
   }
   if ('actual_tee_time' in body) {
@@ -103,6 +119,7 @@ export function parseEventPatch(body: Record<string, unknown>): Parsed<EventPatc
     else {
       const t = parseTime(body.actual_tee_time)
       if (!t) return { ok: false, error: 'Enter the actual tee time.' }
+      if (isNightTeeTime(t)) return { ok: false, error: NIGHT_TEE_TIME_ERROR }
       out.actual_tee_time = t
     }
   }
