@@ -74,6 +74,19 @@ export const ACTIVITY_ACTIONS = {
   booking_created:          { area: 'calendars',     kind: 'action', label: 'Booked a tee time',              client: false },
   booking_cancelled:        { area: 'calendars',     kind: 'action', label: 'Cancelled a booking',            client: false },
   hosted_event_registered:  { area: 'calendars',     kind: 'action', label: 'Reserved a spot at an event',    client: false },
+  // The community calendar (/calendar) and what members try on it (2026-12-15:
+  // a member reported he couldn't join an event and nothing recorded what he
+  // saw). /calendar is its own view because /book redirects there and the
+  // client collapses repeats of one action, so it used to vanish into Book.
+  // Every join, claim and cancel is recorded with how it ended, refusals
+  // included, with the reason the member was shown in the target label
+  // (src/lib/events/attempts.ts). A refusal counts as an action: the member
+  // tried to do something, which is what the report's actions measure.
+  event_calendar_viewed:    { area: 'calendars',     kind: 'view',   label: 'Opened the community calendar',  client: true  },
+  event_joined:             { area: 'calendars',     kind: 'action', label: 'Joined a calendar event',        client: false },
+  event_slot_claimed:       { area: 'calendars',     kind: 'action', label: 'Took an open slot from the waitlist', client: false },
+  event_cancelled:          { area: 'calendars',     kind: 'action', label: 'Cancelled a calendar event sign-up', client: false },
+  event_action_refused:     { area: 'calendars',     kind: 'action', label: 'Was refused on a calendar event', client: false },
 
   // ---- Promotions -----------------------------------------
   promotions_viewed:        { area: 'promotions',    kind: 'view',   label: 'Browsed member offers',          client: true  },
@@ -136,6 +149,8 @@ export function activityForPath(pathname: string): { action: ActivityAction; tar
   if (first === 'home') return { action: 'home_viewed' }
 
   if (first === 'book') return { action: 'calendar_viewed' }
+
+  if (first === 'calendar') return { action: 'event_calendar_viewed' }
 
   if (first === 'members') {
     const target = id(second)

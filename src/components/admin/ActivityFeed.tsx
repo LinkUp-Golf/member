@@ -113,7 +113,7 @@ export default function ActivityFeed({
           <li key={event.id} className="py-3 flex items-start gap-3">
             <span
               className={`mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                event.kind === 'action' ? 'bg-green-700' : 'bg-gray-300'
+                event.action === 'event_action_refused' ? 'bg-red-600' : event.kind === 'action' ? 'bg-green-700' : 'bg-gray-300'
               }`}
               aria-hidden
             />
@@ -123,7 +123,8 @@ export default function ActivityFeed({
                 {showMember && ' — '}
                 {event.actionLabel}
                 {event.targetLabel && (
-                  <span className="text-gray-500"> · {event.targetLabel}</span>
+                  // A refused calendar attempt carries the reason: red, so it's found.
+                  <span className={event.action === 'event_action_refused' ? 'text-red-700' : 'text-gray-500'}> · {event.targetLabel}</span>
                 )}
               </p>
               <p className="text-xs text-gray-400 mt-0.5">
