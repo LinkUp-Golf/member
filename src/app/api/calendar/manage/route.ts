@@ -10,8 +10,9 @@ export const dynamic = 'force-dynamic'
 //   { kind: 'single', course_id, event_date, tee_time, foursomes, price, host_member_id, notes }
 //   { kind: 'series', course_id, start_date, end_date, weekdays, tee_time, foursomes, price, host_member_id, confirmed_until }
 //   Creates one event, or one per date of a repeating series (dates already
-//   holding that event, or that would pass the venue's daily cap, are skipped
-//   and reported).
+//   holding that event are skipped and reported). There is no daily limit:
+//   a venue-day holds as many foursomes as are posted, and sign-ups are
+//   bounded only by each event's own slots (Greg, 2026-12-15).
 //
 // Rules: src/lib/communities/permissions.ts, src/lib/events/*.
 
@@ -21,8 +22,8 @@ import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canEditEvent, canManageEventsAt, canManagePlayers, isPastForHost, namedHostProblem } from '@/lib/communities/permissions'
-import { NIGHT_TEE_TIME_ERROR, exceedsDailyCap, isNightTeeTime, parseEventInput, parseTime } from '@/lib/events/input'
-import { hostOptionsByVenue, leadHosts, manageableVenues, memberNames, postedSlotsByDate } from '@/lib/events/manage'
+import { NIGHT_TEE_TIME_ERROR, isNightTeeTime, parseEventInput, parseTime } from '@/lib/events/input'
+import { hostOptionsByVenue, leadHosts, manageableVenues, memberNames } from '@/lib/events/manage'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
 import { takenSlots, totalSlots, type EventRow, type RegistrationRow } from '@/lib/events/rules'
@@ -137,9 +138,8 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   }
   // A club that isn't set up yet has no members' side to post to.
   if (venue.approval_status !== 'active') return NextResponse.json({ error: 'That venue isn’t set up yet.' }, { status: 409 })
-  const cap = venue.max_players_per_day ?? DEFAULT_MAX_PLAYERS_PER_DAY
   const today = todayAtVenue(venue.timezone || AVIARA_TIMEZONE)
-  const allowedHosts = ((await hostOptionsByVenue(admin, [{ ...venue, max_players_per_day: cap }]))[venue.id] ?? []).map(p => p.id)
+  const allowedHosts = ((await hostOptionsByVenue(admin, [{ ...venue, max_players_per_day: venue.max_players_per_day ?? DEFAULT_MAX_PLAYERS_PER_DAY }]))[venue.id] ?? []).map(p => p.id)
 
   // ---- One event ---------------------------------------------
   if (body.kind !== 'series') {
@@ -148,10 +148,6 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     if (isPastForHost(actor, parsed.value.event_date, today)) return NextResponse.json({ error: 'That date has passed.' }, { status: 400 })
     const hostProblem = namedHostProblem(actor, parsed.value.host_member_id, allowedHosts)
     if (hostProblem) return NextResponse.json({ error: hostProblem }, { status: 403 })
-    const posted = await postedSlotsByDate(admin, courseId, [parsed.value.event_date])
-    if (exceedsDailyCap(posted.get(parsed.value.event_date) ?? 0, parsed.value.foursomes, cap)) {
-      return NextResponse.json({ error: `That would pass this venue’s limit of ${cap} players a day.` }, { status: 409 })
-    }
     // An event can be created already confirmed with the course (Greg), with
     // the club's actual tee time if it differs from the posted one.
     const confirmed = body.confirmed_with_course === true
@@ -215,9 +211,6 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     .gte('event_date', request.startDate)
     .lte('event_date', request.endDate)
   const planned = planSeries(request, new Set((existing ?? []).map(e => `${e.event_date} ${e.tee_time}`)))
-  const posted = await postedSlotsByDate(admin, courseId, planned.map(p => p.event_date))
-  const fits = planned.filter(p => !exceedsDailyCap(posted.get(p.event_date) ?? 0, p.foursomes, cap))
-  const overCap = planned.filter(p => !fits.includes(p)).map(p => p.event_date)
 
   const { data: series, error: seriesError } = await admin
     .from('event_series')
@@ -238,10 +231,10 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   if (seriesError) return NextResponse.json({ error: seriesError.message }, { status: 500 })
 
   let created: unknown[] = []
-  if (fits.length) {
+  if (planned.length) {
     const { data, error } = await admin
       .from('events')
-      .insert(fits.map(p => ({ ...p, series_id: series.id, created_by: ctx.memberId })))
+      .insert(planned.map(p => ({ ...p, series_id: series.id, created_by: ctx.memberId })))
       .select('id, event_date')
     if (error) {
       logger.error('events: series insert failed', { action: 'events.series', errorMessage: error.message })
@@ -250,5 +243,5 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     created = data ?? []
   }
 
-  return NextResponse.json({ created, skipped: { already_posted: planSeries(request).length - planned.length, over_daily_cap: overCap } })
+  return NextResponse.json({ created, skipped: { already_posted: planSeries(request).length - planned.length } })
 })

@@ -23,7 +23,6 @@ vi.mock('@/lib/events/notify', () => ({ noticeCancelled: vi.fn(), noticeEdited: 
 vi.mock('@/lib/events/join', () => ({ loadEventForJoin: vi.fn(), answerLateRequest: vi.fn(), EVENT_ACTION_MESSAGES: {} }))
 vi.mock('@/lib/events/manage', async () => ({
   hostOptionsByVenue: async () => ({ [VENUE]: [{ id: HOST, name: 'Host' }] }),
-  postedSlotsByDate: async () => new Map(),
   manageableVenues: async () => [],
   leadHosts: async () => new Map(),
   memberNames: async () => new Map(),

@@ -1,7 +1,6 @@
 // What the event forms send, checked before anything is written. Pure, so it's
 // tested. Used by the event management routes (src/app/api/calendar/manage).
 
-import { FOURSOME } from './rules'
 
 export interface EventInput {
   course_id: string
@@ -141,28 +140,4 @@ export function parseEventPatch(body: Record<string, unknown>): Parsed<EventPatc
   if ('notes' in body) out.notes = parseNotes(body.notes)
   if ('confirmed_with_course' in body) out.confirmed_with_course = body.confirmed_with_course === true
   return { ok: true, value: out }
-}
-
-/**
- * Whether more slots at a venue on a day would exceed its daily player cap
- * (courses.max_players_per_day). `existingSlots` is the slots already posted
- * there that day, excluding the event being edited.
- */
-export function exceedsDailyCap(existingSlots: number, foursomes: number, cap: number): boolean {
-  return existingSlots + foursomes * FOURSOME > cap
-}
-
-/**
- * Whether saving an edit has to pass the daily cap: only when it adds slots to
- * a day — a new date or venue, or more foursomes. The edit screen sends every
- * field on every save, so checking whenever `foursomes` was sent refused any
- * save on a day already past the cap, even one changing nothing (2026-12-15:
- * Aviara's Dec 18 holds 4 foursomes against a cap of 15, and Greg couldn't
- * save any of its events).
- */
-export function editNeedsCapCheck(
-  before: { event_date: string; course_id: string; foursomes: number },
-  after: { event_date: string; course_id: string; foursomes: number },
-): boolean {
-  return after.event_date !== before.event_date || after.course_id !== before.course_id || after.foursomes > before.foursomes
 }

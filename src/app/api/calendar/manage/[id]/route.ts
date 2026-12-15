@@ -21,10 +21,10 @@ import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
 import { canEditEvent, canManageEventsAt, isPastForHost, namedHostProblem } from '@/lib/communities/permissions'
-import { editNeedsCapCheck, exceedsDailyCap, parseEventPatch } from '@/lib/events/input'
+import { parseEventPatch } from '@/lib/events/input'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
-import { hostOptionsByVenue, postedSlotsByDate } from '@/lib/events/manage'
+import { hostOptionsByVenue } from '@/lib/events/manage'
 import { eventChanges, isMaterialChange, openSlots, teeTimeShiftNeedsWarning, type EventRow } from '@/lib/events/rules'
 import { loadEventForJoin } from '@/lib/events/join'
 import { noticeCancelled, noticeEdited, noticeSlotOpen } from '@/lib/events/notify'
@@ -86,13 +86,6 @@ export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const options = await hostOptionsByVenue(admin, [{ ...venue, max_players_per_day: venue.max_players_per_day ?? DEFAULT_MAX_PLAYERS_PER_DAY }])
     const problem = namedHostProblem(actor, after.host_member_id, (options[venue.id] ?? []).map(p => p.id), moved ? null : event.host_member_id)
     if (problem) return NextResponse.json({ error: problem }, { status: 403 })
-  }
-  if (editNeedsCapCheck(event, after)) {
-    const posted = await postedSlotsByDate(admin, after.course_id, [after.event_date], event.id)
-    const cap = venue.max_players_per_day ?? 15
-    if (exceedsDailyCap(posted.get(after.event_date) ?? 0, after.foursomes, cap)) {
-      return NextResponse.json({ error: `That would pass this venue’s limit of ${cap} players a day.` }, { status: 409 })
-    }
   }
 
   const changes = eventChanges(event, after)
