@@ -100,9 +100,8 @@
     const noName = items.find(i => typeof i.SlotName !== 'string')
     if (noName) return 'slot ' + noName.SlotNumber + ' came back with no name field'
     if (items.some(i => i.TeeTime !== items[0].TeeTime)) return 'its slots have different tee times'
-    // A blank slot 1 is read (the app reports it and plans nothing for it);
-    // apply() refuses to write to such a reservation.
-    if (!items.some(i => i.SlotNumber === 1)) return 'it has no slot 1'
+    // A blank or missing slot 1 is read (the app reports it and plans nothing
+    // for it); apply() refuses to write to such a reservation.
     return ''
   }
 
@@ -134,7 +133,7 @@
     if (!before.ok) return { ok: false, stop: before.reason, error: 'Could not read the reservation first.' }
     if (before.items[0].TeeTime !== teeTime) return { ok: false, error: 'The reservation has moved.' }
     const captain = before.items.find(i => i.SlotNumber === 1)
-    if (!captain.SlotName.trim()) return { ok: false, error: 'Slot 1 is blank on this reservation; it is left alone.' }
+    if (!captain || !captain.SlotName.trim()) return { ok: false, error: 'This reservation has no booker in slot 1; it is left alone.' }
     const slot = before.items.find(i => i.SlotNumber === change.slot)
     if (!slot || slot.SlotName !== change.from) return { ok: false, error: 'The slot changed in the meantime.' }
     if (!mayWrite(change.to, captain.SlotName.trim(), change.slot)) return { ok: false, error: 'Not a name this may enter.' }
