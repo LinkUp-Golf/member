@@ -33,6 +33,7 @@ import { formatTeeTime } from '@/lib/utils'
 import { ClubRulesDetails, ClubRulesList } from '@/components/venues/ClubRules'
 import { clubRulesLines } from '@/lib/venues/club-rules'
 import { JOIN_REFUSAL_MESSAGES, LATE_REQUEST_MESSAGE, type JoinRefusal } from '@/lib/events/rules'
+import PopupPortal from '@/components/ui/PopupPortal'
 
 interface CalendarEvent {
   id: string
@@ -476,6 +477,7 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
   const full = e.join.ok && e.join.status === 'waitlisted'
   const canAddGuest = e.guests_allowed && guests.length < e.max_guests
   return (
+    <PopupPortal>
     <div className="popup-layer fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label="Join event" className="popup-panel relative w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl">
@@ -540,5 +542,6 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
         </div>
       </div>
     </div>
+    </PopupPortal>
   )
 }

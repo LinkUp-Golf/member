@@ -10,6 +10,7 @@ import { AdminButton } from '@/components/admin/AdminUI'
 import EventPlayersPanel from '@/components/admin/EventPlayersPanel'
 import { formatTeeTime } from '@/lib/utils'
 import { parseClock } from '@/lib/events/import'
+import PopupPortal from '@/components/ui/PopupPortal'
 
 export interface ManagedEvent {
   id: string
@@ -137,6 +138,7 @@ export function EventRowCard({ event: e, onEdit, onCancel }: { event: ManagedEve
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
+    <PopupPortal>
     <div className="popup-layer fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/30" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={title} className="popup-panel relative w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
@@ -147,6 +149,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         {children}
       </div>
     </div>
+    </PopupPortal>
   )
 }
 

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Star } from 'lucide-react'
 import { Spinner } from '@/components/ui/Loading'
 import { cn, formatTeeTime } from '@/lib/utils'
+import PopupPortal from '@/components/ui/PopupPortal'
 
 // ============================================================
 // The satisfaction survey form itself, as a bottom sheet.
@@ -159,6 +160,7 @@ export default function BookingSurveySheet({
   // Kept inside AnimatePresence rather than short-circuiting above it, so the
   // sheet animates out when a response lands instead of vanishing.
   return (
+    <PopupPortal>
     <AnimatePresence>
       {target && (
         <div
@@ -268,5 +270,6 @@ export default function BookingSurveySheet({
         </div>
       )}
     </AnimatePresence>
+    </PopupPortal>
   )
 }

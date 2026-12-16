@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Skeleton } from '@/components/ui/Loading'
+import PopupPortal from '@/components/ui/PopupPortal'
 
 export interface MemberDetail {
   id: string
@@ -63,6 +64,7 @@ export default function MemberProfileSheet({
   const avatarUrl = prof?.avatar_url ?? null
 
   return (
+    <PopupPortal>
     <AnimatePresence>
       {memberId && (
         <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
@@ -225,5 +227,6 @@ export default function MemberProfileSheet({
         </div>
       )}
     </AnimatePresence>
+    </PopupPortal>
   )
 }

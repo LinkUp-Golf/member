@@ -14,6 +14,7 @@ import CalendarLiveSwitch from '@/components/admin/CalendarLiveSwitch'
 import CalendarCopyDialog from '@/components/admin/CalendarCopyDialog'
 import { CalendarHostsDialog, CalendarOldBookingsDialog } from '@/components/admin/CalendarCheckDialogs'
 import DayEmailDialog from '@/components/admin/DayEmailDialog'
+import ShufflePlayersDialog from '@/components/admin/ShufflePlayersDialog'
 
 export default function AdminCalendarPage() {
   const today = new Date().toISOString().slice(0, 10)
@@ -34,6 +35,7 @@ export default function AdminCalendarPage() {
   const [copyOpen, setCopyOpen] = useState(false)
   const [check, setCheck] = useState<'hosts' | 'old' | null>(null)
   const [emailDay, setEmailDay] = useState<string | null>(null)
+  const [shuffleDay, setShuffleDay] = useState<string | null>(null)
 
   const notify = (msg: string, ok = true) => {
     setToast({ msg, ok })
@@ -148,7 +150,10 @@ export default function AdminCalendarPage() {
               <div className="mb-2 flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold text-gray-500">{fmtDate(date)}</h2>
                 {list.some(e => e.status !== 'cancelled') && (
-                  <AdminButton label="Email all players" size="sm" variant="ghost" onClick={() => setEmailDay(date)} />
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <AdminButton label="Shuffle sheet players" size="sm" variant="ghost" onClick={() => setShuffleDay(date)} />
+                    <AdminButton label="Email all players" size="sm" variant="ghost" onClick={() => setEmailDay(date)} />
+                  </div>
                 )}
               </div>
               <div className="space-y-2">
@@ -187,6 +192,15 @@ export default function AdminCalendarPage() {
           courseId={venueFilter || undefined}
           onClose={() => setEmailDay(null)}
           onSent={msg => { setEmailDay(null); notify(msg) }}
+          onError={msg => notify(msg, false)}
+        />
+      )}
+      {shuffleDay && (
+        <ShufflePlayersDialog
+          date={shuffleDay}
+          courseId={venueFilter || undefined}
+          onClose={() => setShuffleDay(null)}
+          onCopied={msg => notify(msg)}
           onError={msg => notify(msg, false)}
         />
       )}
