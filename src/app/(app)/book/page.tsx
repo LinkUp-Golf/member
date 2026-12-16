@@ -83,6 +83,7 @@ import { AVIARA_TIMEZONE, MY_BOOKINGS_TAB } from "@/lib/constants";
 import { validateEmail } from "@/lib/validation";
 import CommunityFilter from "@/components/communities/CommunityFilter";
 import { useCalendarLive } from "@/components/providers/CalendarLiveProvider";
+import PopupPortal from "@/components/ui/PopupPortal";
 
 // "suggested" is a member too — one the LinkUp team recommended, picked from
 // a short list instead of by name. Everything downstream treats it as a member.
@@ -2306,6 +2307,7 @@ function CancelModal({
   if (!mounted || !shown) return null;
 
   return (
+    <PopupPortal>
     <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
       <button
         type="button"
@@ -2445,6 +2447,7 @@ function CancelModal({
         )}
       </div>
     </div>
+    </PopupPortal>
   );
 }
 
@@ -2605,6 +2608,7 @@ function EditGuestModal({
   }
 
   return (
+    <PopupPortal>
     <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
       <button
         type="button"
@@ -2720,6 +2724,7 @@ function EditGuestModal({
         </button>
       </div>
     </div>
+    </PopupPortal>
   );
 }
 
@@ -3816,6 +3821,7 @@ function AddPlayerModal({
   };
 
   return (
+    <PopupPortal>
     <div className="popup-layer fixed inset-0 z-50 flex flex-col justify-end md:justify-center md:items-center md:p-6">
       <button
         type="button"
@@ -4080,6 +4086,7 @@ function AddPlayerModal({
         </form>
       </div>
     </div>
+    </PopupPortal>
   );
 }
 

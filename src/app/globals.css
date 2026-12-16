@@ -172,6 +172,12 @@
       height: 100dvh;
     }
   }
+  /* A bottom sheet's buttons sit where the menu bar is. Pop-ups render
+     at <body> (PopupPortal), but in case one doesn't, the menu steps aside
+     while any pop-up is open (Brock Bracamontes, 2026-12-16). */
+  body:has(.popup-layer) .bottom-nav {
+    visibility: hidden;
+  }
   .popup-panel {
     max-height: calc(100% - 0.75rem - var(--safe-top));
     overflow-y: auto;

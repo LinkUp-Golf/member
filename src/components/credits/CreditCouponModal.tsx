@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Spinner } from '@/components/ui/Loading'
 import type { CreditCoupon } from '@/types'
+import PopupPortal from '@/components/ui/PopupPortal'
 
 const fmtMoney = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -116,6 +117,7 @@ export default function CreditCouponModal({
   const field = 'w-full px-3 py-2 text-sm rounded-xl border border-gray-200 focus:border-green-700 outline-none transition-colors bg-white'
 
   return (
+    <PopupPortal>
     <div className="popup-layer fixed inset-0 z-[70] flex items-center justify-center p-4">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="popup-panel relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6" role="dialog" aria-modal="true">
@@ -298,5 +300,6 @@ export default function CreditCouponModal({
         )}
       </div>
     </div>
+    </PopupPortal>
   )
 }
