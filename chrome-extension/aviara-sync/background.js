@@ -18,7 +18,9 @@ const RETRY_MS = 10 * 60 * 1000
 const LOCK_MS = 90 * 1000
 const STEP_MS = 60 * 1000
 
-const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, last: null, okAt: 0 }
+const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, book: false, bookedDay: '', last: null, okAt: 0 }
+const TIMEZONE = 'America/Los_Angeles'
+const todayAtClub = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(new Date())
 
 const pause = ms => new Promise(r => setTimeout(r, ms))
 const settings = () => chrome.storage.local.get(DEFAULTS)
@@ -41,9 +43,14 @@ chrome.alarms.onAlarm.addListener(async alarm => {
 
 // On a portal page loading, or moving on from its sign-in screen. Several come
 // together; one answer does for all of them.
+// Every portal page also gets the recorder (see "Recording a booking"), which
+// records only while that tab says to, so a recording survives a page load and
+// the extension being reloaded.
 let settling = false
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (!(tab.url || '').startsWith(PORTAL + '/') || !(info.url || info.status === 'complete') || settling) return
+  if (!(tab.url || '').startsWith(PORTAL + '/')) return
+  if (info.status === 'complete') void recordIn(tabId)
+  if (!(info.url || info.status === 'complete') || settling) return
   settling = true
   try {
     await pause(SETTLE_MS)
@@ -142,6 +149,81 @@ async function tell(s, body) {
   return json
 }
 
+// ---- Booking a foursome ahead ------------------------------------------------
+
+// Greg's daily booking (rules in the app: src/lib/tee-sheet/booking.ts). At the
+// first sync of the day: the app says which dates to book and how to choose,
+// this books them in the portal, and the app puts each on the calendar and
+// emails Greg. Production only.
+
+const twelve = hhmm => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM')
+}
+
+// The same choice as pickTeeTime in the app's booking.ts, which is tested.
+function pickTeeTime(times, rule) {
+  const open = new Set(times.filter(t => t.players >= 4).map(t => t.time))
+  for (const t of rule.prefer) if (open.has(t)) return t
+  return [...open].filter(t => t >= rule.from && t <= rule.to).sort()[0] || null
+}
+
+async function bookingDue(s, force) {
+  return s.app === APPS[0] && (force || (s.book && s.bookedDay !== todayAtClub()))
+}
+
+// Bookings the app hasn't been told of (it couldn't be reached) go with the next run.
+async function report(s, booked, missed) {
+  const { unreported = [] } = await chrome.storage.local.get('unreported')
+  const all = [...unreported, ...booked]
+  if (!all.length && !missed.length) return
+  try {
+    await tell(s, { action: 'booked', booked: all, missed })
+    await chrome.storage.local.set({ unreported: [] })
+  } catch (e) {
+    await chrome.storage.local.set({ unreported: all })
+  }
+}
+
+async function bookAhead(s, run, reservations) {
+  const today = todayAtClub()
+  const booked = []
+  const missed = []
+  let finished = false
+  try {
+    await alive('Looking for tee times to book…')
+    const { setup } = need(await run('bookingSetup'))
+    const plan = await tell(s, { action: 'booking_days', reservations, last_open: setup.lastOpen })
+    for (const x of plan.skipped || []) missed.push({ date: x.date, reason: x.reason })
+    let stopped = false
+    for (const day of plan.days || []) {
+      await alive('Booking ' + day.date + '…')
+      const found = need(await run('teeTimes', day.date))
+      const pick = pickTeeTime(found.times, day.rule)
+      if (!pick) {
+        missed.push({ date: day.date, reason: 'nothing free for a foursome from ' + twelve(day.rule.from) + ' to ' + twelve(day.rule.to) })
+        continue
+      }
+      const r = await run('book', day.date, found, found.times.find(t => t.time === pick), setup)
+      if (r.ok) booked.push({ date: day.date, time: pick, confirmation: r.confirmation })
+      else missed.push({ date: day.date, reason: r.error })
+      if (r.stop) { stopped = true; break }
+      await pause(PAUSE_MS)
+    }
+    finished = !stopped
+  } finally {
+    // A date missed for the same reason as before isn't news; the app only
+    // hears of it once.
+    const { missedTold = {} } = await chrome.storage.local.get('missedTold')
+    const told = Object.fromEntries(Object.entries(missedTold).filter(([k]) => k.slice(0, 10) >= today))
+    const fresh = missed.filter(m => !told[m.date + '|' + m.reason])
+    for (const m of fresh) told[m.date + '|' + m.reason] = true
+    await report(s, booked, fresh)
+    await chrome.storage.local.set({ missedTold: told, ...(finished ? { bookedDay: today } : {}) })
+  }
+  return { booked, missed }
+}
+
 // ---- A sync -----------------------------------------------------------------
 
 async function lock() {
@@ -166,8 +248,11 @@ async function remember(last) {
 
 // `approved`: only these changes may be made (the ones the popup showed).
 // `unasked`: nobody clicked; see syncIfDue.
-async function sync(asked, approved, unasked) {
+// `forceBook`: the popup's Book now, whether or not one ran today.
+async function sync(asked, approved, unasked, forceBook) {
   const s = await settings()
+  const mayBook = await bookingDue(s, forceBook)
+  let booking = null
   // Staging is test data: it never writes to the real tee sheet. The app
   // refuses too.
   const mode = asked === 'enter' && s.app === APPS[0] ? 'enter' : 'check'
@@ -177,7 +262,11 @@ async function sync(asked, approved, unasked) {
   let last
   try {
     last = await withPortal(async run => {
-      const { orders, reservations } = await readSheet(run, 'Reading reservation')
+      let { orders, reservations } = await readSheet(run, 'Reading reservation')
+      if (mayBook) {
+        booking = await bookAhead(s, run, reservations).catch(e => ({ booked: [], missed: [], error: e.message }))
+        if (booking.booked.length) ({ orders, reservations } = await readSheet(run, 'Reading reservation'))
+      }
       await alive('Comparing with the calendar…')
       const plan = await tell(s, { action: 'plan', mode, automatic: !approved, reservations })
       if (mode === 'check' || plan.mode !== 'enter' || !plan.changes.length) return { mode, done: [], pending: plan.changes, problems: plan.problems }
@@ -216,6 +305,7 @@ async function sync(asked, approved, unasked) {
     }
     last = { mode, error: message, waiting: !!(e.notSignedIn && unasked) }
   } finally {
+    if (booking && last) last.booking = booking
     await chrome.storage.session.set({ lockedAt: 0, progress: '' })
   }
   await remember(last)
@@ -242,14 +332,122 @@ async function keepSignedIn() {
   }
 }
 
+// ---- Recording a booking made by hand ---------------------------------------
+
+// While on, every Aviara tab has recorder.js in its own world, put back after
+// each page load. Reads only: the extension learns from it how the portal
+// books, nothing is sent anywhere.
+async function recordIn(tabId) {
+  await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['recorder.js'] }).catch(() => {})
+}
+
+async function portalTabs() {
+  return (await chrome.tabs.query({ url: PORTAL + '/*' })).filter(t => !t.discarded)
+}
+
+async function startRecording() {
+  const tabs = await portalTabs()
+  if (!tabs.length) return { error: 'Open your signed-in Aviara tab first.' }
+  for (const t of tabs) {
+    await chrome.scripting
+      .executeScript({
+        target: { tabId: t.id },
+        world: 'MAIN',
+        func: () => {
+          sessionStorage.removeItem('linkupRecording')
+          sessionStorage.setItem('linkupRecordingOn', '1')
+        },
+      })
+      .catch(() => {})
+    await recordIn(t.id)
+  }
+  return { recording: true }
+}
+
+async function stopRecording() {
+  const entries = []
+  for (const t of await portalTabs()) {
+    const [frame] = await chrome.scripting
+      .executeScript({
+        target: { tabId: t.id },
+        world: 'MAIN',
+        func: () => {
+          const list = JSON.parse(sessionStorage.getItem('linkupRecording') || '[]')
+          sessionStorage.removeItem('linkupRecording')
+          sessionStorage.removeItem('linkupRecordingOn')
+          return list
+        },
+      })
+      .catch(() => [])
+    if (frame && Array.isArray(frame.result)) entries.push(...frame.result)
+  }
+  entries.sort((a, b) => String(a.at).localeCompare(String(b.at)))
+  return { entries, version: chrome.runtime.getManifest().version }
+}
+
+// How many requests the Aviara tabs hold, recording or not: a recording
+// outlives the popup being closed, and is only taken by Stop and copy.
+async function recordedCount() {
+  let n = 0
+  let recording = false
+  for (const t of await portalTabs()) {
+    const [frame] = await chrome.scripting
+      .executeScript({
+        target: { tabId: t.id },
+        world: 'MAIN',
+        func: () => ({
+          count: JSON.parse(sessionStorage.getItem('linkupRecording') || '[]').length,
+          on: sessionStorage.getItem('linkupRecordingOn') === '1',
+        }),
+      })
+      .catch(() => [])
+    if (frame && frame.result) {
+      n += frame.result.count || 0
+      recording = recording || !!frame.result.on
+    }
+  }
+  return { count: n, recording }
+}
+
+// ---- The extension's window -------------------------------------------------
+
+// Its own window rather than a drop-down: Chrome closes a drop-down at the
+// first click on the page, and it can't be moved off the portal's buttons.
+chrome.action.onClicked.addListener(async () => {
+  const { windowId } = await chrome.storage.session.get('windowId')
+  if (windowId) {
+    const ok = await chrome.windows.update(windowId, { focused: true }).then(() => true, () => false)
+    if (ok) return
+  }
+  const win = await chrome.windows.create({ url: 'popup.html', type: 'popup', width: 400, height: 640 })
+  await chrome.storage.session.set({ windowId: win.id })
+})
+
+chrome.windows.onRemoved.addListener(async id => {
+  const { windowId } = await chrome.storage.session.get('windowId')
+  if (id === windowId) await chrome.storage.session.remove('windowId')
+})
+
 // ---- The popup --------------------------------------------------------------
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false
   if (msg.type === 'sync') {
     settings()
-      .then(s => (msg.approved ? sync('enter', (Array.isArray(msg.approved) ? msg.approved : [])) : sync(s.auto ? 'enter' : 'check')))
+      .then(s => (msg.approved ? sync('enter', (Array.isArray(msg.approved) ? msg.approved : [])) : sync(s.auto ? 'enter' : 'check', undefined, false, msg.book === true)))
       .then(reply, e => reply({ error: e.message }))
+    return true
+  }
+  if (msg.type === 'record-start') {
+    startRecording().then(reply, e => reply({ error: e.message }))
+    return true
+  }
+  if (msg.type === 'record-count') {
+    recordedCount().then(reply, () => reply({ count: 0, recording: false }))
+    return true
+  }
+  if (msg.type === 'record-stop') {
+    stopRecording().then(reply, e => reply({ error: e.message }))
     return true
   }
   if (msg.type === 'alarms') {

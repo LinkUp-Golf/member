@@ -16,7 +16,9 @@ let local: Record<string, unknown>
 let session: Record<string, unknown>
 let tabs: { id: number; url: string; status: string; discarded: boolean }[]
 let signedIn: boolean
-let sent: { action: string; mode?: string; reason?: string; automatic?: boolean }[]
+let sent: { action: string; mode?: string; reason?: string; automatic?: boolean; booked?: unknown[]; missed?: unknown[]; last_open?: string }[]
+let bookedAt: unknown[]
+let days: unknown[]
 let applied: unknown[]
 let on: Record<string, Fn>
 let created: Fn
@@ -45,6 +47,8 @@ beforeEach(() => {
   sent = []
   applied = []
   changes = [CHANGE]
+  bookedAt = []
+  days = [{ date: '2027-02-14', rule: { prefer: ['12:08', '12:00', '12:17'], from: '12:00', to: '12:35' } }]
   on = {}
   created = vi.fn()
   const event = (name: string) => ({ addListener: (f: Fn) => { on[name] = f } })
@@ -52,9 +56,9 @@ beforeEach(() => {
     storage: { local: area(() => local), session: area(() => session) },
     alarms: { get: async () => ({}), create: vi.fn(), clear: async () => {}, onAlarm: event('alarm') },
     runtime: { id: 'me', onInstalled: event('installed'), onStartup: event('startup'), onMessage: event('message') },
-    action: { setBadgeText: () => {}, setBadgeBackgroundColor: () => {} },
+    action: { setBadgeText: () => {}, setBadgeBackgroundColor: () => {}, onClicked: event('iconClicked') },
     tabs: { query: async () => tabs, create: created, onUpdated: event('updated'), update: async () => {}, reload: vi.fn(async () => {}) },
-    windows: { get: async () => ({ focused: false }) },
+    windows: { get: async () => ({ focused: false }), onRemoved: event('windowClosed') },
     idle: { queryState: async () => 'active' },
     scripting: {
       executeScript: async (o: { files?: string[]; args?: [string, unknown[]] }) => {
@@ -62,6 +66,14 @@ beforeEach(() => {
         const [name, args] = o.args
         if (name === 'orders') return [{ result: signedIn ? { ok: true, orders: [{ confirmation: '100', sponsor: 1 }] } : { ok: false, reason: 'signed_out' } }]
         if (name === 'reservation') return [{ result: { ok: true, reservation: { confirmation: '100', tee_time: '12/10/2026 12:08 PM', slots: [] } } }]
+        if (name === 'bookingSetup') return [{ result: { ok: true, setup: { contactId: 1, groupId: '1', masterSponsor: '1', lastOpen: '2027-02-15' } } }]
+        if (name === 'teeTimes') {
+          return [{ result: { ok: true, searchId: 's', session: 'x', times: [{ id: 'a', time: '12:17', players: 4 }, { id: 'b', time: '12:08', players: 4 }] } }]
+        }
+        if (name === 'book') {
+          bookedAt.push(args)
+          return [{ result: { ok: true, confirmation: '999' } }]
+        }
         applied.push(args[0])
         return [{ result: { ok: true } }]
       },
@@ -70,7 +82,11 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as (typeof sent)[number]
     sent.push(body)
-    const answer = body.action === 'plan' ? { mode: body.mode, run_id: 'r', changes, problems: [] } : { pending: [], problems: [], message: 'Noted.' }
+    const answer =
+      body.action === 'plan' ? { mode: body.mode, run_id: 'r', changes, problems: [] }
+      : body.action === 'booking_days' ? { days, skipped: [] }
+      : body.action === 'booked' ? { lines: [] }
+      : { pending: [], problems: [], message: 'Noted.' }
     return new Response(JSON.stringify(answer))
   })
   new Function(source)()
@@ -165,5 +181,51 @@ describe('approving by hand', () => {
     await click([other])
     expect(applied).toEqual([other])
     expect(sent[0]).toMatchObject({ mode: 'enter', automatic: false })
+  })
+})
+
+describe('booking a foursome ahead', () => {
+  it('books nothing unless it is switched on', async () => {
+    await alarm()
+    expect(actions()).toEqual(['plan', 'result'])
+    expect(bookedAt).toEqual([])
+  })
+
+  it('books at the first sync of the day, puts it on the calendar, then syncs', async () => {
+    local.book = true
+    await alarm()
+    expect(actions()).toEqual(['booking_days', 'booked', 'plan', 'result'])
+    expect(sent[0]).toMatchObject({ last_open: '2027-02-15' })
+    // 12:08 before 12:17, whatever order the portal lists them in.
+    expect(bookedAt).toHaveLength(1)
+    expect((bookedAt[0] as [string, unknown, { time: string }])[2].time).toBe('12:08')
+    expect(sent[1]).toMatchObject({ booked: [{ date: '2027-02-14', time: '12:08', confirmation: '999' }] })
+    expect(local.bookedDay).toBe('2026-12-06')
+  })
+
+  it('does not book again the same day', async () => {
+    local.book = true
+    await alarm()
+    vi.setSystemTime(START.getTime() + 3 * HOUR)
+    await alarm()
+    expect(actions().filter(a => a === 'booking_days')).toHaveLength(1)
+  })
+
+  it('tells of a date it could not book once, not every day', async () => {
+    local.book = true
+    days = [{ date: '2027-02-15', rule: { prefer: ['12:00'], from: '12:00', to: '12:05' } }]
+    await alarm()
+    expect(sent[1]).toMatchObject({ action: 'booked', booked: [], missed: [{ date: '2027-02-15' }] })
+    vi.setSystemTime(START.getTime() + 24 * HOUR)
+    sent = []
+    await alarm()
+    expect(actions()).toEqual(['booking_days', 'plan', 'result'])
+  })
+
+  it('never books on staging', async () => {
+    local = { ...local, book: true, app: 'https://app-dev.linkup.golf' }
+    await alarm()
+    expect(actions()).not.toContain('booking_days')
+    expect(bookedAt).toEqual([])
   })
 })

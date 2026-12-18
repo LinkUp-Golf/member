@@ -1,0 +1,108 @@
+import { describe, it, expect } from 'vitest'
+import {
+  daysToBook,
+  eventStep,
+  isDaylightTime,
+  MAX_DAYS_PER_RUN,
+  parsePortalTime,
+  pickTeeTime,
+  WINTER_RULE,
+  type DayEvent,
+} from '@/lib/tee-sheet/booking'
+
+// Greg's daily Aviara foursome, booked ahead by the Chrome extension. The
+// dates and the time chosen are the parts that would cost him a round, or book
+// one he didn't want, if they went wrong.
+
+const TZ = 'America/Los_Angeles'
+const res = (...dates: string[]) => dates.map(date => ({ date }))
+
+describe('daysToBook', () => {
+  it('books every date after the latest reservation up to the last open date', () => {
+    const { days } = daysToBook({ reservations: res('2027-02-10', '2027-02-12'), lastOpen: '2027-02-15', today: '2026-12-17', timezone: TZ })
+    expect(days.map(d => d.date)).toEqual(['2027-02-13', '2027-02-14', '2027-02-15'])
+    expect(days[0]?.rule).toEqual(WINTER_RULE)
+  })
+
+  it('leaves a gap before the latest reservation alone', () => {
+    const { days } = daysToBook({ reservations: res('2027-02-10', '2027-02-13'), lastOpen: '2027-02-15', today: '2026-12-17', timezone: TZ })
+    expect(days.map(d => d.date)).toEqual(['2027-02-14', '2027-02-15'])
+  })
+
+  it('books nothing once caught up', () => {
+    expect(daysToBook({ reservations: res('2027-02-15'), lastOpen: '2027-02-15', today: '2026-12-17', timezone: TZ }).days).toEqual([])
+  })
+
+  it('books nothing with no reservation to start from', () => {
+    expect(daysToBook({ reservations: [], lastOpen: '2027-02-15', today: '2026-12-17', timezone: TZ }).days).toEqual([])
+  })
+
+  it('never books today or before', () => {
+    const { days } = daysToBook({ reservations: res('2026-12-01'), lastOpen: '2026-12-20', today: '2026-12-17', timezone: TZ })
+    expect(days[0]?.date).toBe('2026-12-18')
+  })
+
+  it('stops at the backstop', () => {
+    const { days } = daysToBook({ reservations: res('2027-01-01'), lastOpen: '2027-02-15', today: '2026-12-17', timezone: TZ })
+    expect(days).toHaveLength(MAX_DAYS_PER_RUN)
+  })
+
+  it('skips summer dates until summer times are set, and says so', () => {
+    const { days, skipped } = daysToBook({ reservations: res('2027-03-12'), lastOpen: '2027-03-15', today: '2027-01-14', timezone: TZ })
+    expect(days.map(d => d.date)).toEqual(['2027-03-13'])
+    expect(skipped.map(s => s.date)).toEqual(['2027-03-14', '2027-03-15'])
+  })
+})
+
+describe('isDaylightTime', () => {
+  it('knows when the clocks go forward in 2027', () => {
+    expect(isDaylightTime('2027-03-13', TZ)).toBe(false)
+    expect(isDaylightTime('2027-03-14', TZ)).toBe(true)
+    expect(isDaylightTime('2027-11-07', TZ)).toBe(false)
+  })
+})
+
+describe('pickTeeTime', () => {
+  const t = (time: string, players = 4) => ({ time, players })
+  it('takes 12:08 first, then 12:00, then 12:17', () => {
+    expect(pickTeeTime([t('12:00'), t('12:08'), t('12:17')], WINTER_RULE)).toBe('12:08')
+    expect(pickTeeTime([t('12:17'), t('12:00')], WINTER_RULE)).toBe('12:00')
+    expect(pickTeeTime([t('12:25'), t('12:17')], WINTER_RULE)).toBe('12:17')
+  })
+  it('then the earliest from 12:00 to 12:35', () => {
+    expect(pickTeeTime([t('12:42'), t('12:34'), t('12:25')], WINTER_RULE)).toBe('12:25')
+  })
+  it('skips the day with nothing in range (Feb 15, 2027)', () => {
+    expect(pickTeeTime([t('10:17'), t('13:08')], WINTER_RULE)).toBeNull()
+  })
+  it('needs four places free', () => {
+    expect(pickTeeTime([t('12:08', 3), t('12:17')], WINTER_RULE)).toBe('12:17')
+  })
+})
+
+describe('parsePortalTime', () => {
+  it('reads the club’s tee time', () => {
+    expect(parsePortalTime('2027-02-13T12:08:00')).toEqual({ date: '2027-02-13', time: '12:08' })
+    expect(parsePortalTime('12:08 PM')).toBeNull()
+  })
+})
+
+describe('eventStep', () => {
+  const booked = { date: '2027-02-13', time: '12:08', confirmation: '684515999' }
+  const ev = (over: Partial<DayEvent> = {}): DayEvent => ({ id: 'e1', tee_time: '12:08:00', actual_tee_time: null, confirmed_with_course: false, ...over })
+
+  it('creates an event on an empty day', () => {
+    expect(eventStep(booked, [])).toEqual({ kind: 'create' })
+  })
+  it('confirms the day’s one event, at the time booked', () => {
+    expect(eventStep(booked, [ev()])).toEqual({ kind: 'confirm', eventId: 'e1', actualTeeTime: null })
+    expect(eventStep({ ...booked, time: '12:17' }, [ev()])).toEqual({ kind: 'confirm', eventId: 'e1', actualTeeTime: '12:17' })
+  })
+  it('leaves an event already confirmed at that time', () => {
+    expect(eventStep(booked, [ev({ confirmed_with_course: true })])).toEqual({ kind: 'already', eventId: 'e1' })
+  })
+  it('leaves several events to Greg unless one is at that time', () => {
+    expect(eventStep(booked, [ev({ tee_time: '12:00:00' }), ev({ id: 'e2', tee_time: '12:25:00' })]).kind).toBe('leave')
+    expect(eventStep(booked, [ev({ tee_time: '12:00:00' }), ev({ id: 'e2' })])).toEqual({ kind: 'confirm', eventId: 'e2', actualTeeTime: null })
+  })
+})
