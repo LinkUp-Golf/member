@@ -168,6 +168,20 @@ function pickTeeTime(times, rule) {
   return [...open].filter(t => t >= rule.from && t <= rule.to).sort()[0] || null
 }
 
+// Why no time would do, in words, with the nearest open times when the rule
+// is a single time (summer's 1:30), so Greg can see what Aviara has instead.
+function missedReason(times, rule) {
+  if (rule.from !== rule.to) return 'nothing free for a foursome from ' + twelve(rule.from) + ' to ' + twelve(rule.to)
+  const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const near = times
+    .filter(t => t.players >= 4)
+    .map(t => t.time)
+    .sort((x, y) => Math.abs(mins(x) - mins(rule.from)) - Math.abs(mins(y) - mins(rule.from)))
+    .slice(0, 2)
+    .sort()
+  return twelve(rule.from) + ' not free for a foursome' + (near.length ? ' (nearest open: ' + near.map(twelve).join(', ') + ')' : '')
+}
+
 async function bookingDue(s, force) {
   return s.app === APPS[0] && (force || (s.book && s.bookedDay !== todayAtClub()))
 }
@@ -201,7 +215,7 @@ async function bookAhead(s, run, reservations) {
       const found = need(await run('teeTimes', day.date))
       const pick = pickTeeTime(found.times, day.rule)
       if (!pick) {
-        missed.push({ date: day.date, reason: 'nothing free for a foursome from ' + twelve(day.rule.from) + ' to ' + twelve(day.rule.to) })
+        missed.push({ date: day.date, reason: missedReason(found.times, day.rule) })
         continue
       }
       const r = await run('book', day.date, found, found.times.find(t => t.time === pick), setup)

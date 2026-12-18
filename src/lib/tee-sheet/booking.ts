@@ -13,8 +13,8 @@
 // - 12:08, else 12:00, else 12:17, else any tee time from 12:00 to 12:35 with
 //   four places free, else that date is skipped (and tried again next time, as
 //   long as it's still after his latest reservation);
-// - after the clocks go forward, around 1:30 PM instead: not set yet, so
-//   summer dates are skipped and reported until it is.
+// - after the clocks go forward (Mar 14, 2027), 1:30 PM and nothing else
+//   (Greg, 2026-12-17); a date without 1:30 free is skipped.
 
 import type { SheetReservation } from './plan'
 
@@ -28,8 +28,8 @@ export interface BookingRule {
 
 /** Standard time (winter). */
 export const WINTER_RULE: BookingRule = { prefer: ['12:08', '12:00', '12:17'], from: '12:00', to: '12:35' }
-/** Daylight time (summer): Greg's 1:30 PM, alternatives not yet decided. Null = don't book. */
-export const SUMMER_RULE: BookingRule | null = null
+/** Daylight time (summer): 1:30 PM only. Null would mean summer dates aren't booked. */
+export const SUMMER_RULE: BookingRule | null = { prefer: ['13:30'], from: '13:30', to: '13:30' }
 
 /** The most dates one run may book: a backstop, not a rule (a normal day is one). */
 export const MAX_DAYS_PER_RUN = 10

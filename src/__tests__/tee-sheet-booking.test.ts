@@ -7,6 +7,8 @@ import {
   parsePortalTime,
   pickTeeTime,
   reservationsToCatchUp,
+  SUMMER_RULE,
+  type BookingRule,
   WINTER_RULE,
   type DayEvent,
 } from '@/lib/tee-sheet/booking'
@@ -48,10 +50,10 @@ describe('daysToBook', () => {
     expect(days).toHaveLength(MAX_DAYS_PER_RUN)
   })
 
-  it('skips summer dates until summer times are set, and says so', () => {
+  it('books 1:30 PM from March 14, 2027, when the clocks go forward', () => {
     const { days, skipped } = daysToBook({ reservations: res('2027-03-12'), lastOpen: '2027-03-15', today: '2027-01-14', timezone: TZ })
-    expect(days.map(d => d.date)).toEqual(['2027-03-13'])
-    expect(skipped.map(s => s.date)).toEqual(['2027-03-14', '2027-03-15'])
+    expect(days.map(d => [d.date, d.rule.prefer])).toEqual([['2027-03-13', ['12:08', '12:00', '12:17']], ['2027-03-14', ['13:30']], ['2027-03-15', ['13:30']]])
+    expect(skipped).toEqual([])
   })
 })
 
@@ -75,6 +77,10 @@ describe('pickTeeTime', () => {
   })
   it('skips the day with nothing in range (Feb 15, 2027)', () => {
     expect(pickTeeTime([t('10:17'), t('13:08')], WINTER_RULE)).toBeNull()
+  })
+  it('takes only 1:30 PM in summer', () => {
+    expect(pickTeeTime([t('13:25'), t('13:30'), t('13:34')], SUMMER_RULE as BookingRule)).toBe('13:30')
+    expect(pickTeeTime([t('13:25'), t('13:34')], SUMMER_RULE as BookingRule)).toBeNull()
   })
   it('needs four places free', () => {
     expect(pickTeeTime([t('12:08', 3), t('12:17')], WINTER_RULE)).toBe('12:17')
