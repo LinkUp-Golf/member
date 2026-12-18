@@ -229,3 +229,13 @@ describe('booking a foursome ahead', () => {
     expect(bookedAt).toEqual([])
   })
 })
+
+describe('booking a summer date', () => {
+  it('names the nearest open times when 1:30 PM is not free', async () => {
+    local.book = true
+    days = [{ date: '2027-03-14', rule: { prefer: ['13:30'], from: '13:30', to: '13:30' } }]
+    await alarm()
+    expect(bookedAt).toEqual([])
+    expect(sent[1]).toMatchObject({ action: 'booked', missed: [{ date: '2027-03-14', reason: '1:30 PM not free for a foursome (nearest open: 12:08 PM, 12:17 PM)' }] })
+  })
+})
