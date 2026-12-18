@@ -239,3 +239,18 @@ describe('booking a summer date', () => {
     expect(sent[1]).toMatchObject({ action: 'booked', missed: [{ date: '2027-03-14', reason: '1:30 PM not free for a foursome (nearest open: 12:08 PM, 12:17 PM)' }] })
   })
 })
+
+describe('booking a group day', () => {
+  it('books the tee times in a row it can, as a group, and says how many are missing', async () => {
+    local.book = true
+    days = [{ date: '2027-02-19', rule: { prefer: ['12:08'], from: '12:00', to: '12:35' }, group: { foursomes: 4, firstFrom: '12:00', firstTo: '12:08', held: [] } }]
+    await alarm()
+    const calls = bookedAt as [string, unknown, { time: string }, unknown, boolean][]
+    expect(calls.map(c => [c[2].time, c[4]])).toEqual([['12:08', true], ['12:17', true]])
+    expect(sent[1]).toMatchObject({
+      action: 'booked',
+      booked: [{ date: '2027-02-19', time: '12:08' }, { date: '2027-02-19', time: '12:17' }],
+      missed: [{ date: '2027-02-19', reason: 'group day: 2 of 4 foursomes in a row (12:08 PM, 12:17 PM); no more free next to them yet' }],
+    })
+  })
+})

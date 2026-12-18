@@ -182,6 +182,78 @@ function missedReason(times, rule) {
   return twelve(rule.from) + ' not free for a foursome' + (near.length ? ' (nearest open: ' + near.map(twelve).join(', ') + ')' : '')
 }
 
+// The same choice as pickGroupTimes in the app's booking.ts, which is tested:
+// four tee times in a row (each within 10 minutes of the last), the first in
+// the window, holding every one Greg already holds that date.
+const NEXT_TEE_TIME_MINUTES = 10
+const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+function pickGroupTimes(times, group) {
+  const held = new Set(group.held)
+  const usable = [...new Set([...times.filter(t => t.players >= 4).map(t => t.time), ...held])].sort()
+  const score = b => [b.length, b.filter(t => held.has(t)).length, -mins(b[0])]
+  const better = (a, b) => {
+    const [x, y] = [score(a), score(b)]
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i]
+    return false
+  }
+  let best = null
+  usable.forEach((first, i) => {
+    if (first < group.firstFrom || first > group.firstTo) return
+    const block = [first]
+    for (let j = i + 1; j < usable.length && block.length < group.foursomes; j++) {
+      if (mins(usable[j]) - mins(block[block.length - 1]) > NEXT_TEE_TIME_MINUTES) break
+      block.push(usable[j])
+    }
+    if ([...held].some(t => !block.includes(t))) return
+    if (!best || better(block, best)) best = block
+  })
+  if (!best) return null
+  const add = best.filter(t => !held.has(t))
+  return add.length ? { block: best, add } : null
+}
+
+function groupMissedReason(group) {
+  const window = group.firstFrom === '12:00' && group.firstTo === '12:08'
+    ? '12:00 or 12:08'
+    : 'from ' + twelve(group.firstFrom) + ' to ' + twelve(group.firstTo)
+  if (group.held.length) return 'group day: no free tee times next to your ' + group.held.map(twelve).join(', ') + ' (' + group.held.length + ' of ' + group.foursomes + ' foursomes held)'
+  return 'group day: no tee time free for a foursome starting ' + window
+}
+
+// A group day: books the block's tee times one at a time, searching again
+// before each so the portal's answers are fresh. Returns whether to stop.
+async function bookGroup(run, day, setup, booked, missed) {
+  const g = day.group
+  let found = need(await run('teeTimes', day.date))
+  const pick = pickGroupTimes(found.times, g)
+  if (!pick) {
+    missed.push({ date: day.date, reason: groupMissedReason(g) })
+    return false
+  }
+  let got = g.held.length
+  for (const [n, time] of pick.add.entries()) {
+    await alive('Booking ' + day.date + ', ' + twelve(time) + '…')
+    if (n > 0) found = need(await run('teeTimes', day.date))
+    const t = found.times.find(x => x.time === time && x.players >= 4)
+    if (!t) {
+      missed.push({ date: day.date, reason: 'group day: ' + twelve(time) + ' was taken while booking' })
+      break
+    }
+    const r = await run('book', day.date, found, t, setup, true)
+    if (r.ok) {
+      booked.push({ date: day.date, time, confirmation: r.confirmation })
+      got++
+    } else missed.push({ date: day.date, reason: r.error })
+    if (r.stop) return true
+    if (!r.ok) break
+    await pause(PAUSE_MS)
+  }
+  if (got < g.foursomes && got === g.held.length + pick.add.length) {
+    missed.push({ date: day.date, reason: 'group day: ' + got + ' of ' + g.foursomes + ' foursomes in a row (' + pick.block.map(twelve).join(', ') + '); no more free next to them yet' })
+  }
+  return false
+}
+
 async function bookingDue(s, force) {
   return s.app === APPS[0] && (force || (s.book && s.bookedDay !== todayAtClub()))
 }
@@ -212,6 +284,11 @@ async function bookAhead(s, run, reservations) {
     let stopped = false
     for (const day of plan.days || []) {
       await alive('Booking ' + day.date + '…')
+      if (day.group) {
+        if (await bookGroup(run, day, setup, booked, missed)) { stopped = true; break }
+        await pause(PAUSE_MS)
+        continue
+      }
       const found = need(await run('teeTimes', day.date))
       const pick = pickTeeTime(found.times, day.rule)
       if (!pick) {

@@ -1,5 +1,5 @@
 // The app's side of the daily booking (rules: ./booking.ts). Server-only
-// (service role). Which dates to book, and, once the extension has booked
+// (service role). Greg's group days (Admin → Tee Sheet). Which dates to book, and, once the extension has booked
 // them, an event on the calendar for each: the day's event confirmed with the
 // course at the time booked, or a new one. Greg is emailed what happened.
 
@@ -12,9 +12,29 @@ import { eventChanges, isMaterialChange, type EventRow } from '@/lib/events/rule
 import { logger } from '@/lib/logger'
 import { loadSheetVenue, type SheetVenue } from './load'
 import { venueNow, type SheetReservation } from './plan'
-import { daysToBook, eventStep, reservationsToCatchUp, type BookedTeeTime, type BookingDay, type SkippedDay } from './booking'
+import { daysToBook, eventStep, parseGroupDays, reservationsToCatchUp, type BookedTeeTime, type BookingDay, type SkippedDay } from './booking'
 
 type AdminClient = ReturnType<typeof createAdminClient>
+
+/** Greg's group days (four foursomes), edited on Admin → Tee Sheet. */
+export const GROUP_DAYS_KEY = 'tee_sheet_group_days'
+
+/** Unreadable throws: a group day must never be booked as a single foursome by mistake. */
+export async function loadGroupDays(admin: AdminClient): Promise<string[]> {
+  const { data, error } = await admin.from('app_settings').select('value').eq('key', GROUP_DAYS_KEY).maybeSingle()
+  if (error) throw new Error(error.message)
+  return parseGroupDays((data?.value as { dates?: unknown } | null)?.dates ?? []) ?? []
+}
+
+export async function saveGroupDays(admin: AdminClient, dates: readonly string[], memberId: string): Promise<void> {
+  const { error } = await admin.from('app_settings').upsert({
+    key: GROUP_DAYS_KEY,
+    value: { dates },
+    updated_at: new Date().toISOString(),
+    updated_by: memberId,
+  })
+  if (error) throw new Error(error.message)
+}
 
 async function venueOrThrow(admin: AdminClient): Promise<SheetVenue> {
   const venue = await loadSheetVenue(admin)
@@ -26,9 +46,10 @@ export function bookingDays(
   venue: SheetVenue,
   reservations: readonly SheetReservation[],
   lastOpen: string,
+  groupDays: readonly string[] = [],
   now: Date = new Date(),
 ): { days: BookingDay[]; skipped: SkippedDay[] } {
-  return daysToBook({ reservations, lastOpen, today: venueNow(now, venue.timezone).date, timezone: venue.timezone })
+  return daysToBook({ reservations, lastOpen, today: venueNow(now, venue.timezone).date, timezone: venue.timezone, groupDays })
 }
 
 /**
@@ -38,11 +59,12 @@ export function bookingDays(
  */
 export async function loadBookingDays(admin: AdminClient, reservations: readonly SheetReservation[], lastOpen: string) {
   const venue = await venueOrThrow(admin)
-  await catchUpCalendar(admin, venue, reservations)
-  return bookingDays(venue, reservations, lastOpen)
+  const groupDays = await loadGroupDays(admin)
+  await catchUpCalendar(admin, venue, reservations, groupDays)
+  return bookingDays(venue, reservations, lastOpen, groupDays)
 }
 
-async function catchUpCalendar(admin: AdminClient, venue: SheetVenue, reservations: readonly SheetReservation[]): Promise<void> {
+async function catchUpCalendar(admin: AdminClient, venue: SheetVenue, reservations: readonly SheetReservation[], groupDays: readonly string[]): Promise<void> {
   const { data, error } = await admin
     .from('events')
     .select('event_date')
@@ -56,9 +78,9 @@ async function catchUpCalendar(admin: AdminClient, venue: SheetVenue, reservatio
     logger.error('tee sheet booking: last event unreadable', { action: 'tee_sheet.catch_up', errorMessage: error.message })
     return
   }
-  const { add, unclear } = reservationsToCatchUp(reservations, (data?.event_date as string | undefined) ?? null, venueNow(new Date(), venue.timezone).date)
+  const { add, unclear } = reservationsToCatchUp(reservations, (data?.event_date as string | undefined) ?? null, venueNow(new Date(), venue.timezone).date, groupDays)
   const lines: string[] = []
-  for (const b of add) lines.push(await onCalendar(admin, venue, b, true))
+  for (const b of add) lines.push(await onCalendar(admin, venue, b, true, groupTimes(add, groupDays, b.date)))
   for (const date of unclear) lines.push(`${day(date)}: several reservations on Aviara's sheet and no event. Please add the events on Admin → Calendar.`)
   if (lines.length) void kept(notifyAdmins(NotificationTemplates.teeSheetEventsAddedForAdmins(add.length, lines)))
 }
@@ -86,8 +108,23 @@ async function usualPrice(admin: AdminClient, venueId: string): Promise<number |
   return data?.price === null || data?.price === undefined ? null : Number(data.price)
 }
 
+/**
+ * On a group date (listed, or with several of these bookings), the day's tee
+ * times among them; otherwise undefined.
+ */
+function groupTimes(booked: readonly BookedTeeTime[], groupDays: readonly string[], date: string): { times: string[] } | undefined {
+  const times = booked.filter(b => b.date === date).map(b => b.time)
+  return groupDays.includes(date) || times.length > 1 ? { times } : undefined
+}
+
 /** Puts one booking on the calendar; a line for Greg's email. Never throws. */
-async function onCalendar(admin: AdminClient, venue: SheetVenue, booked: BookedTeeTime, onSheetAlready = false): Promise<string> {
+async function onCalendar(
+  admin: AdminClient,
+  venue: SheetVenue,
+  booked: BookedTeeTime,
+  onSheetAlready = false,
+  group?: { times: string[] },
+): Promise<string> {
   const head = `${at(booked)}: ${onSheetAlready ? 'on Aviara’s sheet' : 'booked'} (confirmation ${booked.confirmation})`
   try {
     const { data: events, error } = await admin
@@ -98,7 +135,7 @@ async function onCalendar(admin: AdminClient, venue: SheetVenue, booked: BookedT
       .eq('status', 'scheduled')
     if (error) throw new Error(error.message)
     const rows = (events ?? []) as EventRow[]
-    const step = eventStep(booked, rows)
+    const step = eventStep(booked, rows, group)
     const now = new Date().toISOString()
 
     if (step.kind === 'already') return `${head}; already on the calendar.`
@@ -154,8 +191,10 @@ export async function recordBookings(
   missed: readonly MissedDay[],
 ): Promise<string[]> {
   const venue = await venueOrThrow(admin)
+  // Unreadable: a date with several bookings is still a group date.
+  const groupDays = await loadGroupDays(admin).catch(() => [] as string[])
   const lines: string[] = []
-  for (const b of booked) lines.push(await onCalendar(admin, venue, b))
+  for (const b of booked) lines.push(await onCalendar(admin, venue, b, false, groupTimes(booked, groupDays, b.date)))
   for (const m of missed) lines.push(`${day(m.date)}: not booked: ${m.reason}.`)
   if (lines.length) void kept(notifyAdmins(NotificationTemplates.teeTimesBookedForAdmins(booked.length, lines)))
   return lines

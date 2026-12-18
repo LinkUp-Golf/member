@@ -3,6 +3,7 @@
 // Admin → Tee Sheet: the syncs of a synced venue's own tee sheet (Aviara's)
 // with the calendar. What the last one changed, what needs somebody, and
 // connecting the Chrome extension that runs them. src/lib/tee-sheet.
+// Also Greg's group days: dates the extension books four foursomes in a row.
 
 import { useCallback, useEffect, useState } from 'react'
 import { AdminPageHeader, AdminButton, AdminCard, Badge } from '@/components/admin/AdminUI'
@@ -36,6 +37,74 @@ function when(x: { date: string; time: string }): string {
   return `${day}, ${formatTeeTime(x.time).toUpperCase()}`
 }
 
+function longDay(date: string): string {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+// Saved as soon as a date is added or removed.
+function GroupDays({ dates, onSaved }: { dates: string[]; onSaved: (dates: string[]) => void }) {
+  const [adding, setAdding] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const today = new Date().toLocaleDateString('en-CA') // the computer's own date, YYYY-MM-DD
+
+  async function save(next: string[]) {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/tee-sheet', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ group_days: next }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.error ?? 'Could not save that')
+      onSaved(json.group_days)
+      setAdding('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save that')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AdminCard title="Group days (4 foursomes)">
+      <p className="text-sm text-gray-600">
+        On these dates the extension books four foursomes at tee times in a row, as soon as Aviara opens the date (60 days ahead): starting at
+        12:00 or 12:08 in winter, between 1:00 and 2:00 PM from March 14. Your daily foursome is one of the four. If four in a row aren’t free,
+        it books as many in a row as it can, emails you, and adds the rest next to them when they come free.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          aria-label="Group day to add"
+          value={adding}
+          min={today}
+          onChange={e => setAdding(e.target.value)}
+          className="rounded-xl border border-gray-200 px-3 py-2 text-sm"
+        />
+        <AdminButton label="Add date" disabled={busy || !adding || dates.includes(adding)} onClick={() => void save([...dates, adding])} />
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+      {dates.length === 0 ? (
+        <p className="mt-3 text-sm text-gray-500">No group days yet.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-gray-50">
+          {dates.map(d => (
+            <li key={d} className={`flex items-center gap-3 py-2 text-sm ${d < today ? 'text-gray-400' : 'text-gray-800'}`}>
+              <span className="flex-1">{longDay(d)}{d < today ? ' (past)' : ''}</span>
+              <button type="button" disabled={busy} className="text-xs text-red-600 underline disabled:opacity-50" onClick={() => void save(dates.filter(x => x !== d))}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </AdminCard>
+  )
+}
+
 function Lines({ items }: { items: { key: string; when: string; text: string; note?: string }[] }) {
   return (
     <ul className="divide-y divide-gray-50">
@@ -53,7 +122,7 @@ function Lines({ items }: { items: { key: string; when: string; text: string; no
 }
 
 export default function AdminTeeSheetPage() {
-  const [data, setData] = useState<{ venue: string | null; connected: boolean; syncs: Sync[] } | null>(null)
+  const [data, setData] = useState<{ venue: string | null; connected: boolean; syncs: Sync[]; group_days: string[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -138,6 +207,8 @@ export default function AdminTeeSheetPage() {
               </>
             )}
           </AdminCard>
+
+          <GroupDays dates={data.group_days} onSaved={dates => setData(d => (d ? { ...d, group_days: dates } : d))} />
 
           <AdminCard title="Recent syncs">
             {data.syncs.length === 0 && <p className="text-sm text-gray-500">None yet.</p>}

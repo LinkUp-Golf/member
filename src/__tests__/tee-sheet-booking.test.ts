@@ -4,6 +4,10 @@ import {
   eventStep,
   isDaylightTime,
   MAX_DAYS_PER_RUN,
+  parseGroupDays,
+  pickGroupTimes,
+  SUMMER_GROUP,
+  WINTER_GROUP,
   parsePortalTime,
   pickTeeTime,
   reservationsToCatchUp,
@@ -130,5 +134,93 @@ describe('reservationsToCatchUp', () => {
   })
   it('never adds a past date, and adds from today with no events at all', () => {
     expect(reservationsToCatchUp([r('2026-12-16'), r('2026-12-17')], null, '2026-12-17').add.map(x => x.date)).toEqual(['2026-12-17'])
+  })
+})
+
+// Greg's group days (2026-12-18): four foursomes at consecutive tee times,
+// about twice a month, the first at 12:00 or 12:08 in winter, 1–2 PM in summer.
+describe('group days', () => {
+  const winter = { ...WINTER_GROUP, held: [] as string[] }
+  const free = (...times: string[]) => times.map(time => ({ time, players: 4 }))
+
+  it('reads Greg’s list: real dates, once each, in order', () => {
+    expect(parseGroupDays(['2027-03-05', '2027-02-19', '2027-03-05'])).toEqual(['2027-02-19', '2027-03-05'])
+    expect(parseGroupDays(['2027-02-30'])).toBeNull()
+    expect(parseGroupDays('2027-02-19')).toBeNull()
+    expect(parseGroupDays([])).toEqual([])
+  })
+
+  it('books a listed date as a group, not a single foursome, once it opens', () => {
+    const { days } = daysToBook({ reservations: res('2027-02-17'), lastOpen: '2027-02-19', today: '2026-12-21', timezone: TZ, groupDays: ['2027-02-19', '2027-03-05'] })
+    expect(days.map(d => [d.date, d.group?.foursomes ?? 1])).toEqual([['2027-02-19', 4], ['2027-02-18', 1]])
+    expect(days[0]?.group).toMatchObject({ firstFrom: '12:00', firstTo: '12:08', held: [] })
+  })
+
+  it('tops up a group date that holds fewer than four, even before the latest reservation', () => {
+    const reservations = [{ date: '2027-02-19', time: '12:00' }, { date: '2027-02-19', time: '12:08' }, { date: '2027-02-20', time: '12:08' }]
+    const { days } = daysToBook({ reservations, lastOpen: '2027-02-20', today: '2026-12-22', timezone: TZ, groupDays: ['2027-02-19'] })
+    expect(days).toHaveLength(1)
+    expect(days[0]?.group?.held).toEqual(['12:00', '12:08'])
+  })
+
+  it('leaves a group date that already holds four, and one that has passed', () => {
+    const four = ['12:00', '12:08', '12:17', '12:25'].map(time => ({ date: '2027-02-19', time }))
+    expect(daysToBook({ reservations: four, lastOpen: '2027-02-19', today: '2026-12-21', timezone: TZ, groupDays: ['2027-02-19'] }).days).toEqual([])
+    expect(daysToBook({ reservations: res('2027-02-19'), lastOpen: '2027-02-19', today: '2027-02-19', timezone: TZ, groupDays: ['2027-02-19'] }).days).toEqual([])
+  })
+
+  it('uses summer’s 1–2 PM window from March 14', () => {
+    const { days } = daysToBook({ reservations: res('2027-03-18'), lastOpen: '2027-03-19', today: '2027-01-18', timezone: TZ, groupDays: ['2027-03-19'] })
+    expect(days[0]?.group).toMatchObject(SUMMER_GROUP)
+  })
+
+  it('picks four in a row starting at 12:00 or 12:08', () => {
+    expect(pickGroupTimes(free('11:51', '12:00', '12:08', '12:17', '12:25', '12:34'), winter)).toEqual({ block: ['12:00', '12:08', '12:17', '12:25'], add: ['12:00', '12:08', '12:17', '12:25'] })
+    // 12:00 taken: start at 12:08.
+    expect(pickGroupTimes(free('11:51', '12:08', '12:17', '12:25', '12:34'), winter)?.block).toEqual(['12:08', '12:17', '12:25', '12:34'])
+  })
+
+  it('never starts before 12:00 or after 12:08 in winter', () => {
+    expect(pickGroupTimes(free('11:43', '11:51', '12:17', '12:25', '12:34', '12:42'), winter)).toBeNull()
+  })
+
+  it('a taken tee time breaks the row: books as many in a row as are free', () => {
+    // 12:17 is taken, so 12:00–12:08 is two in a row; 12:25 on isn't reachable from 12:00 or 12:08.
+    expect(pickGroupTimes(free('12:00', '12:08', '12:25', '12:34', '12:42'), winter)?.block).toEqual(['12:00', '12:08'])
+  })
+
+  it('only whole foursomes count', () => {
+    expect(pickGroupTimes([...free('12:00', '12:08', '12:25'), { time: '12:17', players: 2 }], winter)?.block).toEqual(['12:00', '12:08'])
+  })
+
+  it('keeps the tee times Greg holds in the block and adds next to them', () => {
+    const held = { ...WINTER_GROUP, held: ['12:00', '12:08'] }
+    expect(pickGroupTimes(free('12:17', '12:25', '12:34'), held)).toEqual({ block: ['12:00', '12:08', '12:17', '12:25'], add: ['12:17', '12:25'] })
+    // Nothing free next to them: nothing to add.
+    expect(pickGroupTimes(free('12:42', '12:51'), held)).toBeNull()
+  })
+
+  it('in summer, starts anywhere from 1 to 2 PM', () => {
+    const summer = { ...SUMMER_GROUP, held: [] as string[] }
+    expect(pickGroupTimes(free('12:51', '13:42', '13:51', '13:59', '14:08', '14:17'), summer)?.block).toEqual(['13:42', '13:51', '13:59', '14:08'])
+  })
+
+  it('puts each tee time of a group day on its own event', () => {
+    const b = (time: string) => ({ date: '2027-02-19', time, confirmation: time.replace(':', '') })
+    const times = ['12:00', '12:08', '12:17', '12:25']
+    const ev = (id: string, tee: string, confirmed = false): DayEvent => ({ id, tee_time: `${tee}:00`, actual_tee_time: null, confirmed_with_course: confirmed })
+    expect(eventStep(b('12:00'), [], { times })).toEqual({ kind: 'create' })
+    // The day's own 12:08 event takes 12:08; another booking doesn't take it over.
+    expect(eventStep(b('12:08'), [ev('e1', '12:08')], { times })).toEqual({ kind: 'confirm', eventId: 'e1', actualTeeTime: null })
+    expect(eventStep(b('12:17'), [ev('e1', '12:08')], { times })).toEqual({ kind: 'create' })
+    // An unconfirmed event at a time that wasn't booked is used for one that was.
+    expect(eventStep(b('12:17'), [ev('e1', '12:08', true), ev('e2', '13:30')], { times })).toEqual({ kind: 'confirm', eventId: 'e2', actualTeeTime: '12:17' })
+  })
+
+  it('catches up every reservation of a group date', () => {
+    const r = (time: string) => ({ date: '2027-02-19', time, confirmation: time.replace(':', '') })
+    const { add, unclear } = reservationsToCatchUp([r('12:08'), r('12:00')], '2027-02-04', '2026-12-17', ['2027-02-19'])
+    expect(add.map(x => x.time)).toEqual(['12:00', '12:08'])
+    expect(unclear).toEqual([])
   })
 })
