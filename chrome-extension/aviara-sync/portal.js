@@ -216,7 +216,9 @@
   // Books one tee time found by teeTimes(). { ok, confirmation } or { ok: false,
   // error, stop? }: `stop` when it's not known whether it was booked, so
   // nothing more should be tried until the reservations are read again.
-  async function book(date, found, t, setup) {
+  // `group`: a group day, where Greg holds other tee times that day on
+  // purpose, so the portal's clash with them is expected.
+  async function book(date, found, t, setup, group) {
     const session = found.session
     const sponsor = String(t.sponsor)
     const clear = () => call('/api/cart/removeall', { SessionID: session })
@@ -255,7 +257,7 @@
 
     const conflicts = await call('/api/cart/checkteetimeconflicts', { ContactID: String(setup.contactId), CourseID: String(COURSE_ID), SponsorID: sponsor, TeeTime: want })
     if (!conflicts.ok) return abandon('The portal couldn’t check for clashes.')
-    if (conflicts.data && (conflicts.data.CaptainTeeTimeConflictsFound || conflicts.data.PartnerTeeTimeConflictsFound)) {
+    if (!group && conflicts.data && (conflicts.data.CaptainTeeTimeConflictsFound || conflicts.data.PartnerTeeTimeConflictsFound)) {
       return abandon('The portal says this clashes with another reservation of yours.')
     }
 
