@@ -563,6 +563,16 @@ export const NotificationTemplates = {
     cta: 'Open Admin → Calendar',
   }),
 
+  // Reservations on the club's sheet the calendar had no event for, added.
+  teeSheetEventsAddedForAdmins: (added: number, lines: string[]): PushPayload => ({
+    title: `${added} Aviara round${added === 1 ? '' : 's'} added to the calendar`,
+    body: lines.slice(0, 15).join(' '),
+    url: '/admin/calendar',
+    tag: 'tee-sheet-events-added',
+    subject: `Aviara: ${added} reservation${added === 1 ? '' : 's'} put on the LinkUp calendar`,
+    cta: 'Open Admin → Calendar',
+  }),
+
   teeSheetSyncFailed: (why: string): PushPayload => ({
     title: 'Tee sheet sync failed',
     body: `${why} Until it runs, sign-ups and cancellations aren't reaching the club's tee sheet.`,

@@ -56,6 +56,7 @@ describe('coverage of the template set', () => {
     NotificationTemplates.hostedEventMemberCancelled('Dana', 'Aviara', 'Sat'),
     NotificationTemplates.teeTimesBookedForAdmins(1, ['Sat, Feb 13, 12:08 PM: booked (684515999); event created.']),
     NotificationTemplates.teeTimesBookedForAdmins(0, ['Mon, Feb 15: nothing free from 12:00 to 12:35.']),
+    NotificationTemplates.teeSheetEventsAddedForAdmins(9, ['Fri, Feb 5, 12:08 PM: on Aviara’s sheet (confirmation 1); event created on the calendar.']),
   ]
 
   it('gives every template a button label', () => {

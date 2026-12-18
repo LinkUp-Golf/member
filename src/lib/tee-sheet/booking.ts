@@ -120,6 +120,33 @@ export function parsePortalTime(text: string): { date: string; time: string } | 
 }
 
 
+/**
+ * Reservations the calendar has fallen behind (Greg, 2026-12-17: Aviara held
+ * rounds to Feb 13 while the calendar stopped at Feb 4): those dated after the
+ * venue's last scheduled event, today or later, one per date. A date with two
+ * reservations is Greg's to put on the calendar himself (`unclear`), since
+ * which foursome is which can't be told.
+ */
+export function reservationsToCatchUp(
+  reservations: readonly Pick<SheetReservation, 'confirmation' | 'date' | 'time'>[],
+  lastEventDate: string | null,
+  today: string,
+): { add: BookedTeeTime[]; unclear: string[] } {
+  const byDate = new Map<string, Pick<SheetReservation, 'confirmation' | 'date' | 'time'>[]>()
+  for (const r of reservations) {
+    if (r.date < today || (lastEventDate && r.date <= lastEventDate)) continue
+    byDate.set(r.date, [...(byDate.get(r.date) ?? []), r])
+  }
+  const add: BookedTeeTime[] = []
+  const unclear: string[] = []
+  for (const [date, list] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+    const only = list.length === 1 ? list[0] : undefined
+    if (only) add.push({ date, time: only.time, confirmation: only.confirmation })
+    else unclear.push(date)
+  }
+  return { add, unclear }
+}
+
 // ---- Putting a booking on the calendar --------------------------------------
 
 export interface BookedTeeTime {

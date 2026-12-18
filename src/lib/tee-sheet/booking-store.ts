@@ -12,7 +12,7 @@ import { eventChanges, isMaterialChange, type EventRow } from '@/lib/events/rule
 import { logger } from '@/lib/logger'
 import { loadSheetVenue, type SheetVenue } from './load'
 import { venueNow, type SheetReservation } from './plan'
-import { daysToBook, eventStep, type BookedTeeTime, type BookingDay, type SkippedDay } from './booking'
+import { daysToBook, eventStep, reservationsToCatchUp, type BookedTeeTime, type BookingDay, type SkippedDay } from './booking'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -31,8 +31,36 @@ export function bookingDays(
   return daysToBook({ reservations, lastOpen, today: venueNow(now, venue.timezone).date, timezone: venue.timezone })
 }
 
+/**
+ * Which dates to book. First, the calendar is brought up to the club's sheet:
+ * every reservation after the venue's last event gets one (and Greg an email),
+ * so dates booked before the daily booking existed, or by hand, are on it too.
+ */
 export async function loadBookingDays(admin: AdminClient, reservations: readonly SheetReservation[], lastOpen: string) {
-  return bookingDays(await venueOrThrow(admin), reservations, lastOpen)
+  const venue = await venueOrThrow(admin)
+  await catchUpCalendar(admin, venue, reservations)
+  return bookingDays(venue, reservations, lastOpen)
+}
+
+async function catchUpCalendar(admin: AdminClient, venue: SheetVenue, reservations: readonly SheetReservation[]): Promise<void> {
+  const { data, error } = await admin
+    .from('events')
+    .select('event_date')
+    .eq('course_id', venue.id)
+    .eq('status', 'scheduled')
+    .order('event_date', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  // Unreadable is not "no events": nothing is added.
+  if (error) {
+    logger.error('tee sheet booking: last event unreadable', { action: 'tee_sheet.catch_up', errorMessage: error.message })
+    return
+  }
+  const { add, unclear } = reservationsToCatchUp(reservations, (data?.event_date as string | undefined) ?? null, venueNow(new Date(), venue.timezone).date)
+  const lines: string[] = []
+  for (const b of add) lines.push(await onCalendar(admin, venue, b, true))
+  for (const date of unclear) lines.push(`${day(date)}: several reservations on Aviara's sheet and no event. Please add the events on Admin → Calendar.`)
+  if (lines.length) void kept(notifyAdmins(NotificationTemplates.teeSheetEventsAddedForAdmins(add.length, lines)))
 }
 
 /** A date the extension tried and couldn't book, with its reason in words. */
@@ -59,8 +87,8 @@ async function usualPrice(admin: AdminClient, venueId: string): Promise<number |
 }
 
 /** Puts one booking on the calendar; a line for Greg's email. Never throws. */
-async function onCalendar(admin: AdminClient, venue: SheetVenue, booked: BookedTeeTime): Promise<string> {
-  const head = `${at(booked)}: booked (confirmation ${booked.confirmation})`
+async function onCalendar(admin: AdminClient, venue: SheetVenue, booked: BookedTeeTime, onSheetAlready = false): Promise<string> {
+  const head = `${at(booked)}: ${onSheetAlready ? 'on Aviara’s sheet' : 'booked'} (confirmation ${booked.confirmation})`
   try {
     const { data: events, error } = await admin
       .from('events')

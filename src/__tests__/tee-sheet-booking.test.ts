@@ -6,6 +6,7 @@ import {
   MAX_DAYS_PER_RUN,
   parsePortalTime,
   pickTeeTime,
+  reservationsToCatchUp,
   WINTER_RULE,
   type DayEvent,
 } from '@/lib/tee-sheet/booking'
@@ -104,5 +105,24 @@ describe('eventStep', () => {
   it('leaves several events to Greg unless one is at that time', () => {
     expect(eventStep(booked, [ev({ tee_time: '12:00:00' }), ev({ id: 'e2', tee_time: '12:25:00' })]).kind).toBe('leave')
     expect(eventStep(booked, [ev({ tee_time: '12:00:00' }), ev({ id: 'e2' })])).toEqual({ kind: 'confirm', eventId: 'e2', actualTeeTime: null })
+  })
+})
+
+describe('reservationsToCatchUp', () => {
+  const r = (date: string, time = '12:08', confirmation = date.replace(/-/g, '')) => ({ date, time, confirmation })
+  it('adds the reservations after the calendar’s last event (Feb 5–13, 2027)', () => {
+    const { add } = reservationsToCatchUp([r('2027-02-03'), r('2027-02-04'), r('2027-02-05', '12:17'), r('2027-02-13')], '2027-02-04', '2026-12-17')
+    expect(add).toEqual([
+      { date: '2027-02-05', time: '12:17', confirmation: '20270205' },
+      { date: '2027-02-13', time: '12:08', confirmation: '20270213' },
+    ])
+  })
+  it('leaves a date with two reservations to Greg', () => {
+    const { add, unclear } = reservationsToCatchUp([r('2027-02-06'), r('2027-02-06', '12:17', '2')], '2027-02-04', '2026-12-17')
+    expect(add).toEqual([])
+    expect(unclear).toEqual(['2027-02-06'])
+  })
+  it('never adds a past date, and adds from today with no events at all', () => {
+    expect(reservationsToCatchUp([r('2026-12-16'), r('2026-12-17')], null, '2026-12-17').add.map(x => x.date)).toEqual(['2026-12-17'])
   })
 })
