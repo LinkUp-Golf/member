@@ -552,6 +552,27 @@ export const NotificationTemplates = {
     }
   },
 
+  // The extension's daily booking at the synced club: what it booked, what it
+  // couldn't, and what happened on the calendar. One line each.
+  teeTimesBookedForAdmins: (booked: number, lines: string[]): PushPayload => ({
+    title: booked ? `Booked ${booked} Aviara tee time${booked === 1 ? '' : 's'}` : 'No Aviara tee time booked',
+    body: lines.slice(0, 15).join(' '),
+    url: '/admin/calendar',
+    tag: 'tee-times-booked',
+    subject: booked ? `Aviara: ${booked} new tee time${booked === 1 ? '' : 's'} booked ahead` : 'Aviara: no tee time could be booked ahead',
+    cta: 'Open Admin → Calendar',
+  }),
+
+  // Reservations on the club's sheet the calendar had no event for, added.
+  teeSheetEventsAddedForAdmins: (added: number, lines: string[]): PushPayload => ({
+    title: `${added} Aviara round${added === 1 ? '' : 's'} added to the calendar`,
+    body: lines.slice(0, 15).join(' '),
+    url: '/admin/calendar',
+    tag: 'tee-sheet-events-added',
+    subject: `Aviara: ${added} reservation${added === 1 ? '' : 's'} put on the LinkUp calendar`,
+    cta: 'Open Admin → Calendar',
+  }),
+
   teeSheetSyncFailed: (why: string): PushPayload => ({
     title: 'Tee sheet sync failed',
     body: `${why} Until it runs, sign-ups and cancellations aren't reaching the club's tee sheet.`,

@@ -157,9 +157,12 @@ describe('changing a name', () => {
     expect(await portal.apply(add, 1, TEE)).toMatchObject({ ok: false, stop: 'unreadable' })
   })
 
-  it('has no request in it that books, moves or cancels', () => {
-    expect([...source.matchAll(/'(\/api\/[^'?]+)/g)].map(m => m[1]).sort()).toEqual([
-      '/api/account/getreservationinfo', '/api/account/ordershistory', '/api/account/updatereservationinfo', '/api/login/login',
+  it('has no request in it that moves or cancels, and books only through the cart', () => {
+    expect([...new Set([...source.matchAll(/'(\/api\/[^'?]+)/g)].map(m => m[1]))].sort()).toEqual([
+      '/api/account/getreservationinfo', '/api/account/ordershistory', '/api/account/updatereservationinfo',
+      '/api/cart/add', '/api/cart/checkteetimeconflicts', '/api/cart/finish', '/api/cart/getallitems',
+      '/api/cart/holdreservation', '/api/cart/removeall',
+      '/api/login/login', '/api/search/init', '/api/search/reservation', '/api/search/search',
     ])
     // That last one is asked who is signed in, never sent anything.
     expect(source).not.toMatch(/login\/login',/)

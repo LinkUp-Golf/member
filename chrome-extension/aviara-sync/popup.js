@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id)
-const DEFAULTS = { code: '', app: 'https://app.linkup.golf', auto: false, keepSignedIn: false, last: null }
+const DEFAULTS = { code: '', app: 'https://app.linkup.golf', auto: false, keepSignedIn: false, book: false, last: null }
 const STAGING = 'https://app-dev.linkup.golf'
 
 const text = c =>
@@ -58,6 +58,28 @@ async function watch() {
 }
 setInterval(watch, 700)
 
+const day = date => new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+// What the daily booking did on this run.
+function showBooking(b) {
+  if (!b) return
+  const lines = [
+    ...b.booked.map(x => day(x.date) + ', ' + when({ date: x.date, time: x.time }).split(', ').pop() + ': booked (' + x.confirmation + ')'),
+    ...b.missed.map(x => day(x.date) + ': not booked, ' + x.reason),
+    ...(b.error ? ['Booking stopped: ' + b.error] : []),
+  ]
+  if (!lines.length) lines.push('Nothing to book: you hold every date up to the last one open.')
+  const h = document.createElement('h2')
+  h.textContent = 'Booking ahead'
+  const ul = document.createElement('ul')
+  for (const l of lines) {
+    const li = document.createElement('li')
+    li.textContent = l
+    ul.append(li)
+  }
+  $('lists').append(h, ul)
+}
+
 async function show() {
   const s = await chrome.storage.local.get(DEFAULTS)
   const staging = s.app === STAGING
@@ -65,6 +87,8 @@ async function show() {
   $('check').textContent = s.auto && !staging ? 'Sync now' : 'Check now'
   $('check').disabled = !s.code
   $('enter').hidden = true
+  $('bookNow').hidden = !s.code || staging
+  $('bookNow').disabled = !s.code
   const last = s.last
   if (!s.code) {
     $('status').className = ''
@@ -77,8 +101,10 @@ async function show() {
   if (last.error) {
     $('status').className = last.waiting ? '' : 'bad'
     $('status').textContent = at + ': ' + last.error
+    showBooking(last.booking)
     return
   }
+  showBooking(last.booking)
   const open = last.pending.length + last.problems.length
   $('status').className = open ? '' : 'good'
   $('status').textContent = at + ': ' + (open ? open + ' to look at.' : 'the tee sheet matches the calendar.')
@@ -93,14 +119,14 @@ async function show() {
 }
 
 function lockButtons(on) {
-  for (const b of document.querySelectorAll('#check, #enter, .one')) b.disabled = on
+  for (const b of document.querySelectorAll('#check, #enter, #bookNow, .one')) b.disabled = on
 }
 
-async function run(approved) {
+async function run(approved, book) {
   lockButtons(true)
   $('status').className = ''
   $('status').textContent = 'Looking for the Aviara tab…'
-  const answer = await chrome.runtime.sendMessage({ type: 'sync', approved })
+  const answer = await chrome.runtime.sendMessage({ type: 'sync', approved, book: book === true })
   lockButtons(false)
   await show()
   if (answer && answer.error) {
@@ -129,6 +155,9 @@ async function codeProblem(app, code) {
 }
 
 $('check').addEventListener('click', () => run(null))
+$('bookNow').addEventListener('click', () => {
+  if (confirm('Book a foursome on every open date after your latest Aviara reservation now?')) run(null, true)
+})
 $('enter').addEventListener('click', () => run(shown))
 $('save').addEventListener('click', async () => {
   await chrome.storage.local.set({
@@ -136,6 +165,7 @@ $('save').addEventListener('click', async () => {
     app: $('app').value,
     auto: $('auto').checked,
     keepSignedIn: $('keep').checked,
+    book: $('book').checked,
     last: null,
     okAt: 0,
   })
@@ -147,10 +177,67 @@ $('save').addEventListener('click', async () => {
   $('saved').textContent = ' ' + (problem || 'Saved. Connected to ' + new URL($('app').value).host + '.')
 })
 
+// ---- Record a booking ----------------------------------------------------------
+
+// Stop and copy is never locked: whatever the Aviara tab holds can be taken,
+// whether or not this window was open while it was recorded.
+let held = 0
+function recording(on, count = held) {
+  held = count
+  $('recStart').textContent = on || count ? 'Start over' : 'Start'
+  $('recStop').disabled = false
+  if (on || count) {
+    $('record').open = true
+    $('recStatus').className = ''
+    $('recStatus').textContent = (on ? 'Recording. ' : 'Stopped recording. ') + count + ' request' + (count === 1 ? '' : 's') + ' saved so far.' +
+      (on ? ' Book one tee time by hand in your Aviara tab, then click Stop and copy.' : ' Click Stop and copy to take them.')
+  }
+}
+
+async function refreshRecording() {
+  if (!$('recOut').hidden) return
+  const s = await chrome.runtime.sendMessage({ type: 'record-count' }).catch(() => null)
+  if (s) recording(s.recording, s.count)
+}
+setInterval(refreshRecording, 3000)
+
+$('recStart').addEventListener('click', async () => {
+  if (held && !confirm('Start over? This throws away the ' + held + ' requests already recorded.')) return
+  $('recOut').hidden = true
+  const answer = await chrome.runtime.sendMessage({ type: 'record-start' })
+  if (answer && answer.error) {
+    $('recStatus').className = 'bad'
+    $('recStatus').textContent = answer.error
+    return
+  }
+  recording(true, 0)
+})
+
+$('recStop').addEventListener('click', async () => {
+  const answer = await chrome.runtime.sendMessage({ type: 'record-stop' })
+  recording(false, 0)
+  const n = answer && answer.entries ? answer.entries.length : 0
+  const text = JSON.stringify(answer, null, 1)
+  $('recOut').value = text
+  $('recOut').hidden = false
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(text)
+    copied = true
+  } catch (e) {}
+  $('recStatus').className = n ? 'good' : 'bad'
+  $('recStatus').textContent = n
+    ? n + ' requests recorded' + (copied ? ' and copied. Paste them to Claude.' : '. Select the text below, copy it and paste it to Claude.')
+    : 'Nothing was recorded. Was the booking made in the Aviara tab while recording?'
+})
+
+refreshRecording()
+
 chrome.storage.local.get(DEFAULTS).then(s => {
   $('code').value = s.code
   $('app').value = s.app
   $('auto').checked = s.auto
   $('keep').checked = s.keepSignedIn
+  $('book').checked = s.book
   show()
 })
