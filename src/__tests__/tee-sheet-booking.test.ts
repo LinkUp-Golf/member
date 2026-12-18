@@ -224,3 +224,21 @@ describe('group days', () => {
     expect(unclear).toEqual([])
   })
 })
+
+// The clocks go back on Nov 7, 2027 (Greg, 2026-12-18): from then, winter's
+// rules again, for the daily foursome and for group days.
+describe('when the clocks go back (Nov 7, 2027)', () => {
+  it('Nov 6 is still summer; Nov 7 on is winter', () => {
+    expect(isDaylightTime('2027-11-06', TZ)).toBe(true)
+    expect(isDaylightTime('2027-11-07', TZ)).toBe(false)
+    expect(isDaylightTime('2027-11-12', TZ)).toBe(false)
+  })
+  it('books the daily foursome at 12:08 again', () => {
+    const { days } = daysToBook({ reservations: res('2027-11-06'), lastOpen: '2027-11-08', today: '2027-09-08', timezone: TZ })
+    expect(days.map(d => [d.date, d.rule.prefer[0]])).toEqual([['2027-11-07', '12:08'], ['2027-11-08', '12:08']])
+  })
+  it('starts a group day at 12:00 or 12:08 again', () => {
+    const { days } = daysToBook({ reservations: res('2027-11-11'), lastOpen: '2027-11-12', today: '2027-09-13', timezone: TZ, groupDays: ['2027-11-12'] })
+    expect(days[0]?.group).toMatchObject(WINTER_GROUP)
+  })
+})
