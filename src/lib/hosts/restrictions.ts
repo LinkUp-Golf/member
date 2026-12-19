@@ -14,12 +14,14 @@
 //   * They stay a member and see everything else. Nobody already signed up is
 //     removed: an event they're on stays visible to them.
 //   * Nobody is told. Admins see everything, and can still add anyone.
+//   * A host may also exclude whole industries and jobs (2026-12-19,
+//     ./exclusions), which restricts whoever matches, now or later.
 //   * When a member joins, every host is asked about them (the
 //     host-member-reviews cron); answering nothing leaves them unrestricted.
 
 export interface ViewerRestrictions {
   isAdmin: boolean
-  /** Hosts (member ids) who restricted this member. */
+  /** Hosts (member ids) who restricted this member, by name or by an exclusion they match. */
   restrictedBy: ReadonlySet<string>
   /** Events this member is on (any sign-up that isn't cancelled). */
   onEventIds: ReadonlySet<string>
@@ -59,6 +61,11 @@ const GENERIC_TITLE_WORDS = new Set([
 const words = (s: string) =>
   s.toLowerCase().split(/[^a-z0-9&-]+/).filter(w => w.length > 2 && !GENERIC_TITLE_WORDS.has(w))
 
+/** The words in a host's own title that say what they do: suggestions for the jobs to exclude. */
+export function suggestedExclusionWords(title: string): string[] {
+  return [...new Set(words(title))].filter(w => w !== 'private').slice(0, 4)
+}
+
 const norm = (s: string) => s.trim().toLowerCase()
 
 /**
@@ -85,4 +92,9 @@ export function reviewOrder<T extends ReviewPerson>(host: ReviewPerson, members:
 export function newMemberLine(p: Pick<ReviewPerson, 'name' | 'title' | 'company'>): string {
   const role = [p.title, p.company].map(s => s.trim()).filter(Boolean).join(', ')
   return role ? `${p.name} (${role})` : p.name
+}
+
+/** The same line for a member the host's exclusions already keep out. */
+export function excludedMemberLine(line: string): string {
+  return `${line}, already kept out by your exclusions`
 }

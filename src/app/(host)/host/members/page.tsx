@@ -1,17 +1,20 @@
 'use client'
 
-// Host → Members (Greg, 2026-12-05): the host decides, member by member, who
-// shouldn't see the events they host — usually competitors. Likely ones (same
-// industry, or a title in the same line of work) come first. A restricted
-// member isn't told, still sees every other event, and keeps any of this
-// host's events they're already on. The new-member email opens here with
+// Host → Members (Greg, 2026-12-05): who shouldn't see the events this host
+// runs, usually competitors. Two ways: industries and jobs to keep out
+// (ExclusionsCard, 2026-12-19), which cover whoever matches now or later, and
+// one person at a time below. The host's own choice about a person wins. A
+// member kept out isn't told, still sees every other event, and keeps any of
+// this host's events they're already on. The new-member email opens here with
 // ?review=<memberId>, which puts that member at the top.
-// Rules: src/lib/hosts/restrictions.ts; API: /api/host/restrictions.
+// Rules: src/lib/hosts/restrictions.ts, exclusions.ts; API: /api/host/restrictions.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminPageHeader } from '@/components/admin/AdminUI'
+import { ExclusionsCard } from '@/components/hosts/ExclusionsCard'
 import { ContentLoader } from '@/components/ui/Loading'
 import { errorMessage } from '@/lib/errors/error-message'
+import { exclusionReason, isKeptOut, NO_EXCLUSIONS, type HostChoice, type HostExclusions } from '@/lib/hosts/exclusions'
 
 interface Person {
   id: string
@@ -23,15 +26,24 @@ interface Person {
   avatar_url: string | null
   community: string | null
   likely: boolean
-  restricted: boolean
+  choice: HostChoice
 }
 
-type Filter = 'all' | 'likely' | 'restricted'
+type Filter = 'all' | 'likely' | 'out' | 'blank'
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'likely', label: 'Likely competitors' },
+  { id: 'out', label: 'Kept out' },
+  { id: 'blank', label: 'No job on file' },
+]
 
 const linkedinHref = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`)
 
 export default function HostMembersPage() {
   const [people, setPeople] = useState<Person[] | null>(null)
+  const [exclusions, setExclusions] = useState<HostExclusions>(NO_EXCLUSIONS)
+  const [suggested, setSuggested] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -45,8 +57,11 @@ export default function HostMembersPage() {
     try {
       const res = await fetch('/api/host/restrictions')
       const json = await res.json().catch(() => ({}))
-      if (res.ok) setPeople(json.members ?? [])
-      else setError(errorMessage(json, 'Could not load members.'))
+      if (res.ok) {
+        setPeople(json.members ?? [])
+        setExclusions(json.exclusions ?? NO_EXCLUSIONS)
+        setSuggested(json.suggested_words ?? [])
+      } else setError(errorMessage(json, 'Could not load members.'))
     } catch {
       setError('Could not load members.')
     }
@@ -54,16 +69,25 @@ export default function HostMembersPage() {
 
   useEffect(() => { void load() }, [load])
 
-  const toggle = async (p: Person) => {
-    setBusy(p.id)
+  const rows = useMemo(
+    () => (people ?? []).map(p => {
+      const reason = exclusionReason(exclusions, p)
+      return { ...p, reason, out: isKeptOut(p.choice, reason) }
+    }),
+    [people, exclusions],
+  )
+
+  const setOut = async (id: string, restricted: boolean) => {
+    setBusy(id)
+    setError(null)
     try {
       const res = await fetch('/api/host/restrictions', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ member_id: p.id, restricted: !p.restricted }),
+        body: JSON.stringify({ member_id: id, restricted }),
       })
       const json = await res.json().catch(() => ({}))
-      if (res.ok) setPeople(list => (list ?? []).map(x => (x.id === p.id ? { ...x, restricted: !p.restricted } : x)))
+      if (res.ok) setPeople(list => (list ?? []).map(x => (x.id === id ? { ...x, choice: json.choice ?? null } : x)))
       else setError(errorMessage(json, 'Could not save.'))
     } catch {
       setError('Could not save.')
@@ -72,16 +96,14 @@ export default function HostMembersPage() {
     }
   }
 
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = (people ?? []).filter(p =>
-      (filter === 'all' || (filter === 'likely' ? p.likely : p.restricted))
-      && (!q || [p.name, p.title, p.company, p.industry].some(s => s.toLowerCase().includes(q))))
-    // The member the email asked about goes first.
-    return review ? [...list.filter(p => p.id === review), ...list.filter(p => p.id !== review)] : list
-  }, [people, search, filter, review])
+  // "No job on file": nothing an exclusion could match, so the host has to judge.
+  const inFilter = (p: (typeof rows)[number], f: Filter) =>
+    f === 'all' || (f === 'likely' ? p.likely : f === 'out' ? p.out : !p.title && !p.company && !p.industry)
+  const q = search.trim().toLowerCase()
+  const found = rows.filter(p => inFilter(p, filter) && (!q || [p.name, p.title, p.company, p.industry].some(t => t.toLowerCase().includes(q))))
+  // The member the email asked about goes first.
+  const shown = review ? [...found.filter(p => p.id === review), ...found.filter(p => p.id !== review)] : found
 
-  const count = (f: Filter) => (people ?? []).filter(p => (f === 'all' ? true : f === 'likely' ? p.likely : p.restricted)).length
   const pill = (active: boolean) =>
     `px-3 py-1.5 text-xs font-medium rounded-full transition-colors ${active ? 'bg-green-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`
 
@@ -89,7 +111,7 @@ export default function HostMembersPage() {
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <AdminPageHeader
         title="Members"
-        description="Restrict anyone you’d rather not have at your events, such as competitors. They won’t see the events you host and aren’t told; they still see every other event. Nobody already signed up is removed."
+        description="Keep anyone you’d rather not play with, such as competitors, out of your events. They won’t see the events you host and aren’t told; they still see every other event. Nobody already signed up is removed."
       />
 
       {error && (
@@ -102,6 +124,10 @@ export default function HostMembersPage() {
         !error && <ContentLoader />
       ) : (
         <>
+          <ExclusionsCard saved={exclusions} suggested={suggested} people={people} onSaved={setExclusions} />
+
+          <h2 className="font-semibold text-gray-900">One person at a time</h2>
+          <p className="mb-3 mt-1 text-sm text-gray-500">Your choice about a person always wins over the jobs and industries above.</p>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <input
               type="search"
@@ -111,9 +137,11 @@ export default function HostMembersPage() {
               placeholder="Search name, title, company"
               className="min-w-[220px] flex-1 rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-green-700"
             />
-            <button type="button" className={pill(filter === 'all')} onClick={() => setFilter('all')}>All · {count('all')}</button>
-            <button type="button" className={pill(filter === 'likely')} onClick={() => setFilter('likely')}>Likely competitors · {count('likely')}</button>
-            <button type="button" className={pill(filter === 'restricted')} onClick={() => setFilter('restricted')}>Restricted · {count('restricted')}</button>
+            {FILTERS.map(f => (
+              <button key={f.id} type="button" aria-pressed={filter === f.id} className={pill(filter === f.id)} onClick={() => setFilter(f.id)}>
+                {f.label} · {rows.filter(p => inFilter(p, f.id)).length}
+              </button>
+            ))}
           </div>
 
           <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100 bg-white">
@@ -131,7 +159,15 @@ export default function HostMembersPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-gray-900">{p.name}</span>
-                    {p.likely && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">Likely competitor</span>}
+                    {p.out ? (
+                      <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                        Kept out{p.choice === null ? `: ${p.reason}` : ''}
+                      </span>
+                    ) : p.choice === 'allowed' ? (
+                      <span className="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-900">Allowed by you</span>
+                    ) : p.likely ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">Likely competitor</span>
+                    ) : null}
                     {p.community && <span className="text-[11px] text-gray-400">{p.community}</span>}
                   </div>
                   <p className="truncate text-sm text-gray-500">
@@ -146,14 +182,14 @@ export default function HostMembersPage() {
                 </div>
                 <button
                   type="button"
-                  disabled={busy === p.id}
-                  onClick={() => void toggle(p)}
-                  aria-pressed={p.restricted}
-                  className={`flex-shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
-                    p.restricted ? 'bg-red-600 text-white hover:bg-red-700' : 'border border-gray-200 text-gray-700 hover:border-red-300 hover:text-red-700'
+                  disabled={busy !== null}
+                  onClick={() => void setOut(p.id, !p.out)}
+                  aria-label={`${p.out ? 'Allow' : 'Keep out'} ${p.name}`}
+                  className={`min-h-[40px] flex-shrink-0 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors disabled:opacity-40 ${
+                    p.out ? 'hover:border-green-700 hover:text-green-900' : 'hover:border-red-300 hover:text-red-700'
                   }`}
                 >
-                  {p.restricted ? 'Restricted' : 'Restrict'}
+                  {p.out ? 'Allow' : 'Keep out'}
                 </button>
               </li>
             ))}

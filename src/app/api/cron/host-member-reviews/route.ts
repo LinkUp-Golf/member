@@ -11,6 +11,9 @@ export const dynamic = 'force-dynamic'
 // the directory (named, with a membership tag); everyone who was a member
 // before 20261206000002 is marked as already sent.
 //
+// A new member the host's excluded industries or jobs already match is marked
+// so in that host's copy (src/lib/hosts/exclusions.ts).
+//
 // Not sent to admins (Greg's events have no exclusivity) or to a host about
 // themselves. Each member is claimed in host_review_notices before anything is
 // sent, so a rerun never sends twice; a failed send isn't retried.
@@ -23,7 +26,9 @@ import { notifyMember } from '@/lib/notify'
 import { NotificationTemplates } from '@/lib/push'
 import { listedInDirectory } from '@/lib/members/directory'
 import { nameOrEmail } from '@/lib/utils'
-import { newMemberLine } from '@/lib/hosts/restrictions'
+import { excludedMemberLine, newMemberLine } from '@/lib/hosts/restrictions'
+import { exclusionReason, type HostExclusions } from '@/lib/hosts/exclusions'
+import { allExclusions } from '@/lib/hosts/restrictions-store'
 import { logger } from '@/lib/logger'
 
 const PAGE = 1000
@@ -71,16 +76,22 @@ export async function GET(request: NextRequest) {
     }
     if (claimed.length === 0) return NextResponse.json({ ok: true, members: 0, hosts: 0 })
 
-    const { data: profiles } = await admin.from('member_profiles').select('id, role_title, business_name').in('id', claimed.map(m => m.id))
+    const { data: profiles } = await admin.from('member_profiles').select('id, role_title, business_name, industry_category').in('id', claimed.map(m => m.id))
     const profileOf = new Map((profiles ?? []).map(p => [p.id as string, p]))
-    const people = claimed.map(m => ({
-      id: m.id,
-      line: newMemberLine({
-        name: nameOrEmail(`${m.first_name ?? ''} ${m.last_name ?? ''}`, m.email) || 'A new member',
-        title: (profileOf.get(m.id)?.role_title as string | null) ?? '',
-        company: (profileOf.get(m.id)?.business_name as string | null) ?? '',
-      }),
-    }))
+    const people = claimed.map(m => {
+      const p = profileOf.get(m.id)
+      const name = nameOrEmail(`${m.first_name ?? ''} ${m.last_name ?? ''}`, m.email) || 'A new member'
+      const title = (p?.role_title as string | null) ?? ''
+      const company = (p?.business_name as string | null) ?? ''
+      const industry = (p?.industry_category as string | null) ?? ''
+      return { id: m.id, title, company, industry, line: newMemberLine({ name, title, company }) }
+    })
+    // The members are claimed by now, so an unreadable table must not stop the
+    // email: it goes without the note.
+    const exclusionsByHost = await allExclusions(admin).catch(err => {
+      logger.error('host-member-reviews: exclusions could not be read', { action: 'cron.host_member_reviews', errorMessage: err instanceof Error ? err.message : String(err) })
+      return new Map<string, HostExclusions>()
+    })
 
     const { data: hosts, error: hostsError } = await admin
       .from('hosts')
@@ -95,7 +106,9 @@ export async function GET(request: NextRequest) {
     for (const hostId of hostIds) {
       const about = people.filter(p => p.id !== hostId)
       if (about.length === 0) continue
-      if (!dry) await notifyMember(hostId, NotificationTemplates.hostReviewOfNewMembers(about.map(p => p.line), about[0]!.id))
+      const exclusions = exclusionsByHost.get(hostId)
+      const lines = about.map(p => (exclusions && exclusionReason(exclusions, p) !== null ? excludedMemberLine(p.line) : p.line))
+      if (!dry) await notifyMember(hostId, NotificationTemplates.hostReviewOfNewMembers(lines, about[0]!.id))
       notified++
     }
 
