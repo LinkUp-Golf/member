@@ -2,14 +2,19 @@ export const dynamic = 'force-dynamic'
 
 // GET /api/host/restrictions
 //   → { members: [{ id, name, title, company, industry, linkedin, avatar_url,
-//       community, likely, restricted }] }
+//       community, likely, choice }], exclusions, suggested_words }
+//   choice is the host's own word on that person: restricted, allowed (let in
+//   although their exclusions match) or null.
 //   Every member (all communities: any member may join any region's events),
-//   likely competitors first, with whether this host restricted them.
+//   likely competitors first.
 // PUT /api/host/restrictions   { member_id, restricted: boolean }
 //   Restricts that member from this host's events, or lifts it. Nobody is
 //   told; a member already on one of the host's events keeps it.
+//   Returns the choice now on record.
+// PUT /api/host/restrictions   { exclusions: { industries, words } }
+//   Replaces the industries and jobs kept out of this host's events.
 //
-// Hosts only (withHostAuth). Rules: src/lib/hosts/restrictions.ts.
+// Hosts only (withHostAuth). Rules: src/lib/hosts/restrictions.ts and exclusions.ts.
 
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
@@ -19,8 +24,9 @@ import { validateUUID } from '@/lib/validation'
 import { listedInDirectory } from '@/lib/members/directory'
 import { communityFromTags } from '@/lib/ghl/profile-fields'
 import { nameOrEmail } from '@/lib/utils'
-import { reviewOrder, type ReviewPerson } from '@/lib/hosts/restrictions'
-import { restrictedByHost, setRestricted } from '@/lib/hosts/restrictions-store'
+import { reviewOrder, suggestedExclusionWords, type ReviewPerson } from '@/lib/hosts/restrictions'
+import { parseExclusions, type HostChoice } from '@/lib/hosts/exclusions'
+import { allowedByHost, exclusionsOfHost, restrictedByHost, saveExclusions, setRestricted } from '@/lib/hosts/restrictions-store'
 
 const PAGE = 1000
 
@@ -55,7 +61,12 @@ export const GET = withHostAuth(async (_req: NextRequest, ctx) => {
     }
     const { data: reading } = await admin.from('member_match_profiles').select('industry').eq('member_id', ctx.memberId).maybeSingle()
     const profileOf = new Map(profiles.map(p => [p.id, p]))
-    const restricted = await restrictedByHost(admin, ctx.memberId)
+    const [restricted, allowed, exclusions] = await Promise.all([
+      restrictedByHost(admin, ctx.memberId),
+      allowedByHost(admin, ctx.memberId),
+      exclusionsOfHost(admin, ctx.memberId),
+    ])
+    const choiceOf = (id: string): HostChoice => (restricted.has(id) ? 'restricted' : allowed.has(id) ? 'allowed' : null)
 
     const people = members.map(m => {
       const p = profileOf.get(m.id)
@@ -75,7 +86,9 @@ export const GET = withHostAuth(async (_req: NextRequest, ctx) => {
     if (!me.industry) me.industry = (reading?.industry as string | null) ?? ''
 
     return NextResponse.json({
-      members: reviewOrder(me, people).map(p => ({ ...p, restricted: restricted.has(p.id) })),
+      members: reviewOrder(me, people).map(p => ({ ...p, choice: choiceOf(p.id) })),
+      exclusions,
+      suggested_words: suggestedExclusionWords(me.title),
     })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not load members' }, { status: 500 })
@@ -83,7 +96,17 @@ export const GET = withHostAuth(async (_req: NextRequest, ctx) => {
 })
 
 export const PUT = withHostAuth(async (req: NextRequest, ctx) => {
-  const body = (await req.json().catch(() => ({}))) as { member_id?: unknown; restricted?: unknown }
+  const body = (await req.json().catch(() => ({}))) as { member_id?: unknown; restricted?: unknown; exclusions?: unknown }
+  if (body.exclusions !== undefined) {
+    const parsed = parseExclusions(body.exclusions)
+    if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
+    try {
+      await saveExclusions(createAdminClient(), ctx.memberId, parsed.value)
+    } catch (err) {
+      return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not save' }, { status: 500 })
+    }
+    return NextResponse.json({ exclusions: parsed.value })
+  }
   const memberId = typeof body.member_id === 'string' ? body.member_id : ''
   if (!validateUUID(memberId, 'member_id').valid || typeof body.restricted !== 'boolean') {
     return NextResponse.json({ error: 'Pick a member' }, { status: 400 })
@@ -93,9 +116,9 @@ export const PUT = withHostAuth(async (req: NextRequest, ctx) => {
   const { data: exists } = await admin.from('members').select('id').eq('id', memberId).maybeSingle()
   if (!exists) return NextResponse.json({ error: 'That member no longer exists' }, { status: 404 })
   try {
-    await setRestricted(admin, ctx.memberId, memberId, body.restricted)
+    const choice = await setRestricted(admin, ctx.memberId, memberId, body.restricted)
+    return NextResponse.json({ member_id: memberId, choice })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not save' }, { status: 500 })
   }
-  return NextResponse.json({ member_id: memberId, restricted: body.restricted })
 })

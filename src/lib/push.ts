@@ -798,7 +798,7 @@ export const NotificationTemplates = {
     const list = shown.join('; ') + (more > 0 ? `; and ${more} more` : '')
     return {
       title: lines.length === 1 ? 'New member' : `${lines.length} new members`,
-      body:  `New to LinkUp: ${list}. If any of them compete with you, you can restrict them from your events. They won't be told. Nothing changes if you leave them be.`,
+      body:  `New to LinkUp: ${list}. If any of them compete with you, you can keep them out of your events. They won't be told. Nothing changes if you leave them be.`,
       url:   `/host/members?review=${firstMemberId}`,
       tag:   `host-member-review-${firstMemberId}`,
       subject: lines.length === 1 ? `New LinkUp member: ${shown[0]}` : `${lines.length} new LinkUp members`,
