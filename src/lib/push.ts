@@ -661,6 +661,13 @@ export const NotificationTemplates = {
     cta: 'Find another round',
   }),
 
+  // Push only (no email): src/lib/events/announce.ts has the words and why.
+  eventsPosted: (words: { title: string; body: string }, eventId: string): PushPayload => ({
+    ...words,
+    url: '/calendar',
+    tag: `event-posted-${eventId}`,
+  }),
+
   eventConfirmed: (courseName: string, date: string, time: string, changes: string[]): PushPayload => ({
     title: 'Your round is confirmed',
     body: [

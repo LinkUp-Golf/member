@@ -16,6 +16,7 @@ export interface ManageVenue {
   community_id: string | null
   timezone: string | null
   max_players_per_day: number
+  tee_sheet_synced?: boolean | null
 }
 
 export interface PersonOption {
@@ -27,7 +28,7 @@ export interface PersonOption {
 export async function manageableVenues(admin: AdminClient, actor: Actor): Promise<ManageVenue[]> {
   const { data } = await admin
     .from('courses')
-    .select('id, name, community_id, timezone, max_players_per_day')
+    .select('id, name, community_id, timezone, max_players_per_day, tee_sheet_synced')
     .eq('approval_status', 'active')
     .order('name')
   const venues = (data ?? []).map(v => ({
