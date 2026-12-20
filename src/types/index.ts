@@ -103,6 +103,8 @@ export interface Community {
 export interface Course {
   id: string
   name: string
+  /** Null = shortened from the name (src/lib/venues/short-name.ts). */
+  short_name?: string | null
   slug: string
   logo_url: string
   city: string

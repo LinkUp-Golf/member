@@ -44,7 +44,7 @@ interface CalendarEvent {
   foursomes: number
   price: number | null
   notes: string | null
-  venue: { id: string; name: string; city: string | null; address: string | null; community_id?: string | null; club_rules?: string | null }
+  venue: { id: string; name: string; short_name?: string; city: string | null; address: string | null; community_id?: string | null; club_rules?: string | null }
   host_name: string | null
   slots_total: number
   slots_taken: number
@@ -159,7 +159,7 @@ export default function CalendarPage() {
       const list = (out[e.event_date] ??= [])
       let v = list.find(x => x.venueId === e.venue.id)
       if (!v) {
-        v = { venueId: e.venue.id, venueName: e.venue.name, bookedSpots: 0, totalSpots: 0, openSpots: 0, mine: false }
+        v = { venueId: e.venue.id, venueName: e.venue.name, shortName: e.venue.short_name || e.venue.name, bookedSpots: 0, totalSpots: 0, openSpots: 0, mine: false }
         list.push(v)
       }
       v.bookedSpots += e.slots_taken

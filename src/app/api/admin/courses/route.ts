@@ -20,6 +20,7 @@ import { activeCourseIds, postAnnouncementToCourses } from '@/lib/announcements/
 import type { AuthContext } from '@/lib/auth/types'
 import type { Course } from '@/types'
 import { parseClubRules } from '@/lib/venues/club-rules'
+import { parseShortName } from '@/lib/venues/short-name'
 
 function toSlug(name: string) { return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
 
@@ -96,6 +97,9 @@ export const POST = withAuth(
     const clubRules = parseClubRules(body.booking_rules)
     if (!clubRules.ok) return NextResponse.json({ error: clubRules.error }, { status: 400 })
 
+    const shortName = parseShortName(body.short_name)
+    if (!shortName.ok) return NextResponse.json({ error: shortName.error }, { status: 400 })
+
     // Omitted means the default (one), exactly as the column does.
     const maxNonMembers = body.max_non_member_guests === undefined
       ? DEFAULT_MAX_NON_MEMBER_GUESTS
@@ -135,6 +139,7 @@ export const POST = withAuth(
       .from('courses')
       .insert({
         name: body.name.trim(),
+        short_name: shortName.value,
         slug,
         logo_url: body.logo_url.trim(),
         city: body.city ?? '',
