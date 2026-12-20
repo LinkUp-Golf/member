@@ -20,7 +20,6 @@ interface VenueRow {
   timezone: string | null
   booking_window_days: number | null
   allow_non_member_guests: boolean | null
-  max_non_member_guests: number | null
   tee_sheet_synced: boolean | null
   community: { name: string; slug: string } | null
 }
@@ -55,7 +54,7 @@ export async function loadCalendarDigest(
   const eventIds = list.map(e => e.id)
   const [courses, regs] = await Promise.all([
     courseIds.length
-      ? admin.from('courses').select('id, name, city, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, tee_sheet_synced, community:communities!courses_community_id_fkey(name, slug)').in('id', courseIds)
+      ? admin.from('courses').select('id, name, city, timezone, booking_window_days, allow_non_member_guests, tee_sheet_synced, community:communities!courses_community_id_fkey(name, slug)').in('id', courseIds)
       : Promise.resolve({ data: [], error: null }),
     eventIds.length
       ? admin

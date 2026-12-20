@@ -1,12 +1,17 @@
 // Who may bring a guest to a calendar event (Greg, 2026-12-20). Pure, so it's
 // tested.
 //
-//   San Diego, Aviara (the tee-sheet-synced venue)  guests welcome at every event,
-//                                                  up to the venue's number per member
+//   San Diego, Aviara (the tee-sheet-synced venue)  guests welcome at every event
 //   San Diego, hosted venues, one foursome          no guests
-//   San Diego, hosted venues, 2+ foursomes          the venue's own setting, as before
+//   San Diego, hosted venues, 2+ foursomes          if the venue's switch is on
 //   Other communities, one foursome                 1 guest for the whole event
-//   Other communities, 2+ foursomes                 1 guest per member
+//   Other communities, 2+ foursomes                 guests welcome
+//
+// And everywhere, one non-member guest per member per calendar month (the
+// month of the round): members should bring people in as future members, not
+// fill rounds with their own colleagues. Visiting family, or friends at a
+// foursome that's only the member and the host, are the exceptions, and a
+// person decides those, so they go through the request below.
 //
 // Where guests are welcome, a member may ask for more than that. The extra
 // guest's slot is held, tentatively, until the event's host or an admin
@@ -15,11 +20,13 @@
 import { FOURSOME, type EventRow, type RegistrationRow } from './rules'
 
 const SAN_DIEGO = 'san-diego'
+/** Non-member guests a member may bring in a calendar month without asking. */
+export const GUESTS_PER_MONTH = 1
 /** The most guests one sign-up may name, requests included: a foursome less the member. */
 export const MAX_GUESTS_NAMED = FOURSOME - 1
 
 export interface GuestPolicy {
-  /** Guests a member may bring without asking. 0 = this event takes none at all. */
+  /** Guests a member may bring to this event without asking. 0 = it takes none at all. */
   perMember: number
   /** The most for the whole event without asking; null = no such limit. */
   perEvent: number | null
@@ -32,27 +39,32 @@ export interface GuestVenue {
   community: string | null
   /** courses.tee_sheet_synced: Aviara. */
   synced: boolean
-  /** courses.allow_non_member_guests and max_non_member_guests. */
+  /** courses.allow_non_member_guests. The number beside it is for the old booking screens. */
   allowsGuests: boolean
-  maxGuests: number
 }
 
 export function guestPolicy(event: Pick<EventRow, 'foursomes'>, venue: GuestVenue): GuestPolicy {
   const several = event.foursomes >= 2
-  if (venue.community && venue.community !== SAN_DIEGO) return { perMember: 1, perEvent: several ? null : 1 }
-  if (venue.synced) return { perMember: Math.max(1, venue.maxGuests), perEvent: null }
-  return several && venue.allowsGuests ? { perMember: venue.maxGuests, perEvent: null } : NO_GUESTS
+  if (venue.community && venue.community !== SAN_DIEGO) return { perMember: GUESTS_PER_MONTH, perEvent: several ? null : 1 }
+  return venue.synced || (several && venue.allowsGuests) ? { perMember: GUESTS_PER_MONTH, perEvent: null } : NO_GUESTS
 }
 
 type GuestReg = Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'guests_requested'>
 
-/** How many guests this member may still bring without asking. */
-export function guestsWithoutAsking(policy: GuestPolicy, registrations: readonly GuestReg[], memberId: string): number {
-  if (policy.perEvent === null) return policy.perMember
+/** The calendar month a round counts in: 'YYYY-MM'. */
+export const guestMonth = (eventDate: string): string => eventDate.slice(0, 7)
+
+/**
+ * How many guests this member may still bring without asking. `usedThisMonth`
+ * is their approved guests at other events in the same month.
+ */
+export function guestsWithoutAsking(policy: GuestPolicy, registrations: readonly GuestReg[], memberId: string, usedThisMonth: number): number {
+  const mine = Math.max(0, Math.min(policy.perMember, GUESTS_PER_MONTH - usedThisMonth))
+  if (policy.perEvent === null) return mine
   const others = registrations
     .filter(r => r.status === 'joined' && r.member_id !== memberId)
     .reduce((n, r) => n + Math.max(0, r.guests - (r.guests_requested ?? 0)), 0)
-  return Math.max(0, Math.min(policy.perMember, policy.perEvent - others))
+  return Math.max(0, Math.min(mine, policy.perEvent - others))
 }
 
 /** The most guests a sign-up may name here, requests included. */
@@ -61,8 +73,8 @@ export function mostGuests(policy: GuestPolicy): number {
 }
 
 /** How many of a member's guests have to be approved. */
-export function guestsToApprove(policy: GuestPolicy, registrations: readonly GuestReg[], memberId: string, guests: number): number {
-  return Math.max(0, guests - guestsWithoutAsking(policy, registrations, memberId))
+export function guestsToApprove(policy: GuestPolicy, registrations: readonly GuestReg[], memberId: string, guests: number, usedThisMonth: number): number {
+  return Math.max(0, guests - guestsWithoutAsking(policy, registrations, memberId, usedThisMonth))
 }
 
 interface NamedGuests { guest_names?: string[] | null; guests_requested?: number | null }
@@ -81,6 +93,6 @@ export function requestedGuests(r: NamedGuests): string[] {
 /** The rule in a few words, for the email concierge's calendar. */
 export function guestRule(policy: GuestPolicy): string {
   if (policy.perMember === 0) return 'none'
-  if (policy.perEvent !== null) return `${policy.perEvent} for the whole event`
-  return `welcome, ${policy.perMember} per member`
+  const month = 'one non-member guest per member per calendar month'
+  return policy.perEvent !== null ? `one for the whole event, and ${month}; more by request` : `welcome, ${month}; more by request`
 }

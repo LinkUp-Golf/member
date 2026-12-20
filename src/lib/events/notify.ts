@@ -209,10 +209,10 @@ export function noticeRequestAnswered(
 }
 
 /**
- * Guests past the event's number: the member is told they're tentative, and
+ * Guests past the limit: the member is told they're tentative, and
  * the event's host and the admins that there's an answer to give.
  */
-export function noticeGuestsRequested(admin: AdminClient, event: EventRow, registrationId: string): Promise<void> {
+export function noticeGuestsRequested(admin: AdminClient, event: EventRow, registrationId: string, note = ''): Promise<void> {
   return run('guests_requested', event.id, async () => {
     const [d, { data: reg }] = await Promise.all([
       describe(admin, event),
@@ -222,7 +222,7 @@ export function noticeGuestsRequested(admin: AdminClient, event: EventRow, regis
     if (!reg || !guests.length) return
     const name = (await memberNames(admin, [reg.member_id])).get(reg.member_id) ?? 'A member'
     const host = event.host_member_id
-    const ask = (forHost: boolean) => NotificationTemplates.eventGuestsToApprove(name, guests, d.venue, d.date, d.time, registrationId, forHost)
+    const ask = (forHost: boolean) => NotificationTemplates.eventGuestsToApprove(name, guests, d.venue, d.date, d.time, registrationId, forHost, note)
     await Promise.all([
       notifyMember(reg.member_id, NotificationTemplates.eventGuestsRequested(guests, d.venue, d.date, d.time)),
       notifyAdmins(ask(false)),

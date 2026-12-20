@@ -244,7 +244,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 
 | Route | Methods | What it does |
 | --- | --- | --- |
-| `/api/calendar/[id]/[action]` | POST | POST /api/calendar/[id]/join { guest_names?: string[] } — join, or waitlist when full POST /api/calendar/[id]/claim — a waitlisted member takes an open slot (first wins) POST /api/calendar/[id]/cancel — cancel my … |
+| `/api/calendar/[id]/[action]` | POST | POST /api/calendar/[id]/join { guest_names?: string[], guest_note?: string } — join, or waitlist when full POST /api/calendar/[id]/claim — a waitlisted member takes an open slot (first wins) POST … |
 | `/api/calendar/manage/[id]/members` | GET, POST, PATCH, DELETE | An admin's (or the event's manager's) own hand on who plays (Greg, 2026-11-29): putting a member onto an event, moving someone across from an old booking, swapping one member for another. GET … |
 | `/api/calendar/manage/[id]` | PATCH, DELETE | PATCH /api/calendar/manage/[id] — edit an event, or confirm it with the course (confirmed_with_course: true, with the actual tee time). A change members need to hear about (date, tee time, price, venue, host) stamps … |
 | `/api/calendar/manage/copy` | POST | POST /api/calendar/manage/copy { commit?: boolean } The switch-over's copy of every round ahead that isn't at a synced venue (Aviara comes from its CSV import instead), onto the community calendar. Admins only. Without … |
@@ -577,7 +577,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `src/lib/events/contact-list.ts` | The day-after contact list (Greg, 2026-12-02): the morning after a round on the community calendar, everyone who played gets one email with the name, title, organization, LinkedIn and email of everyone who played, in … |
 | `src/lib/events/day-email.ts` | Emailing everyone playing on a day (Greg, 2026-12-03): Admin → Calendar's "Email all players" on a date heading, for a rain delay, a course closure, a tee time change. The admin writes it (from a starting draft) and … |
 | `src/lib/events/day-players.ts` | Who is signed up on each day of the community calendar, as one list per venue-day however many foursomes it has. Pure, so it's tested. A day can be one event with several foursomes or several events at separate tee … |
-| `src/lib/events/guests.ts` | Who may bring a guest to a calendar event (Greg, 2026-12-20). Pure, so it's tested. San Diego, Aviara (the tee-sheet-synced venue) guests welcome at every event, up to the venue's number per member San Diego, hosted … |
+| `src/lib/events/guests.ts` | Who may bring a guest to a calendar event (Greg, 2026-12-20). Pure, so it's tested. San Diego, Aviara (the tee-sheet-synced venue) guests welcome at every event San Diego, hosted venues, one foursome no guests San … |
 | `src/lib/events/host-counts.ts` | A Host's calendar events in numbers, for their dashboard. Pure, so it's tested. |
 | `src/lib/events/import.ts` | Importing Aviara's confirmed tee times from a CSV (Greg, 2026-11-28), and moving existing bookings onto them. Pure, so it's tested. Greg books at Aviara through their portal, exports the table as CSV and uploads it on … |
 | `src/lib/events/input.ts` | What the event forms send, checked before anything is written. Pure, so it's tested. Used by the event management routes (src/app/api/calendar/manage). |
