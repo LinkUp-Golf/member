@@ -54,6 +54,8 @@ interface CalendarEvent {
   /** The most guests a member may name here; past guests_free they need approval. */
   max_guests: number
   guests_free: number
+  /** They already have a guest at another round that month. */
+  guest_used_this_month: boolean
   mine: null | {
     registration_id: string
     status: 'joined' | 'waitlisted'
@@ -381,7 +383,7 @@ export default function CalendarPage() {
       </div>
 
       {joining && (
-        <JoinDialog event={joining} busy={busy === joining.id} onClose={() => setJoining(null)} onJoin={names => void act(joining, 'join', { guest_names: names })} />
+        <JoinDialog event={joining} busy={busy === joining.id} onClose={() => setJoining(null)} onJoin={(names, note) => void act(joining, 'join', { guest_names: names, guest_note: note })} />
       )}
     </AppShell>
   )
@@ -483,8 +485,9 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
 }
 
 function JoinDialog({ event: e, busy, onClose, onJoin }: {
-  event: CalendarEvent; busy: boolean; onClose: () => void; onJoin: (guestNames: string[]) => void
+  event: CalendarEvent; busy: boolean; onClose: () => void; onJoin: (guestNames: string[], guestNote: string) => void
 }) {
+  const [guestNote, setGuestNote] = useState('')
   const [guests, setGuests] = useState<string[]>([])
   const full = e.join.ok && e.join.status === 'waitlisted'
   const canAddGuest = guests.length < e.max_guests
@@ -541,11 +544,24 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
             )}
             {toApprove > 0 && (
               <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
-                {e.guests_free === 0
+                {e.guests_free === 0 && !e.guest_used_this_month
                   ? 'This event already has its guest.'
-                  : `You can bring ${e.guests_free} guest${e.guests_free === 1 ? '' : 's'} without asking.`}{' '}
+                  : 'Each member can bring one non-member guest a month.'}{' '}
                 {guests.length === 1 ? 'Yours is' : toApprove === 1 ? 'The last one is' : `The last ${toApprove} are`} tentative until the host or LinkUp approves. You’ll be told either way.
               </p>
+            )}
+            {toApprove > 0 && (
+              <label className="mt-2 block text-sm" style={{ color: 'var(--color-green-900)' }}>
+                Who are you bringing? Tell us if it’s visiting family.
+                <input
+                  className={`${input} mt-1`}
+                  style={{ borderColor: 'rgba(0,38,105,0.1)' }}
+                  maxLength={200}
+                  placeholder="For example: my brother, visiting from Denver"
+                  value={guestNote}
+                  onChange={ev => setGuestNote(ev.target.value)}
+                />
+              </label>
             )}
           </div>
         )}
@@ -555,7 +571,7 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
           <button
             type="button"
             disabled={busy || guests.some(g => !g.trim())}
-            onClick={() => onJoin(guests.map(g => g.trim()))}
+            onClick={() => onJoin(guests.map(g => g.trim()), toApprove > 0 ? guestNote : '')}
             className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             {busy ? 'Joining…' : full ? 'Join the waitlist' : e.late_request ? 'Request this slot' : 'Join'}

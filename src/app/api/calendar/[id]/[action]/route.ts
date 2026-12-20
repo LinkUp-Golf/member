@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic'
 
-// POST /api/calendar/[id]/join    { guest_names?: string[] } — join, or waitlist when full
+// POST /api/calendar/[id]/join    { guest_names?: string[], guest_note?: string } — join, or waitlist when full
 // POST /api/calendar/[id]/claim   — a waitlisted member takes an open slot (first wins)
 // POST /api/calendar/[id]/cancel  — cancel my sign-up; returns the terms it was on
 //
@@ -44,7 +44,7 @@ function parts(req: NextRequest): { id: string; action: string } {
   return { id: segs.at(-2) ?? '', action: segs.at(-1) ?? '' }
 }
 
-async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, eventId: string, reg: RegistrationRow) {
+async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, eventId: string, reg: RegistrationRow, guestNote = '') {
   const loaded = await loadEventForJoin(admin, eventId)
   if (!loaded) {
     logger.error('events: sign-up notices not sent, event could not be read', {
@@ -53,7 +53,7 @@ async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, event
     })
     return
   }
-  if (reg.guests_requested) void noticeGuestsRequested(admin, loaded.event, reg.id)
+  if (reg.guests_requested) void noticeGuestsRequested(admin, loaded.event, reg.id, guestNote)
   if (reg.awaiting_confirmation) {
     void noticeLateRequest(admin, loaded.event, reg.member_id)
     void noticeRosterChanged(admin, loaded.event, reg.id, 'pending')
@@ -115,15 +115,17 @@ async function handle(
   }
 
   if (action === 'join') {
-    const body = (await req.json().catch(() => ({}))) as { guest_names?: unknown }
+    const body = (await req.json().catch(() => ({}))) as { guest_names?: unknown; guest_note?: unknown }
     const guestNames = Array.isArray(body.guest_names)
       ? body.guest_names.filter((n): n is string => typeof n === 'string').map(n => n.slice(0, 80))
       : []
+    // Who the extra guest is, in the member's words: passed on with the request, not stored.
+    const guestNote = typeof body.guest_note === 'string' ? body.guest_note.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
     const result = await joinEvent(admin, { eventId: id, memberId: ctx.memberId, guestNames })
     if (!result.ok) return fail(result.error)
     // A slot (not a waitlist place) gets the tentative or confirmed notice,
     // or, under 72 hours out, the late-request notice (and the admins hear).
-    if (result.value.status === 'joined') await sendJoinNotice(admin, id, result.value)
+    if (result.value.status === 'joined') await sendJoinNotice(admin, id, result.value, guestNote)
     record({ ok: true, status: result.value.status === 'waitlisted' ? 'waitlisted' : 'joined', late: !!result.value.awaiting_confirmation })
     return NextResponse.json({ registration: result.value })
   }

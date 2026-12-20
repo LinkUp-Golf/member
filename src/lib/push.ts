@@ -605,7 +605,7 @@ export const NotificationTemplates = {
     cta: 'Open Admin → Tee Sheet',
   }),
 
-  // Guests past the number an event takes (src/lib/events/guests.ts): the slot
+  // Guests past the limit (src/lib/events/guests.ts): the slot
   // is held until the host or an admin answers.
   eventGuestsRequested: (guests: string[], courseName: string, date: string, time: string): PushPayload => ({
     title: `Your guest${guests.length === 1 ? ' is' : 's are'} tentative`,
@@ -616,9 +616,9 @@ export const NotificationTemplates = {
     cta: 'Open the calendar',
   }),
 
-  eventGuestsToApprove: (memberName: string, guests: string[], courseName: string, date: string, time: string, key: string, forHost: boolean): PushPayload => ({
+  eventGuestsToApprove: (memberName: string, guests: string[], courseName: string, date: string, time: string, key: string, forHost: boolean, note = ''): PushPayload => ({
     title: `Guest${guests.length === 1 ? '' : 's'} to approve`,
-    body: `${memberName} asked to bring ${listNames(guests)} to ${courseName} on ${date} at ${time}. That's more guests than the event allows, so it's tentative. Approve or decline it on ${forHost ? 'Host → My Events' : 'Admin → Calendar'}.`,
+    body: `${memberName} asked to bring ${listNames(guests)} to ${courseName} on ${date} at ${time}. That's past the guest limit, so it's tentative.${note ? ` They wrote: "${note}".` : ''} Approve or decline it on ${forHost ? 'Host → My Events' : 'Admin → Calendar'}.`,
     url: forHost ? '/host/events' : '/admin/calendar',
     tag: `event-guests-to-approve:${key}`,
     subject: `To approve: ${memberName}'s guest${guests.length === 1 ? '' : 's'}, ${courseName} ${date} at ${time}`,

@@ -7,9 +7,8 @@
 
 import type { createAdminClient } from '@/lib/supabase-server'
 import { todayAtVenue } from '@/lib/cancellation/policy'
-import { maxNonMemberGuests } from '@/lib/bookings/guest-policy'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
-import { approvedGuests, guestPolicy, guestsToApprove, mostGuests, requestedGuests, type GuestVenue } from './guests'
+import { approvedGuests, guestMonth, guestPolicy, guestsToApprove, mostGuests, requestedGuests, type GuestVenue } from './guests'
 import {
   JOIN_REFUSAL_MESSAGES,
   isLateRequest,
@@ -75,7 +74,7 @@ export async function loadEventForJoin(admin: AdminClient, eventId: string): Pro
   const [{ data: course }, { data: regs }] = await Promise.all([
     admin
       .from('courses')
-      .select('timezone, booking_window_days, max_non_member_guests, allow_non_member_guests, tee_sheet_synced, community:communities!courses_community_id_fkey(slug)')
+      .select('timezone, booking_window_days, allow_non_member_guests, tee_sheet_synced, community:communities!courses_community_id_fkey(slug)')
       .eq('id', event.course_id)
       .maybeSingle(),
     admin
@@ -100,15 +99,34 @@ export function guestVenue(course: {
   community?: unknown
   tee_sheet_synced?: boolean | null
   allow_non_member_guests?: boolean | null
-  max_non_member_guests?: number | null
 } | null | undefined): GuestVenue {
   const joined = course?.community as { slug?: string } | { slug?: string }[] | null | undefined
   return {
     community: (Array.isArray(joined) ? joined[0] : joined)?.slug ?? null,
     synced: course?.tee_sheet_synced === true,
     allowsGuests: course?.allow_non_member_guests === true,
-    maxGuests: maxNonMemberGuests(course ?? undefined),
   }
+}
+
+/**
+ * A member's approved guests at calendar events, by month of the round
+ * ('YYYY-MM'). Null when it couldn't be read.
+ */
+export async function guestsByMonth(admin: AdminClient, memberId: string, exceptEventId?: string): Promise<Map<string, number> | null> {
+  const { data, error } = await admin
+    .from('event_registrations')
+    .select('event_id, guests, guests_requested, event:events!inner(event_date, status)')
+    .eq('member_id', memberId)
+    .eq('status', 'joined')
+    .gt('guests', 0)
+  if (error) return null
+  const months = new Map<string, number>()
+  for (const r of (data ?? []) as unknown as { event_id: string; guests: number; guests_requested: number; event: { event_date: string; status: string } }[]) {
+    if (r.event_id === exceptEventId || r.event.status === 'cancelled') continue
+    const month = guestMonth(r.event.event_date)
+    months.set(month, (months.get(month) ?? 0) + Math.max(0, r.guests - r.guests_requested))
+  }
+  return months
 }
 
 /** Joins (or waitlists) a member. */
@@ -160,7 +178,7 @@ export async function claimEventSlot(
 
 /**
  * What a slot just taken still waits on: an admin, when it's a late request,
- * and the host or an admin, for guests past the event's number (./guests).
+ * and the host or an admin, for guests past the limit (./guests).
  *
  * A slot taken less than 72 hours out is a late request: held, but awaiting an
  * admin's confirm or decline (isLateRequest). A waitlist place isn't marked —
@@ -179,16 +197,22 @@ async function markPending(
   const policy = guestPolicy(loaded.event, loaded.venue)
   let registrations = loaded.registrations
   let readFailed = false
+  let usedThisMonth = 0
+  if (row.guests > 0) {
+    const months = await guestsByMonth(admin, memberId, row.event_id)
+    if (months) usedThisMonth = months.get(guestMonth(loaded.event.event_date)) ?? 0
+    else readFailed = true
+  }
   if (row.guests > 0 && policy.perEvent !== null) {
     // Read again now the slot is held, so two members joining together can't
     // both bring the event's one guest without asking.
     const { data, error } = await admin.from('event_registrations').select('member_id, guests, guests_requested, status').eq('event_id', row.event_id)
     registrations = (data ?? []) as RegistrationRow[]
-    readFailed = !!error
+    if (error) readFailed = true
   }
   const pending = {
     awaiting_confirmation: isLateRequest(loaded.event, loaded.venue.timezone, now),
-    guests_requested: guestsToApprove(policy, registrations, memberId, row.guests),
+    guests_requested: guestsToApprove(policy, registrations, memberId, row.guests, usedThisMonth),
   }
   if (!readFailed && !pending.awaiting_confirmation && pending.guests_requested === 0) return { ok: true, value: { ...row, ...pending } }
   const { error } = readFailed

@@ -27,8 +27,8 @@ import {
   type EventRow,
   type RegistrationRow,
 } from '@/lib/events/rules'
-import { guestPolicy, guestsWithoutAsking, mostGuests } from '@/lib/events/guests'
-import { guestVenue } from '@/lib/events/join'
+import { guestMonth, guestPolicy, guestsWithoutAsking, mostGuests } from '@/lib/events/guests'
+import { guestsByMonth, guestVenue } from '@/lib/events/join'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import { shortVenueName } from '@/lib/venues/short-name'
 import { visibleEvents } from '@/lib/hosts/restrictions'
@@ -62,12 +62,16 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const eventIds = list.map(e => e.id)
   const [{ data: courses }, { data: regs }] = await Promise.all([
     courseIds.length
-      ? admin.from('courses').select('id, name, short_name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, tee_sheet_synced, community_id, booking_rules, community:communities!courses_community_id_fkey(slug)').in('id', courseIds)
+      ? admin.from('courses').select('id, name, short_name, city, address, timezone, booking_window_days, allow_non_member_guests, tee_sheet_synced, community_id, booking_rules, community:communities!courses_community_id_fkey(slug)').in('id', courseIds)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     eventIds.length
       ? admin.from('event_registrations').select('id, event_id, member_id, guests, guests_requested, status, joined_at, awaiting_confirmation').in('event_id', eventIds).neq('status', 'cancelled')
       : Promise.resolve({ data: [] as RegistrationRow[] }),
   ])
+
+  // This member's guests by month, for the one-a-month limit. Unreadable shows
+  // the guest as free; joining reads it again and refuses if it still can't.
+  const myGuests = await guestsByMonth(admin, ctx.memberId)
 
   const courseById = new Map((courses ?? []).map(c => [c.id as string, c]))
   const regsByEvent = new Map<string, RegistrationRow[]>()
@@ -125,7 +129,8 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         // max_guests is the most a member may name; past guests_free, the host
         // or an admin has to approve them (src/lib/events/guests.ts).
         max_guests: maxGuests,
-        guests_free: guestsWithoutAsking(guests, eventRegs, ctx.memberId),
+        guests_free: guestsWithoutAsking(guests, eventRegs, ctx.memberId, myGuests?.get(guestMonth(e.event_date)) ?? 0),
+        guest_used_this_month: (myGuests?.get(guestMonth(e.event_date)) ?? 0) > 0,
         mine: mine
           ? {
               registration_id: mine.id,
