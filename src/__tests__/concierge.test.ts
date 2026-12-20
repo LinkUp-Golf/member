@@ -158,6 +158,11 @@ describe('eventLine', () => {
     expect(line).toContain('Sam Sailors (request awaiting confirmation)')
     expect(line).toContain('opens for joining on Thursday, January 28, 2027')
   })
+  it('says which guests the event takes, and its community', () => {
+    const line = eventLine(event({ community: 'San Diego', guestRule: 'welcome, 2 per member' }), [], names)
+    expect(line).toContain('San Diego community')
+    expect(line).toContain('guests: welcome, 2 per member')
+  })
   it('a multi-foursome event says so', () => {
     expect(eventLine(event({ foursomes: 2 }), [], names)).toContain('2 foursomes · confirmed with the course · $120 per player · 7 of 8 slots open')
   })

@@ -75,7 +75,7 @@ export async function buildPlan(
     registrations.push(...must<AppRegistration>(
       await admin
         .from('event_registrations')
-        .select('event_id, member_id, guests, guest_names, status, awaiting_confirmation')
+        .select('event_id, member_id, guests, guest_names, guests_requested, status, awaiting_confirmation')
         .in('event_id', ids)
         .order('joined_at'),
       'sign-ups',

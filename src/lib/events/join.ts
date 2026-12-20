@@ -9,6 +9,7 @@ import type { createAdminClient } from '@/lib/supabase-server'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { maxNonMemberGuests } from '@/lib/bookings/guest-policy'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
+import { approvedGuests, guestPolicy, guestsToApprove, mostGuests, requestedGuests, type GuestVenue } from './guests'
 import {
   JOIN_REFUSAL_MESSAGES,
   isLateRequest,
@@ -27,6 +28,7 @@ export type EventActionError =
   | 'slot_taken'
   | 'not_joined'
   | 'not_awaiting'
+  | 'no_guest_request'
   | 'after_trial'
   | 'failed'
 
@@ -37,6 +39,7 @@ export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
   slot_taken: 'Someone else took that slot first.',
   not_joined: 'You’re not signed up for this event.',
   not_awaiting: 'That request has already been answered.',
+  no_guest_request: 'That request has already been answered.',
   after_trial: 'This event is after your free month ends. Become a member to join it.',
   failed: 'Something went wrong. Please try again.',
 }
@@ -58,7 +61,7 @@ export function errorFromSql(message: string | undefined): EventActionError {
 interface LoadedEvent {
   event: EventRow
   registrations: RegistrationRow[]
-  venue: { timezone: string; booking_window_days: number; max_non_member_guests: number; allow_non_member_guests: boolean }
+  venue: GuestVenue & { timezone: string; booking_window_days: number }
 }
 
 export async function loadEventForJoin(admin: AdminClient, eventId: string): Promise<LoadedEvent | null> {
@@ -72,12 +75,12 @@ export async function loadEventForJoin(admin: AdminClient, eventId: string): Pro
   const [{ data: course }, { data: regs }] = await Promise.all([
     admin
       .from('courses')
-      .select('timezone, booking_window_days, max_non_member_guests, allow_non_member_guests')
+      .select('timezone, booking_window_days, max_non_member_guests, allow_non_member_guests, tee_sheet_synced, community:communities!courses_community_id_fkey(slug)')
       .eq('id', event.course_id)
       .maybeSingle(),
     admin
       .from('event_registrations')
-      .select('id, event_id, member_id, guests, status, joined_at, awaiting_confirmation')
+      .select('id, event_id, member_id, guests, guests_requested, status, joined_at, awaiting_confirmation')
       .eq('event_id', eventId),
   ])
 
@@ -87,9 +90,24 @@ export async function loadEventForJoin(admin: AdminClient, eventId: string): Pro
     venue: {
       timezone: course?.timezone || AVIARA_TIMEZONE,
       booking_window_days: course?.booking_window_days ?? 60,
-      allow_non_member_guests: !!course?.allow_non_member_guests,
-      max_non_member_guests: maxNonMemberGuests(course ?? undefined),
+      ...guestVenue(course),
     },
+  }
+}
+
+/** A course row as the guest rules read it. An unreadable one takes no guests. */
+export function guestVenue(course: {
+  community?: unknown
+  tee_sheet_synced?: boolean | null
+  allow_non_member_guests?: boolean | null
+  max_non_member_guests?: number | null
+} | null | undefined): GuestVenue {
+  const joined = course?.community as { slug?: string } | { slug?: string }[] | null | undefined
+  return {
+    community: (Array.isArray(joined) ? joined[0] : joined)?.slug ?? null,
+    synced: course?.tee_sheet_synced === true,
+    allowsGuests: course?.allow_non_member_guests === true,
+    maxGuests: maxNonMemberGuests(course ?? undefined),
   }
 }
 
@@ -109,8 +127,7 @@ export async function joinEvent(
     guests: guestNames.length,
     today: todayAtVenue(loaded.venue.timezone, input.now),
     bookingWindowDays: loaded.venue.booking_window_days,
-    // A venue that takes no non-member guests takes none at an event either.
-    maxGuests: loaded.venue.allow_non_member_guests ? loaded.venue.max_non_member_guests : 0,
+    maxGuests: mostGuests(guestPolicy(loaded.event, loaded.venue)),
     timezone: loaded.venue.timezone,
     now: input.now ?? new Date(),
   })
@@ -123,7 +140,7 @@ export async function joinEvent(
     p_guest_names: guestNames,
   })
   if (error) return { ok: false, error: errorFromSql(error.message) }
-  return markIfLate(admin, data as RegistrationRow, loaded, input.memberId, input.now)
+  return markPending(admin, data as RegistrationRow, loaded, input.memberId, input.now)
 }
 
 /** A waitlisted member takes an open slot; first to claim wins. */
@@ -138,31 +155,50 @@ export async function claimEventSlot(
     p_member_id: input.memberId,
   })
   if (error) return { ok: false, error: errorFromSql(error.message) }
-  return markIfLate(admin, data as RegistrationRow, loaded, input.memberId, input.now)
+  return markPending(admin, data as RegistrationRow, loaded, input.memberId, input.now)
 }
 
 /**
+ * What a slot just taken still waits on: an admin, when it's a late request,
+ * and the host or an admin, for guests past the event's number (./guests).
+ *
  * A slot taken less than 72 hours out is a late request: held, but awaiting an
  * admin's confirm or decline (isLateRequest). A waitlist place isn't marked —
  * it becomes a request only if they claim a slot. If the mark can't be written
  * the slot is given back rather than left looking like an ordinary sign-up.
  */
-async function markIfLate(
+async function markPending(
   admin: AdminClient,
   row: RegistrationRow,
   loaded: LoadedEvent,
   memberId: string,
   now?: Date,
 ): Promise<EventActionResult<RegistrationRow>> {
-  if (row.status !== 'joined' || !isLateRequest(loaded.event, loaded.venue.timezone, now)) {
-    return { ok: true, value: { ...row, awaiting_confirmation: false } }
+  if (row.status !== 'joined') return { ok: true, value: { ...row, awaiting_confirmation: false, guests_requested: 0 } }
+
+  const policy = guestPolicy(loaded.event, loaded.venue)
+  let registrations = loaded.registrations
+  let readFailed = false
+  if (row.guests > 0 && policy.perEvent !== null) {
+    // Read again now the slot is held, so two members joining together can't
+    // both bring the event's one guest without asking.
+    const { data, error } = await admin.from('event_registrations').select('member_id, guests, guests_requested, status').eq('event_id', row.event_id)
+    registrations = (data ?? []) as RegistrationRow[]
+    readFailed = !!error
   }
-  const { error } = await admin.from('event_registrations').update({ awaiting_confirmation: true }).eq('id', row.id)
+  const pending = {
+    awaiting_confirmation: isLateRequest(loaded.event, loaded.venue.timezone, now),
+    guests_requested: guestsToApprove(policy, registrations, memberId, row.guests),
+  }
+  if (!readFailed && !pending.awaiting_confirmation && pending.guests_requested === 0) return { ok: true, value: { ...row, ...pending } }
+  const { error } = readFailed
+    ? { error: true }
+    : await admin.from('event_registrations').update(pending).eq('id', row.id)
   if (error) {
     await admin.rpc('cancel_event_registration', { p_registration_id: row.id, p_cancelled_by: memberId })
     return { ok: false, error: 'failed' }
   }
-  return { ok: true, value: { ...row, awaiting_confirmation: true } }
+  return { ok: true, value: { ...row, ...pending } }
 }
 
 /**
@@ -193,6 +229,38 @@ export async function answerLateRequest(
         .eq('awaiting_confirmation', true)
   if (error) return { ok: false, error: 'failed' }
   return { ok: true, value: reg as RegistrationRow }
+}
+
+/**
+ * The host's or an admin's answer to guests past the event's number. Confirm
+ * lets them in; decline takes them off and frees their slots, and the member
+ * keeps their own. Returns the guests' names. The caller notifies.
+ */
+export async function answerGuestRequest(
+  admin: AdminClient,
+  input: { eventId: string; memberId: string; decision: 'confirm' | 'decline' },
+): Promise<EventActionResult<{ id: string; guests: string[] }>> {
+  const { data: reg } = await admin
+    .from('event_registrations')
+    .select('id, guests, guest_names, guests_requested')
+    .eq('event_id', input.eventId)
+    .eq('member_id', input.memberId)
+    .eq('status', 'joined')
+    .maybeSingle()
+  if (!reg || !(reg.guests_requested > 0)) return { ok: false, error: 'no_guest_request' }
+
+  const { data: saved, error } = await admin
+    .from('event_registrations')
+    .update(input.decision === 'confirm'
+      ? { guests_requested: 0 }
+      : { guests_requested: 0, guests: Math.max(0, reg.guests - reg.guests_requested), guest_names: approvedGuests(reg) })
+    .eq('id', reg.id)
+    .eq('status', 'joined')
+    .eq('guests_requested', reg.guests_requested)
+    .select('id')
+  if (error) return { ok: false, error: 'failed' }
+  if (!saved?.length) return { ok: false, error: 'no_guest_request' }
+  return { ok: true, value: { id: reg.id as string, guests: requestedGuests(reg) } }
 }
 
 /** Cancels a sign-up; returns the slots open afterwards (tell the waitlist if > 0). */

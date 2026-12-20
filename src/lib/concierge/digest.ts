@@ -19,6 +19,9 @@ export interface DigestEvent extends Pick<
   city: string | null
   /** The last date members may join this event's venue (today + booking window). */
   joinableUntil: string
+  /** The venue's community ('San Diego'), and what guests this event takes (guestRule). */
+  community?: string | null
+  guestRule?: string
 }
 
 export type DigestRegistration = Pick<RegistrationRow, 'event_id' | 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'>
@@ -60,11 +63,13 @@ export function eventLine(
   const parts = [
     `${fullDate(event.event_date)}, ${noticeTime(effectiveTeeTime(event))}`,
     event.city ? `${event.venue} (${event.city})` : event.venue,
+    event.community ? `${event.community} community` : null,
     `${event.foursomes} foursome${event.foursomes === 1 ? '' : 's'}`,
     event.confirmed_with_course ? 'confirmed with the course' : 'tentative (not yet confirmed with the course)',
     money(event.price) ? `${money(event.price)} per player` : null,
     open > 0 ? `${open} of ${total} slots open` : `full (${total} slots)`,
     waitlisted ? `${waitlisted} on the waitlist` : null,
+    event.guestRule ? `guests: ${event.guestRule}` : null,
     event.event_date > event.joinableUntil ? `opens for joining on ${fullDate(event.joinableUntil)}` : null,
     `playing: ${players.length ? players.join(', ') : 'nobody yet'}`,
   ]

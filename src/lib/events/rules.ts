@@ -66,6 +66,8 @@ export interface RegistrationRow {
   joined_at: string
   /** A late request not yet confirmed or declined (20261129000001). */
   awaiting_confirmation?: boolean
+  /** How many of the guests still await approval (20261220000001, ./guests). */
+  guests_requested?: number
 }
 
 // ---- Slots ------------------------------------------------------------------
@@ -90,10 +92,6 @@ export function openSlots(
   registrations: readonly Pick<RegistrationRow, 'member_id' | 'guests' | 'status'>[],
 ): number {
   return Math.max(0, totalSlots(event) - takenSlots(event, registrations))
-}
-
-export function guestsAllowed(event: Pick<EventRow, 'foursomes'>): boolean {
-  return event.foursomes >= 2
 }
 
 // ---- How it looks -----------------------------------------------------------
@@ -147,8 +145,8 @@ export const JOIN_REFUSAL_MESSAGES: Record<JoinRefusal, string> = {
   not_open_yet: 'This event isn’t open for sign-ups yet.',
   is_host: 'You’re hosting this event, so your slot is already held.',
   already_joined: 'You’re already signed up for this event.',
-  guests_not_allowed: 'Guests can join only events with more than one foursome.',
-  too_many_guests: 'That’s more guests than this venue allows per member.',
+  guests_not_allowed: 'This event doesn’t take guests.',
+  too_many_guests: 'That’s more guests than one member can bring.',
 }
 
 /**
@@ -162,7 +160,7 @@ export function joinDecision(input: {
   guests: number
   today: string
   bookingWindowDays: number
-  /** The venue's per-member guest limit (courses.max_non_member_guests). */
+  /** The most guests a sign-up may name here, requests included (mostGuests in ./guests); 0 = none. */
   maxGuests: number
   /**
    * With both, a tee time earlier today counts as past. Joining is open on
@@ -188,7 +186,7 @@ export function joinDecision(input: {
   }
 
   if (guests > 0) {
-    if (!guestsAllowed(event)) return { ok: false, reason: 'guests_not_allowed' }
+    if (input.maxGuests < 1) return { ok: false, reason: 'guests_not_allowed' }
     if (guests > input.maxGuests) return { ok: false, reason: 'too_many_guests' }
   }
 

@@ -7,9 +7,23 @@ import { todayAtVenue } from '@/lib/cancellation/policy'
 import { memberNames } from '@/lib/events/manage'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import type { EventRow } from '@/lib/events/rules'
+import { guestPolicy, guestRule } from '@/lib/events/guests'
+import { guestVenue } from '@/lib/events/join'
 import { calendarDigest, type DigestEvent, type DigestRegistration } from './digest'
 import { visibleEvents } from '@/lib/hosts/restrictions'
 import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
+
+interface VenueRow {
+  id: string
+  name: string
+  city: string | null
+  timezone: string | null
+  booking_window_days: number | null
+  allow_non_member_guests: boolean | null
+  max_non_member_guests: number | null
+  tee_sheet_synced: boolean | null
+  community: { name: string; slug: string } | null
+}
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -41,7 +55,7 @@ export async function loadCalendarDigest(
   const eventIds = list.map(e => e.id)
   const [courses, regs] = await Promise.all([
     courseIds.length
-      ? admin.from('courses').select('id, name, city, timezone, booking_window_days').in('id', courseIds)
+      ? admin.from('courses').select('id, name, city, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, tee_sheet_synced, community:communities!courses_community_id_fkey(name, slug)').in('id', courseIds)
       : Promise.resolve({ data: [], error: null }),
     eventIds.length
       ? admin
@@ -55,7 +69,7 @@ export async function loadCalendarDigest(
   if (regs.error) throw new Error(`registrations: ${regs.error.message}`)
 
   const courseById = new Map(
-    ((courses.data ?? []) as { id: string; name: string; city: string | null; timezone: string | null; booking_window_days: number | null }[])
+    ((courses.data ?? []) as unknown as VenueRow[])
       .map(c => [c.id, c]),
   )
   const registrations = (regs.data ?? []) as DigestRegistration[]
@@ -67,6 +81,8 @@ export async function loadCalendarDigest(
       ...e,
       venue: c?.name ?? 'a LinkUp venue',
       city: c?.city ?? null,
+      community: c?.community?.name ?? null,
+      guestRule: guestRule(guestPolicy(e, guestVenue(c))),
       joinableUntil: addDays(venueToday, c?.booking_window_days ?? 60),
     }
   })

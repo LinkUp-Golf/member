@@ -605,6 +605,43 @@ export const NotificationTemplates = {
     cta: 'Open Admin → Tee Sheet',
   }),
 
+  // Guests past the number an event takes (src/lib/events/guests.ts): the slot
+  // is held until the host or an admin answers.
+  eventGuestsRequested: (guests: string[], courseName: string, date: string, time: string): PushPayload => ({
+    title: `Your guest${guests.length === 1 ? ' is' : 's are'} tentative`,
+    body: `${listNames(guests)} ${guests.length === 1 ? 'needs' : 'need'} the host's or LinkUp's approval to play at ${courseName} on ${date} at ${time}. We'll tell you as soon as there's an answer. Your own sign-up isn't affected.`,
+    url: '/calendar',
+    tag: `event-guests-requested:${date}:${time}`,
+    subject: `Guest request: ${courseName}, ${date} at ${time}`,
+    cta: 'Open the calendar',
+  }),
+
+  eventGuestsToApprove: (memberName: string, guests: string[], courseName: string, date: string, time: string, key: string, forHost: boolean): PushPayload => ({
+    title: `Guest${guests.length === 1 ? '' : 's'} to approve`,
+    body: `${memberName} asked to bring ${listNames(guests)} to ${courseName} on ${date} at ${time}. That's more guests than the event allows, so it's tentative. Approve or decline it on ${forHost ? 'Host → My Events' : 'Admin → Calendar'}.`,
+    url: forHost ? '/host/events' : '/admin/calendar',
+    tag: `event-guests-to-approve:${key}`,
+    subject: `To approve: ${memberName}'s guest${guests.length === 1 ? '' : 's'}, ${courseName} ${date} at ${time}`,
+    cta: forHost ? 'Open My Events' : 'Open Admin → Calendar',
+  }),
+
+  eventGuestsAnswered: (decision: 'confirm' | 'decline', guests: string[], courseName: string, date: string, time: string): PushPayload => {
+    const round = `${courseName} on ${date} at ${time}`
+    const who = listNames(guests)
+    const yes = decision === 'confirm'
+    const heading = `Guest${guests.length === 1 ? '' : 's'} ${yes ? 'approved' : 'not approved'}`
+    return {
+      title: heading,
+      body: yes
+        ? `${who} can join you at ${round}.`
+        : `${who} can't join you at ${round}. Your own sign-up hasn't changed.`,
+      url: '/calendar',
+      tag: `event-guests-answered:${date}:${time}`,
+      subject: `${heading}: ${courseName}, ${date} at ${time}`,
+      cta: 'Open the calendar',
+    }
+  },
+
   eventRequestConfirmed: (courseName: string, date: string, time: string): PushPayload => ({
     title: 'Your booking is confirmed',
     body: `You're playing at ${courseName} on ${date} at ${time}. You'll pay at the club on the day.`,

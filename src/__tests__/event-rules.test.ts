@@ -117,8 +117,8 @@ describe('joining', () => {
     expect(join(event({ status: 'cancelled' }), [])).toEqual({ ok: false, reason: 'not_scheduled' })
   })
 
-  it('allows guests only with two or more foursomes, within the venue limit', () => {
-    expect(join(event(), [], 'm', 1)).toEqual({ ok: false, reason: 'guests_not_allowed' })
+  it('takes guests up to the number given, and none when it is 0 (who may is event-guests.test.ts)', () => {
+    expect(joinDecision({ event: event(), registrations: [], memberId: 'm', guests: 1, today: TODAY, bookingWindowDays: 60, maxGuests: 0 })).toEqual({ ok: false, reason: 'guests_not_allowed' })
     expect(join(event({ foursomes: 2 }), [], 'm', 1)).toEqual({ ok: true, status: 'joined' })
     expect(join(event({ foursomes: 2 }), [], 'm', 3)).toEqual({ ok: false, reason: 'too_many_guests' })
   })

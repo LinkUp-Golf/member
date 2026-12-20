@@ -157,7 +157,7 @@ export default function AdminCalendarPage() {
                 )}
               </div>
               <div className="space-y-2">
-                {list.map(e => <EventRowCard key={e.id} event={e} onEdit={() => setEditing(e)} onCancel={() => void cancelEvent(e)} />)}
+                {list.map(e => <EventRowCard key={e.id} event={e} onEdit={() => setEditing(e)} onCancel={() => void cancelEvent(e)} onAnswered={() => void load()} />)}
               </div>
             </section>
           ))}

@@ -93,6 +93,12 @@ describe('taking off', () => {
     expect(p).toEqual({ changes: [], problems: [] })
   })
 
+  it('a guest still to be approved is neither added nor taken off', () => {
+    const regs = [reg('felix', { guests: 1, guest_names: ['Sam Lee'], guests_requested: 1 })]
+    expect(plan([sheet('Cisneros, Felix')], [event()], regs).changes).toEqual([])
+    expect(plan([sheet('Cisneros, Felix', 'Lee, Sam')], [event()], regs).changes).toEqual([])
+  })
+
   it('takes their named guest off with them', () => {
     const p = plan([sheet('Cisneros, Felix', 'Lee, Sam')], [event()], [reg('felix', { status: 'cancelled', guests: 1, guest_names: ['Sam Lee'] })])
     expect(p.changes.map(c => c.slot)).toEqual([2, 3])

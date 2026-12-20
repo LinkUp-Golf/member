@@ -36,7 +36,7 @@ export const GET = withAdminAuth(async (req: NextRequest) => {
   const [{ data: regs, error: regError }, { data: courses }] = await Promise.all([
     admin
       .from('event_registrations')
-      .select('event_id, member_id, status, awaiting_confirmation, guest_names, joined_at')
+      .select('event_id, member_id, status, awaiting_confirmation, guest_names, guests_requested, joined_at')
       .in('event_id', events.map(e => e.id))
       .eq('status', 'joined'),
     admin.from('courses').select('id, name').in('id', [...new Set(events.map(e => e.course_id))]),

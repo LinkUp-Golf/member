@@ -11,6 +11,7 @@
 // so a foursome stays together. A member excluded from the day-after contact
 // list is still here: this list is for the admin, not sent to anyone. Pure.
 
+import { approvedGuests } from './guests'
 import { csvCell, personName } from '@/lib/events/contact-list'
 
 export interface ShuffleEvent {
@@ -27,6 +28,7 @@ export interface ShuffleRegistration {
   status: string
   awaiting_confirmation?: boolean | null
   guest_names?: string[] | null
+  guests_requested?: number | null
   joined_at?: string | null
 }
 
@@ -99,7 +101,7 @@ export function shufflePlayers(
       .sort((a, b) => (a.joined_at ?? '').localeCompare(b.joined_at ?? ''))
     for (const r of regs) {
       addMember(e, r.member_id, false, !!r.awaiting_confirmation)
-      for (const g of r.guest_names ?? []) {
+      for (const g of approvedGuests(r)) {
         const name = g.trim().split(/\s+/).map(personName).join(' ')
         if (!name) continue
         out.push({ courseId: e.course_id, teeTime: teeOf(e), name, title: '', company: '', linkedin: '', email: '', phone: '', host: false, lateRequest: false, guest: true })

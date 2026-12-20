@@ -29,7 +29,7 @@ import {
   loadEventForJoin,
 } from '@/lib/events/join'
 import { cancelTerms, type RegistrationRow } from '@/lib/events/rules'
-import { noticeJoined, noticeLateRequest, noticeRosterChanged, noticeSlotOpen } from '@/lib/events/notify'
+import { noticeGuestsRequested, noticeJoined, noticeLateRequest, noticeRosterChanged, noticeSlotOpen } from '@/lib/events/notify'
 import { logger } from '@/lib/logger'
 import { isHiddenFrom } from '@/lib/hosts/restrictions'
 import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
@@ -53,6 +53,7 @@ async function sendJoinNotice(admin: ReturnType<typeof createAdminClient>, event
     })
     return
   }
+  if (reg.guests_requested) void noticeGuestsRequested(admin, loaded.event, reg.id)
   if (reg.awaiting_confirmation) {
     void noticeLateRequest(admin, loaded.event, reg.member_id)
     void noticeRosterChanged(admin, loaded.event, reg.id, 'pending')
