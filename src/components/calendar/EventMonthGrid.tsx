@@ -48,6 +48,8 @@ import {
 export interface EventDayVenue {
   venueId: string;
   venueName: string;
+  /** What fits in a day's square — see src/lib/venues/short-name.ts. */
+  shortName: string;
   /** Slots taken across that venue's events that day. */
   bookedSpots: number;
   /** Slots those events hold. */
@@ -215,13 +217,14 @@ const DayCell = memo(function DayCell({
           )}
         </span>
 
-        {/* md and up: the venue names. */}
+        {/* md and up: the venue names, shortened, on up to two lines. */}
         <span className="hidden md:flex flex-col gap-0.5 min-w-0 overflow-hidden">
           {shown.map((v) => {
             const idx = colourByVenue.get(v.venueId) ?? 0;
             return (
               <span
                 key={v.venueId}
+                title={v.venueName}
                 className={cn(
                   "flex items-center gap-1 min-w-0 rounded px-1 py-0.5 border text-[10px] leading-tight",
                   CHIP[idx],
@@ -229,7 +232,7 @@ const DayCell = memo(function DayCell({
                 )}
               >
                 <span className={cn("w-1.5 h-1.5 rounded-full flex-shrink-0", DOT[idx])} />
-                <span className={cn("truncate font-medium", TEXT[idx])}>{v.venueName}</span>
+                <span className={cn("min-w-0 break-words line-clamp-2 font-medium", TEXT[idx])}>{v.shortName}</span>
               </span>
             );
           })}

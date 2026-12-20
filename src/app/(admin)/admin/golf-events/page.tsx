@@ -27,6 +27,7 @@ import {
 import { daysUntil } from '@/lib/bookings/lead-time'
 import { MAX_PINNED_COURSES } from '@/lib/constants'
 import { CLUB_RULES_MAX_LENGTH, CLUB_RULES_TOO_LONG_MESSAGE } from '@/lib/venues/club-rules'
+import { autoShortName, SHORT_NAME_MAX_LENGTH } from '@/lib/venues/short-name'
 import type { Course, CourseApprovalStatus } from '@/types'
 
 type FilterTab = 'pending' | 'active' | 'rejected' | 'archived'
@@ -1158,6 +1159,7 @@ function formatRule(value: number | null, unit: string | null): string {
 
 type CourseFormValues = {
   name: string
+  short_name: string  // blank = worked out from the name
   slug: string        // hidden — auto-generated from name
   logo_url: string
   city: string        // stores full one-line location
@@ -1207,6 +1209,7 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
   } = useForm<CourseFormValues>({
     defaultValues: {
       name: editingCourse?.name ?? '',
+      short_name: editingCourse?.short_name ?? '',
       slug: editingCourse?.slug ?? '',
       logo_url: editingCourse?.logo_url ?? '',
       city: editingCourse?.city ?? '',
@@ -1383,6 +1386,21 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
                   {...register('name', { required: 'Course name is required' })}
                 />
                 {errors.name && <p className={errMsg}>{errors.name.message}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="course-short-name" className={labelCls}>Short name</label>
+                <input
+                  id="course-short-name"
+                  className={field(false)}
+                  maxLength={SHORT_NAME_MAX_LENGTH}
+                  placeholder={autoShortName(watchedName ?? '')}
+                  {...register('short_name')}
+                />
+                <p className={infoText}>
+                  Shown in the calendar’s month squares, where the full name doesn’t fit. Leave blank to use the
+                  automatic one{watchedName?.trim() ? <>: <strong>{autoShortName(watchedName)}</strong></> : null}.
+                </p>
               </div>
 
               {/* Slug is auto-generated from name — not shown to admin */}

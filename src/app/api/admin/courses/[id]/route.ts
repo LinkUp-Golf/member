@@ -25,6 +25,7 @@ import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 import type { Course } from '@/types'
 import { parseClubRules } from '@/lib/venues/club-rules'
+import { parseShortName } from '@/lib/venues/short-name'
 
 function isValidUrl(url: string): boolean {
   try {
@@ -435,7 +436,7 @@ export const PATCH = withAuth(
     }
 
     const allowed: Array<keyof Course> = [
-      'name', 'slug', 'logo_url', 'city', 'state', 'country', 'address', 'phone', 'map_link',
+      'name', 'short_name', 'slug', 'logo_url', 'city', 'state', 'country', 'address', 'phone', 'map_link',
       'access_tag', 'timezone', 'active',
       'description', 'ghl_calendar_id', 'ghl_calendar_user_id', 'cost_per_player',
       'booking_rules', 'booking_url', 'payment_url', 'required_tags',
@@ -533,6 +534,13 @@ export const PATCH = withAuth(
       const rules = parseClubRules(updates.booking_rules)
       if (!rules.ok) return NextResponse.json({ error: rules.error }, { status: 400 })
       updates.booking_rules = rules.value
+    }
+
+    // Short name (src/lib/venues/short-name.ts): blank goes back to automatic.
+    if ('short_name' in updates) {
+      const short = parseShortName(updates.short_name)
+      if (!short.ok) return NextResponse.json({ error: short.error }, { status: 400 })
+      updates.short_name = short.value
     }
 
     // Refused rather than clamped, so what's saved is what the admin picked.
