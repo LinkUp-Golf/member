@@ -206,11 +206,15 @@ export async function sendToUsers(
   payload: PushPayload
 ): Promise<SendResult> {
   if (!userIds.length) return { sent: 0, failed: 0, cleaned: 0 }
-  logNotifications(userIds, payload).catch(e =>
+  const logged = logNotifications(userIds, payload).catch(e =>
     console.warn('[push] notification log failed', e)
   )
   const subs = await findByUserIds(userIds)
-  return dispatchToSubscriptions(subs, payload)
+  const result = await dispatchToSubscriptions(subs, payload)
+  // With few or no devices the sends finish first, and the log is the only
+  // trace those members get: don't let the caller finish without it.
+  await logged
+  return result
 }
 
 /** Log a notification without dispatching a web push (for in-app only) */

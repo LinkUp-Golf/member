@@ -5,7 +5,7 @@
 import type { createAdminClient } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 import type { ViewerRestrictions } from './restrictions'
-import { exclusionReason, hostsExcluding, NO_EXCLUSIONS, type ExclusionSubject, type HostChoice, type HostExclusions } from './exclusions'
+import { exclusionReason, hostsExcluding, isKeptOut, NO_EXCLUSIONS, type ExclusionSubject, type HostChoice, type HostExclusions } from './exclusions'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 type PairTable = 'host_member_restrictions' | 'host_exclusion_exceptions'
@@ -108,6 +108,38 @@ export const restrictedByHost = (admin: AdminClient, hostMemberId: string) => me
 
 /** Members a host lets in although their exclusions match. Throws on a failed read. */
 export const allowedByHost = (admin: AdminClient, hostMemberId: string) => membersIn(admin, 'host_exclusion_exceptions', hostMemberId)
+
+/**
+ * Of these members, the ones a host keeps out of their events, by name or by
+ * an exclusion they match. Throws on a failed read: this decides who is told
+ * about an event, and telling someone kept out can't be taken back.
+ */
+export async function keptOutByHost(admin: AdminClient, hostMemberId: string, memberIds: readonly string[]): Promise<Set<string>> {
+  const [restricted, allowed, exclusions] = await Promise.all([
+    restrictedByHost(admin, hostMemberId),
+    allowedByHost(admin, hostMemberId),
+    exclusionsOfHost(admin, hostMemberId),
+  ])
+  const out = new Set(memberIds.filter(id => restricted.has(id)))
+  if (exclusions.industries.length === 0 && exclusions.words.length === 0) return out
+  for (let i = 0; i < memberIds.length; i += 100) {
+    const { data, error } = await admin
+      .from('member_profiles')
+      .select('id, role_title, business_name, industry_category')
+      .in('id', memberIds.slice(i, i + 100))
+    if (error) throw new Error(error.message)
+    for (const p of data ?? []) {
+      const id = p.id as string
+      const reason = exclusionReason(exclusions, {
+        title: (p.role_title as string | null) ?? '',
+        company: (p.business_name as string | null) ?? '',
+        industry: (p.industry_category as string | null) ?? '',
+      })
+      if (isKeptOut(restricted.has(id) ? 'restricted' : allowed.has(id) ? 'allowed' : null, reason)) out.add(id)
+    }
+  }
+  return out
+}
 
 /**
  * Restricts a member from a host's events, or lets them in, and returns the
