@@ -217,7 +217,7 @@ const DayCell = memo(function DayCell({
           )}
         </span>
 
-        {/* md and up: the venue names, shortened to fit. */}
+        {/* md and up: the venue names, shortened, on up to two lines. */}
         <span className="hidden md:flex flex-col gap-0.5 min-w-0 overflow-hidden">
           {shown.map((v) => {
             const idx = colourByVenue.get(v.venueId) ?? 0;
@@ -232,7 +232,7 @@ const DayCell = memo(function DayCell({
                 )}
               >
                 <span className={cn("w-1.5 h-1.5 rounded-full flex-shrink-0", DOT[idx])} />
-                <span className={cn("truncate font-medium", TEXT[idx])}>{v.shortName}</span>
+                <span className={cn("min-w-0 break-words line-clamp-2 font-medium", TEXT[idx])}>{v.shortName}</span>
               </span>
             );
           })}
