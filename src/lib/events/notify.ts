@@ -12,6 +12,7 @@ import { syncIsEntering } from '@/lib/tee-sheet/sync'
 import { missingContactFields, personName } from './contact-list'
 import { roundCalendarEntry, type CalendarEntry } from '@/lib/email/calendar'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
+import { approvedGuests, requestedGuests } from './guests'
 import { effectiveTeeTime, totalSlots, LATE_REQUEST_MESSAGE, type EventChange, type EventRow } from './rules'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -148,6 +149,43 @@ export function noticeRequestAnswered(
   })
 }
 
+/**
+ * Guests past the event's number: the member is told they're tentative, and
+ * the event's host and the admins that there's an answer to give.
+ */
+export function noticeGuestsRequested(admin: AdminClient, event: EventRow, registrationId: string): Promise<void> {
+  return run('guests_requested', event.id, async () => {
+    const [d, { data: reg }] = await Promise.all([
+      describe(admin, event),
+      admin.from('event_registrations').select('member_id, guest_names, guests_requested').eq('id', registrationId).maybeSingle(),
+    ])
+    const guests = reg ? requestedGuests(reg) : []
+    if (!reg || !guests.length) return
+    const name = (await memberNames(admin, [reg.member_id])).get(reg.member_id) ?? 'A member'
+    const host = event.host_member_id
+    const ask = (forHost: boolean) => NotificationTemplates.eventGuestsToApprove(name, guests, d.venue, d.date, d.time, registrationId, forHost)
+    await Promise.all([
+      notifyMember(reg.member_id, NotificationTemplates.eventGuestsRequested(guests, d.venue, d.date, d.time)),
+      notifyAdmins(ask(false)),
+      ...(host && !(await isAdmin(admin, host)) ? [notifyMember(host, ask(true))] : []),
+    ])
+  })
+}
+
+/** The answer about those guests, to the member who asked. */
+export function noticeGuestsAnswered(
+  admin: AdminClient,
+  event: EventRow,
+  memberId: string,
+  guests: string[],
+  decision: 'confirm' | 'decline',
+): Promise<void> {
+  return run(`guests_${decision}`, event.id, async () => {
+    const d = await describe(admin, event)
+    await notifyMember(memberId, NotificationTemplates.eventGuestsAnswered(decision, guests, d.venue, d.date, d.time))
+  })
+}
+
 /** To everyone waiting, at once, when slots open. */
 export function noticeSlotOpen(admin: AdminClient, event: EventRow, open: number): Promise<void> {
   return run('slot_open', event.id, async () => {
@@ -227,8 +265,8 @@ export function noticeRosterChanged(
   return run(`roster_${change}`, event.id, async () => {
     const [d, { data: reg }, { data: joined }, synced] = await Promise.all([
       describe(admin, event),
-      admin.from('event_registrations').select('member_id, guest_names').eq('id', registrationId).maybeSingle(),
-      admin.from('event_registrations').select('member_id, guest_names, awaiting_confirmation').eq('event_id', event.id).eq('status', 'joined').order('joined_at'),
+      admin.from('event_registrations').select('member_id, guest_names, guests_requested').eq('id', registrationId).maybeSingle(),
+      admin.from('event_registrations').select('member_id, guest_names, guests_requested, awaiting_confirmation').eq('event_id', event.id).eq('status', 'joined').order('joined_at'),
       // Unreadable = not synced, so the host is told too rather than nobody.
       isSyncedVenue(admin, event.course_id).catch(() => false),
     ])
@@ -239,7 +277,8 @@ export function noticeRosterChanged(
     const host = synced ? null : event.host_member_id
     const details = {
       memberName: reg ? name(reg.member_id) : 'A member',
-      guestNames: (reg?.guest_names ?? []) as string[],
+      // A guest still to be approved isn't for the club's sheet yet.
+      guestNames: reg ? approvedGuests(reg) : [],
       courseName: d.venue,
       date: d.date,
       time: d.time,
@@ -247,7 +286,8 @@ export function noticeRosterChanged(
         ...(event.host_member_id ? [`${name(event.host_member_id)} (host)`] : []),
         ...playing.flatMap(r => [
           r.awaiting_confirmation ? `${name(r.member_id)} (tentative)` : name(r.member_id),
-          ...((r.guest_names ?? []) as string[]).map(g => `${g} (guest)`),
+          ...approvedGuests(r).map(g => `${g} (guest)`),
+          ...requestedGuests(r).map(g => `${g} (guest, to be approved)`),
         ]),
       ],
       slots: totalSlots(event),

@@ -19,7 +19,6 @@ import { memberNames, memberPhotos } from '@/lib/events/manage'
 import {
   cancelTerms,
   canClaimFromWaitlist,
-  guestsAllowed,
   isLateRequest,
   joinDecision,
   openSlots,
@@ -28,7 +27,8 @@ import {
   type EventRow,
   type RegistrationRow,
 } from '@/lib/events/rules'
-import { maxNonMemberGuests } from '@/lib/bookings/guest-policy'
+import { guestPolicy, guestsWithoutAsking, mostGuests } from '@/lib/events/guests'
+import { guestVenue } from '@/lib/events/join'
 import { AVIARA_TIMEZONE } from '@/lib/constants'
 import { visibleEvents } from '@/lib/hosts/restrictions'
 import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
@@ -61,10 +61,10 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const eventIds = list.map(e => e.id)
   const [{ data: courses }, { data: regs }] = await Promise.all([
     courseIds.length
-      ? admin.from('courses').select('id, name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, community_id, booking_rules').in('id', courseIds)
+      ? admin.from('courses').select('id, name, city, address, timezone, booking_window_days, allow_non_member_guests, max_non_member_guests, tee_sheet_synced, community_id, booking_rules, community:communities!courses_community_id_fkey(slug)').in('id', courseIds)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     eventIds.length
-      ? admin.from('event_registrations').select('id, event_id, member_id, guests, status, joined_at, awaiting_confirmation').in('event_id', eventIds).neq('status', 'cancelled')
+      ? admin.from('event_registrations').select('id, event_id, member_id, guests, guests_requested, status, joined_at, awaiting_confirmation').in('event_id', eventIds).neq('status', 'cancelled')
       : Promise.resolve({ data: [] as RegistrationRow[] }),
   ])
 
@@ -86,7 +86,8 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       const timezone = (c?.timezone as string) || AVIARA_TIMEZONE
       const eventRegs = regsByEvent.get(e.id) ?? []
       const mine = eventRegs.find(r => r.member_id === ctx.memberId) ?? null
-      const maxGuests = c?.allow_non_member_guests ? maxNonMemberGuests(c as { max_non_member_guests?: number }) : 0
+      const guests = guestPolicy(e, guestVenue(c))
+      const maxGuests = mostGuests(guests)
       const decision = joinDecision({
         event: e,
         registrations: eventRegs,
@@ -120,13 +121,16 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         slots_open: openSlots(e, eventRegs),
         waitlisted: eventRegs.filter(r => r.status === 'waitlisted').length,
         players,
-        guests_allowed: guestsAllowed(e) && maxGuests > 0,
+        // max_guests is the most a member may name; past guests_free, the host
+        // or an admin has to approve them (src/lib/events/guests.ts).
         max_guests: maxGuests,
+        guests_free: guestsWithoutAsking(guests, eventRegs, ctx.memberId),
         mine: mine
           ? {
               registration_id: mine.id,
               status: mine.status,
               guests: mine.guests,
+              guests_requested: mine.guests_requested ?? 0,
               awaiting_confirmation: !!mine.awaiting_confirmation,
               cancel_terms: cancelTerms(e, mine),
               can_claim: mine.status === 'waitlisted' && canClaimFromWaitlist(e, eventRegs, ctx.memberId),

@@ -133,7 +133,7 @@ export default function HostEventsPage() {
                 <section key={date}>
                   <h2 className="mb-2 text-sm font-semibold text-gray-500">{fmtDate(date)}</h2>
                   <div className="space-y-2">
-                    {list.map(e => <EventRowCard key={e.id} event={e} onEdit={() => setEditing(e)} onCancel={() => void cancelEvent(e)} />)}
+                    {list.map(e => <EventRowCard key={e.id} event={e} onEdit={() => setEditing(e)} onCancel={() => void cancelEvent(e)} onAnswered={() => void load()} />)}
                   </div>
                 </section>
               ))}

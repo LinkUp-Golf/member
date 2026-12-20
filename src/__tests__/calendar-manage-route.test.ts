@@ -19,8 +19,8 @@ vi.mock('@/lib/auth/with-auth', () => ({
   withAuth: (h: (req: NextRequest, ctx: unknown) => unknown) => (req: NextRequest) => h(req, { memberId: state.actor.memberId, isAdmin: state.actor.isAdmin }),
 }))
 vi.mock('@/lib/communities/actor', () => ({ loadActor: async () => state.actor }))
-vi.mock('@/lib/events/notify', () => ({ noticeCancelled: vi.fn(), noticeEdited: vi.fn(), noticeSlotOpen: vi.fn(), noticeJoined: vi.fn(), noticeRequestAnswered: vi.fn(), noticeRosterChanged: vi.fn() }))
-vi.mock('@/lib/events/join', () => ({ loadEventForJoin: vi.fn(), answerLateRequest: vi.fn(), EVENT_ACTION_MESSAGES: {} }))
+vi.mock('@/lib/events/notify', () => ({ noticeCancelled: vi.fn(), noticeEdited: vi.fn(), noticeSlotOpen: vi.fn(), noticeJoined: vi.fn(), noticeGuestsAnswered: vi.fn(), noticeRequestAnswered: vi.fn(), noticeRosterChanged: vi.fn() }))
+vi.mock('@/lib/events/join', () => ({ loadEventForJoin: vi.fn(), answerLateRequest: vi.fn(), answerGuestRequest: async () => ({ ok: true, value: { id: 'r', guests: ['Al'] } }), EVENT_ACTION_MESSAGES: {} }))
 vi.mock('@/lib/events/manage', async () => ({
   hostOptionsByVenue: async () => ({ [VENUE]: [{ id: HOST, name: 'Host' }] }),
   manageableVenues: async () => [],
@@ -44,7 +44,7 @@ vi.mock('@/lib/supabase-server', () => ({
 
 import { POST } from '@/app/api/calendar/manage/route'
 import { PATCH, DELETE } from '@/app/api/calendar/manage/[id]/route'
-import { DELETE as REMOVE_PLAYER } from '@/app/api/calendar/manage/[id]/members/route'
+import { DELETE as REMOVE_PLAYER, PATCH as ANSWER } from '@/app/api/calendar/manage/[id]/members/route'
 
 const call = async (handler: unknown, path: string, method: string, body?: unknown) => {
   const req = new NextRequest(`http://localhost${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) })
@@ -81,6 +81,14 @@ describe('a Host changing an event', () => {
   it('may edit and cancel their own', async () => {
     expect(await call(PATCH, one, 'PATCH', { price: 150, host_member_id: HOST })).toBe(200)
     expect(await call(DELETE, one, 'DELETE')).toBe(200)
+  })
+
+  it('may answer a guest request on their own event only, never a late booking', async () => {
+    const answer = (guests: boolean) => call(ANSWER, `${one}/members`, 'PATCH', { member_id: OTHER, decision: 'confirm', guests })
+    expect(await answer(true)).toBe(200)
+    expect(await answer(false)).toBe(403)
+    state.event.host_member_id = OTHER
+    expect(await answer(true)).toBe(403)
   })
 
   it("may not touch another host's, a past one, or hand theirs over", async () => {

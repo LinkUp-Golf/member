@@ -11,6 +11,7 @@
 // grouping as "Who's playing" (day-players.ts), since on a multi-foursome day
 // the pairings are only made the evening before. Pure, so it's tested.
 
+import { approvedGuests } from './guests'
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { escapeHtml, safeUrl } from '@/lib/email/template'
 import { titleCaseName } from '@/lib/utils'
@@ -52,6 +53,7 @@ export interface ContactRegistration {
   status: string
   awaiting_confirmation?: boolean | null
   guest_names?: string[] | null
+  guests_requested?: number | null
 }
 
 export interface ContactGroup {
@@ -125,7 +127,7 @@ export function contactGroups(
     if (!e || r.status !== 'joined' || r.awaiting_confirmation) continue
     const g = groupOf(e)
     g.members.add(r.member_id)
-    for (const name of r.guest_names ?? []) if (name.trim()) g.guestNames.push(name.trim())
+    for (const name of approvedGuests(r)) if (name.trim()) g.guestNames.push(name.trim())
   }
   return Array.from(groups.values()).map(({ members, ...g }) => ({ ...g, memberIds: Array.from(members) }))
 }

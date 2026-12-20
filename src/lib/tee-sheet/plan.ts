@@ -64,6 +64,8 @@ export interface AppRegistration {
   member_id: string
   guests: number
   guest_names: string[]
+  /** The last this many guests aren't approved yet: not added, and left alone. */
+  guests_requested?: number
   status: 'joined' | 'waitlisted' | 'cancelled'
   awaiting_confirmation: boolean
 }
@@ -142,13 +144,15 @@ const person = (sheet: string | null): Person | null => {
 function peopleOf(r: AppRegistration, nameOf: (id: string) => string | null) {
   const member = person(nameOf(r.member_id))
   const named: Person[] = []
+  const pending: Person[] = []
   let unnamed = 0
+  const approved = r.guests - (r.guests_requested ?? 0)
   for (let i = 0; i < Math.max(0, r.guests); i++) {
     const g = person(guestSheetName(r.guest_names[i] ?? ''))
-    if (g) named.push(g)
-    else unnamed++
+    if (g) (i < approved ? named : pending).push(g)
+    else if (i < approved) unnamed++
   }
-  return { member, guests: named, unnamed }
+  return { member, guests: named, pending, unnamed }
 }
 
 function take<T>(list: T[], match: (x: T) => boolean): T | undefined {
@@ -202,7 +206,7 @@ export function planSync(input: {
       for (const r of regsBy.get(e.id) ?? []) {
         if (r.member_id === e.host_member_id) continue
         const p = peopleOf(r, nameOf)
-        const all = [...(p.member ? [p.member] : []), ...p.guests]
+        const all = [...(p.member ? [p.member] : []), ...p.guests, ...p.pending]
         if (r.status === 'cancelled' || e.status === 'cancelled') { former.push(...all); continue }
         if (r.status === 'waitlisted' || r.awaiting_confirmation) { waiting.push(...all); continue }
         if (r.member_id === leadHostId) {
@@ -215,6 +219,7 @@ export function planSync(input: {
           expect(r.member_id, p.member)
         }
         for (const g of p.guests) expect(r.member_id, g)
+        waiting.push(...p.pending)
         unnamed += p.unnamed
       }
     }

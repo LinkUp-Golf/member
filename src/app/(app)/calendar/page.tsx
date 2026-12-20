@@ -8,7 +8,7 @@
 // day's events underneath, where members join. Blue =
 // confirmed with the course, grey = tentative but bookable. Filters (venue,
 // open slots, group size, a member's name, My rounds) narrow the grid and the
-// day together. Join, bring guests (2+ foursomes), join the waitlist when full,
+// day together. Join, bring guests (src/lib/events/guests.ts), join the waitlist when full,
 // take an open slot from the waitlist, cancel.
 // Less than 72 hours before the tee time, taking a slot is a late request:
 // held, shown as awaiting confirmation, and confirmed or cancelled by an admin
@@ -51,12 +51,14 @@ interface CalendarEvent {
   slots_open: number
   waitlisted: number
   players: EventPlayer[]
-  guests_allowed: boolean
+  /** The most guests a member may name here; past guests_free they need approval. */
   max_guests: number
+  guests_free: number
   mine: null | {
     registration_id: string
     status: 'joined' | 'waitlisted'
     guests: number
+    guests_requested: number
     awaiting_confirmation: boolean
     cancel_terms: 'free_tentative' | 'free_changed' | 'policy'
     can_claim: boolean
@@ -436,11 +438,21 @@ function EventCard({ event: e, busy, onJoin, onClaim, onCancel }: {
             <span className="text-sm font-medium text-amber-800">Tentative: awaiting confirmation with the club</span>
             <button type="button" disabled={busy} onClick={onCancel} className="ml-auto rounded-xl px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Cancel</button>
             <p className="w-full text-xs" style={muted}>{LATE_REQUEST_MESSAGE}</p>
+            {e.mine.guests_requested > 0 && (
+              <p className="w-full text-xs text-amber-800">
+                {e.mine.guests_requested === 1 ? '1 guest is' : `${e.mine.guests_requested} guests are`} tentative until the host or LinkUp approves.
+              </p>
+            )}
           </>
         ) : e.mine?.status === 'joined' ? (
           <>
             <span className="text-sm font-medium text-green-800">You’re in{e.mine.guests ? ` (+${e.mine.guests} guest${e.mine.guests === 1 ? '' : 's'})` : ''}{!e.confirmed && ', tentatively'}</span>
             <button type="button" disabled={busy} onClick={onCancel} className="ml-auto rounded-xl px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">Cancel</button>
+            {e.mine.guests_requested > 0 && (
+              <p className="w-full text-xs text-amber-800">
+                {e.mine.guests_requested === 1 ? '1 guest is' : `${e.mine.guests_requested} guests are`} tentative until the host or LinkUp approves.
+              </p>
+            )}
           </>
         ) : e.mine?.status === 'waitlisted' ? (
           <>
@@ -475,7 +487,8 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
 }) {
   const [guests, setGuests] = useState<string[]>([])
   const full = e.join.ok && e.join.status === 'waitlisted'
-  const canAddGuest = e.guests_allowed && guests.length < e.max_guests
+  const canAddGuest = guests.length < e.max_guests
+  const toApprove = Math.max(0, guests.length - e.guests_free)
   return (
     <PopupPortal>
     <div className="popup-layer fixed inset-0 z-50 flex items-end justify-center sm:items-center">
@@ -509,7 +522,7 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
           </div>
         )}
 
-        {e.guests_allowed && (
+        {e.max_guests > 0 && (
           <div className="mt-3">
             {guests.map((g, i) => (
               <input
@@ -523,8 +536,16 @@ function JoinDialog({ event: e, busy, onClose, onJoin }: {
             ))}
             {canAddGuest && (
               <button type="button" className="mt-2 text-sm font-medium text-green-800 underline" onClick={() => setGuests(gs => [...gs, ''])}>
-                + Bring a guest
+                {guests.length < e.guests_free ? '+ Bring a guest' : '+ Ask to bring a guest'}
               </button>
+            )}
+            {toApprove > 0 && (
+              <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                {e.guests_free === 0
+                  ? 'This event already has its guest.'
+                  : `You can bring ${e.guests_free} guest${e.guests_free === 1 ? '' : 's'} without asking.`}{' '}
+                {guests.length === 1 ? 'Yours is' : toApprove === 1 ? 'The last one is' : `The last ${toApprove} are`} tentative until the host or LinkUp approves. You’ll be told either way.
+              </p>
             )}
           </div>
         )}

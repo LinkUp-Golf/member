@@ -31,7 +31,7 @@ import { planSeries, seriesProblem } from '@/lib/events/series'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
 
-type ListedReg = Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation'> & { event_id: string; guest_names: string[] | null }
+type ListedReg = Pick<RegistrationRow, 'member_id' | 'guests' | 'status' | 'awaiting_confirmation' | 'guests_requested'> & { event_id: string; guest_names: string[] | null }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -61,7 +61,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
   const ids = (events ?? []).map(e => e.id as string)
   const { data: regs } = ids.length
-    ? await admin.from('event_registrations').select('event_id, member_id, guests, guest_names, status, awaiting_confirmation').in('event_id', ids).order('joined_at')
+    ? await admin.from('event_registrations').select('event_id, member_id, guests, guest_names, guests_requested, status, awaiting_confirmation').in('event_id', ids).order('joined_at')
     : { data: [] as ListedReg[] }
 
   const regsByEvent = new Map<string, ListedReg[]>()
@@ -91,6 +91,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   return NextResponse.json({
     from,
     to,
+    me: ctx.memberId,
     events: (events ?? []).map(e => {
       const venue = venueById.get(e.course_id)
       const list = regsByEvent.get(e.id) ?? []
@@ -106,8 +107,11 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         players: list
           .filter(r => r.status !== 'cancelled' && r.member_id !== e.host_member_id)
           .map(r => ({
+            member_id: r.member_id,
             name: names.get(r.member_id) ?? 'Member',
             guests: Array.from({ length: Math.max(0, r.guests) }, (_, n) => r.guest_names?.[n] || 'Guest'),
+            // The last this many guests wait on the host's or an admin's approval.
+            guests_requested: r.status === 'joined' ? r.guests_requested ?? 0 : 0,
             waitlisted: r.status === 'waitlisted',
             tentative: !!r.awaiting_confirmation,
           })),

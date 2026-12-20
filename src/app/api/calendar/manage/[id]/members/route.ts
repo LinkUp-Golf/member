@@ -14,6 +14,10 @@ export const dynamic = 'force-dynamic'
 //   Answers a late request (a slot taken less than 72 hours out, held as
 //   awaiting_confirmation). Confirm keeps them in; decline cancels it free.
 //   The member is emailed and pushed either way. The waitlist isn't told.
+// PATCH  ... { member_id, decision, guests: true }
+//   Answers the same way for the guests past the event's number
+//   (src/lib/events/guests.ts). The event's host may answer this one too.
+//   A decline keeps the member in and offers the guests' slots to the waitlist.
 // DELETE /api/calendar/manage/[id]/members?member_id=
 //   Takes the member off. No fee, and nobody is notified — not the member (the
 //   admin tells them) and not the waitlist (so a swap doesn't set off a race
@@ -31,12 +35,12 @@ import { NextResponse } from 'next/server'
 import { withAuth } from '@/lib/auth/with-auth'
 import { createAdminClient } from '@/lib/supabase-server'
 import { loadActor } from '@/lib/communities/actor'
-import { canManagePlayers } from '@/lib/communities/permissions'
+import { canEditEvent, canManagePlayers } from '@/lib/communities/permissions'
 import { validateUUID } from '@/lib/validation'
 import { nameOrEmail } from '@/lib/utils'
-import { noticeJoined, noticeRequestAnswered, noticeRosterChanged } from '@/lib/events/notify'
-import { answerLateRequest, EVENT_ACTION_MESSAGES } from '@/lib/events/join'
-import type { EventRow } from '@/lib/events/rules'
+import { noticeGuestsAnswered, noticeJoined, noticeRequestAnswered, noticeRosterChanged, noticeSlotOpen } from '@/lib/events/notify'
+import { answerGuestRequest, answerLateRequest, EVENT_ACTION_MESSAGES, loadEventForJoin } from '@/lib/events/join'
+import { openSlots, type EventRow } from '@/lib/events/rules'
 import type { AuthContext } from '@/lib/auth/types'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -46,13 +50,14 @@ function eventIdFrom(req: NextRequest): string {
   return segs.at(-2) ?? ''
 }
 
-async function authorise(admin: Admin, ctx: AuthContext, eventId: string) {
+async function authorise(admin: Admin, ctx: AuthContext, eventId: string, guestAnswer = false) {
   if (!validateUUID(eventId, 'id').valid) return { ok: false as const, res: NextResponse.json({ error: 'Unknown event' }, { status: 404 }) }
   const { data: event } = await admin.from('events').select('*').eq('id', eventId).maybeSingle()
   if (!event) return { ok: false as const, res: NextResponse.json({ error: 'That event no longer exists.' }, { status: 404 }) }
   const { data: venue } = await admin.from('courses').select('id, community_id').eq('id', event.course_id).maybeSingle()
   const actor = await loadActor(admin, ctx.memberId, ctx.isAdmin)
-  if (!venue || !canManagePlayers(actor)) {
+  const allowed = !!venue && (guestAnswer ? canEditEvent(actor, venue, event as EventRow) : canManagePlayers(actor))
+  if (!allowed) {
     return { ok: false as const, res: NextResponse.json({ error: 'You can’t manage this event.' }, { status: 403 }) }
   }
   return { ok: true as const, event: event as EventRow }
@@ -124,14 +129,25 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 
 export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   const admin = createAdminClient()
-  const auth = await authorise(admin, ctx, eventIdFrom(req))
+  const body = (await req.json().catch(() => ({}))) as { member_id?: unknown; decision?: unknown; guests?: unknown }
+  const auth = await authorise(admin, ctx, eventIdFrom(req), body.guests === true)
   if (!auth.ok) return auth.res
 
-  const body = (await req.json().catch(() => ({}))) as { member_id?: unknown; decision?: unknown }
   const memberId = typeof body.member_id === 'string' ? body.member_id : ''
   if (!validateUUID(memberId, 'member_id').valid) return NextResponse.json({ error: 'Pick a member.' }, { status: 400 })
   const decision = body.decision === 'confirm' || body.decision === 'decline' ? body.decision : null
   if (!decision) return NextResponse.json({ error: 'Confirm or decline?' }, { status: 400 })
+
+  if (body.guests === true) {
+    const answered = await answerGuestRequest(admin, { eventId: auth.event.id, memberId, decision })
+    if (!answered.ok) return NextResponse.json({ error: EVENT_ACTION_MESSAGES[answered.error] }, { status: 409 })
+    void noticeGuestsAnswered(admin, auth.event, memberId, answered.value.guests, decision)
+    if (decision === 'decline') {
+      const loaded = await loadEventForJoin(admin, auth.event.id)
+      if (loaded) void noticeSlotOpen(admin, loaded.event, openSlots(loaded.event, loaded.registrations))
+    }
+    return NextResponse.json({ [decision === 'confirm' ? 'confirmed' : 'declined']: true })
+  }
 
   const result = await answerLateRequest(admin, { eventId: auth.event.id, memberId, decision, answeredBy: ctx.memberId })
   if (!result.ok) return NextResponse.json({ error: EVENT_ACTION_MESSAGES[result.error] }, { status: 409 })

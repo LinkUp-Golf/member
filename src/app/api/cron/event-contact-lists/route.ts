@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
 
   const { data: regs, error: regError } = await admin
     .from('event_registrations')
-    .select('event_id, member_id, status, awaiting_confirmation, guest_names')
+    .select('event_id, member_id, status, awaiting_confirmation, guest_names, guests_requested')
     .in('event_id', events.map(e => e.id))
     .eq('status', 'joined')
   if (regError) return NextResponse.json({ error: regError.message }, { status: 500 })

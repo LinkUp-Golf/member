@@ -32,7 +32,7 @@ export interface ManagedEvent {
   to_confirm: number
   can_edit: boolean
   can_manage_players: boolean
-  players: { name: string; guests: string[]; waitlisted: boolean; tentative: boolean }[]
+  players: { member_id: string; name: string; guests: string[]; guests_requested: number; waitlisted: boolean; tentative: boolean }[]
 }
 export interface Venue { id: string; name: string; max_players_per_day: number }
 export interface Person { id: string; name: string }
@@ -79,7 +79,46 @@ function TimeInput({ id, value, onChange, placeholder = "e.g. 12:08 PM" }: { id?
   )
 }
 
-export function EventRowCard({ event: e, onEdit, onCancel }: { event: ManagedEvent; onEdit: () => void; onCancel: () => void }) {
+/** Guests past the event's number, with Approve and Decline (src/lib/events/guests.ts). */
+function GuestRequests({ event: e, onAnswered }: { event: ManagedEvent; onAnswered: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const asking = e.players.filter(p => p.guests_requested > 0)
+  if (!asking.length) return null
+
+  async function answer(memberId: string, decision: 'confirm' | 'decline') {
+    setBusy(true)
+    const res = await fetch(`/api/calendar/manage/${e.id}/members`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member_id: memberId, decision, guests: true }),
+    })
+    const json = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (!res.ok) return setError(json.error ?? 'Could not answer the request')
+    setError(null)
+    onAnswered()
+  }
+
+  return (
+    <div className="basis-full space-y-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      {asking.map(p => (
+        <div key={p.member_id} className="flex flex-wrap items-center gap-2">
+          <span className="flex-1">{p.name} asks to bring {p.guests.slice(-p.guests_requested).join(', ')}</span>
+          {e.can_edit && (
+            <>
+              <AdminButton label="Approve" size="sm" disabled={busy} onClick={() => void answer(p.member_id, 'confirm')} />
+              <AdminButton label="Decline" size="sm" variant="danger" disabled={busy} onClick={() => void answer(p.member_id, 'decline')} />
+            </>
+          )}
+        </div>
+      ))}
+      {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+    </div>
+  )
+}
+
+export function EventRowCard({ event: e, onEdit, onCancel, onAnswered }: { event: ManagedEvent; onEdit: () => void; onCancel: () => void; onAnswered: () => void }) {
   const confirmed = e.confirmed_with_course
   const cancelled = e.status === 'cancelled'
   const tone = cancelled
@@ -127,11 +166,12 @@ export function EventRowCard({ event: e, onEdit, onCancel }: { event: ManagedEve
               {p.tentative && ' (to confirm)'}
             </li>,
             ...(p.waitlisted ? [] : p.guests.map((g, n) => (
-              <li key={`${i}-${n}`} className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-gray-800">{g} (guest of {p.name})</li>
+              <li key={`${i}-${n}`} className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-gray-800">{g} (guest of {p.name}{n >= p.guests.length - p.guests_requested ? ', to approve' : ''})</li>
             ))),
           ])}
         </ul>
       )}
+      {!cancelled && <GuestRequests event={e} onAnswered={onAnswered} />}
     </div>
   )
 }
