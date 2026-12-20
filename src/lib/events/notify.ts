@@ -4,8 +4,12 @@
 
 import type { createAdminClient } from '@/lib/supabase-server'
 import { kept, notifyAdmins, notifyMember, notifyMembers } from '@/lib/notify'
-import { NotificationTemplates } from '@/lib/push'
+import { NotificationTemplates, sendPushToMembers } from '@/lib/push'
 import { logger } from '@/lib/logger'
+import { todayAtVenue } from '@/lib/cancellation/policy'
+import { calendarLive } from '@/lib/calendar/live'
+import { keptOutByHost } from '@/lib/hosts/restrictions-store'
+import { announcesEvents, postedWords, type PostedEvent } from './announce'
 import { changeLines, noticeDate, noticeTime } from './notices'
 import { isSyncedVenue, memberNames } from './manage'
 import { syncIsEntering } from '@/lib/tee-sheet/sync'
@@ -98,6 +102,61 @@ async function eventCalendar(
     timezone: (data?.timezone as string) || AVIARA_TIMEZONE,
     address: (data?.address as string) || (data?.city as string) || null,
     durationMins: data?.meeting_duration_mins as number | null,
+  })
+}
+
+/**
+ * To every member: what was just posted at a venue, as one push and no email
+ * (rules and why: ./announce). Nothing goes out for Aviara, for a community
+ * members can't see yet, or before the calendar is live.
+ */
+export function noticePosted(admin: AdminClient, events: readonly PostedEvent[]): Promise<void> {
+  const first = events[0]
+  if (!first) return Promise.resolve()
+  return run('posted', first.id, async () => {
+    if (!(await calendarLive())) return
+    const { data: venue, error } = await admin
+      .from('courses')
+      .select('name, timezone, booking_window_days, tee_sheet_synced, community:communities!courses_community_id_fkey(active)')
+      .eq('id', first.course_id)
+      .single()
+    if (error) throw new Error(error.message)
+    const community = venue.community as unknown as { active: boolean } | { active: boolean }[] | null
+    if (!announcesEvents(venue) || (Array.isArray(community) ? community[0] : community)?.active === false) return
+
+    const hostId = first.host_member_id
+    const words = postedWords(events, {
+      venue: venue.name as string,
+      hostName: hostId ? (await memberNames(admin, [hostId])).get(hostId) ?? null : null,
+      today: todayAtVenue((venue.timezone as string | null) || AVIARA_TIMEZONE),
+      bookingWindowDays: (venue.booking_window_days as number | null) ?? 60,
+    })
+    if (!words) return
+
+    const members: string[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error: membersError } = await admin
+        .from('members').select('id').eq('membership_status', 'active').order('id').range(from, from + 999)
+      if (membersError) throw new Error(membersError.message)
+      members.push(...(data ?? []).map(m => m.id as string))
+      if ((data ?? []).length < 1000) break
+    }
+    const keptOut = hostId ? await keptOutByHost(admin, hostId, members) : new Set<string>()
+    const recipients = members.filter(id => id !== hostId && !keptOut.has(id))
+
+    const payload = NotificationTemplates.eventsPosted(words, first.id)
+    let sent = 0
+    let failed = 0
+    // A hundred at a time: the ids travel in the query's address.
+    for (let i = 0; i < recipients.length; i += 100) {
+      const result = await sendPushToMembers(recipients.slice(i, i + 100), payload)
+      sent += result.sent
+      failed += result.failed
+    }
+    logger.info('events: posting announced', {
+      action: 'events.notify.posted',
+      metadata: { event_id: first.id, events: events.length, members: recipients.length, sent, failed },
+    })
   })
 }
 

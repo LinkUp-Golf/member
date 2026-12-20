@@ -13,13 +13,14 @@ const state = vi.hoisted(() => ({
   actor: { memberId: '', isAdmin: false, hostVenueIds: [] as string[] },
   event: {} as Record<string, unknown>,
   writes: [] as unknown[],
+  posted: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/with-auth', () => ({
   withAuth: (h: (req: NextRequest, ctx: unknown) => unknown) => (req: NextRequest) => h(req, { memberId: state.actor.memberId, isAdmin: state.actor.isAdmin }),
 }))
 vi.mock('@/lib/communities/actor', () => ({ loadActor: async () => state.actor }))
-vi.mock('@/lib/events/notify', () => ({ noticeCancelled: vi.fn(), noticeEdited: vi.fn(), noticeSlotOpen: vi.fn(), noticeJoined: vi.fn(), noticeGuestsAnswered: vi.fn(), noticeRequestAnswered: vi.fn(), noticeRosterChanged: vi.fn() }))
+vi.mock('@/lib/events/notify', () => ({ noticePosted: state.posted, noticeCancelled: vi.fn(), noticeEdited: vi.fn(), noticeSlotOpen: vi.fn(), noticeJoined: vi.fn(), noticeGuestsAnswered: vi.fn(), noticeRequestAnswered: vi.fn(), noticeRosterChanged: vi.fn() }))
 vi.mock('@/lib/events/join', () => ({ loadEventForJoin: vi.fn(), answerLateRequest: vi.fn(), answerGuestRequest: async () => ({ ok: true, value: { id: 'r', guests: ['Al'] } }), EVENT_ACTION_MESSAGES: {} }))
 vi.mock('@/lib/events/manage', async () => ({
   hostOptionsByVenue: async () => ({ [VENUE]: [{ id: HOST, name: 'Host' }] }),
@@ -57,12 +58,14 @@ beforeEach(() => {
   state.actor = { memberId: HOST, isAdmin: false, hostVenueIds: [VENUE] }
   state.event = { id: EVENT, course_id: VENUE, event_date: '2099-01-10', tee_time: '13:30:00', actual_tee_time: null, foursomes: 1, price: null, host_member_id: HOST, confirmed_with_course: false, status: 'scheduled' }
   state.writes = []
+  state.posted.mockClear()
 })
 
 describe('a Host posting', () => {
   it('may post an event they host', async () => {
     expect(await call(POST, '/api/calendar/manage', 'POST', input)).toBe(200)
     expect(state.writes).toHaveLength(1)
+    expect(state.posted).toHaveBeenCalledTimes(1)
   })
 
   it('may not name anyone else, nobody, a past date or another venue', async () => {
@@ -74,6 +77,7 @@ describe('a Host posting', () => {
     state.actor.hostVenueIds = []
     expect(await call(POST, '/api/calendar/manage', 'POST', input)).toBe(403)
     expect(state.writes).toEqual([])
+    expect(state.posted).not.toHaveBeenCalled()
   })
 })
 

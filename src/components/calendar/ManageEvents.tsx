@@ -34,7 +34,7 @@ export interface ManagedEvent {
   can_manage_players: boolean
   players: { member_id: string; name: string; guests: string[]; guests_requested: number; waitlisted: boolean; tentative: boolean }[]
 }
-export interface Venue { id: string; name: string; max_players_per_day: number }
+export interface Venue { id: string; name: string; max_players_per_day: number; announces?: boolean }
 export interface Person { id: string; name: string }
 
 const WEEKDAYS = [
@@ -301,6 +301,9 @@ export function EventDialog({ event, venues, hostOptions, defaultHosts, hostLock
         <label className="block"><span className={labelText}>Notes</span>
           <textarea rows={2} className={field} value={notes} onChange={e => setNotes(e.target.value)} /></label>
 
+        {!event && venues.find(v => v.id === venue)?.announces && (
+          <p className="text-xs text-gray-500">Members get an app notification when you add this event.</p>
+        )}
         <div className="flex justify-end gap-2 pt-1">
           <AdminButton label="Close" variant="ghost" onClick={onClose} />
           <AdminButton label={saving ? 'Saving…' : event ? 'Save' : 'Add event'} disabled={saving || !venue || !date || !teeTime || (actual.trim() !== '' && !actualTime)} onClick={() => void save()} />
@@ -407,6 +410,9 @@ export function SeriesDialog({ venues, hostOptions, defaultHosts, hostLocked = f
           ? <p className="text-sm text-gray-600">You’re the host and take the first slot.</p>
           : <HostSelect venueId={venue} hostOptions={hostOptions} value={host} onChange={setHost} />}
         <p className="text-sm text-gray-700">{count} date{count === 1 ? '' : 's'} in this range.</p>
+        {venues.find(v => v.id === venue)?.announces && (
+          <p className="text-xs text-gray-500">Members get one app notification for the whole series.</p>
+        )}
         <div className="flex justify-end gap-2 pt-1">
           <AdminButton label="Close" variant="ghost" onClick={onClose} />
           <AdminButton label={saving ? 'Creating…' : 'Create events'} disabled={saving || !count || !teeTime || count > 731} onClick={() => void save()} />

@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic'
 //   holding that event are skipped and reported). There is no daily limit:
 //   a venue-day holds as many foursomes as are posted, and sign-ups are
 //   bounded only by each event's own slots (Greg, 2026-12-15).
+//   Away from Aviara, every member gets one push, no email (noticePosted).
 //
 // Rules: src/lib/communities/permissions.ts, src/lib/events/*.
 
@@ -27,6 +28,8 @@ import { hostOptionsByVenue, leadHosts, manageableVenues, memberNames } from '@/
 import { todayAtVenue } from '@/lib/cancellation/policy'
 import { AVIARA_TIMEZONE, DEFAULT_MAX_PLAYERS_PER_DAY } from '@/lib/constants'
 import { takenSlots, totalSlots, type EventRow, type RegistrationRow } from '@/lib/events/rules'
+import { announcesEvents, type PostedEvent } from '@/lib/events/announce'
+import { noticePosted } from '@/lib/events/notify'
 import { planSeries, seriesProblem } from '@/lib/events/series'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
@@ -119,7 +122,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
         to_confirm: list.filter(r => r.status === 'joined' && r.awaiting_confirmation).length,
       }
     }),
-    venues: venues.map(v => ({ id: v.id, name: v.name, max_players_per_day: v.max_players_per_day })),
+    venues: venues.map(v => ({ id: v.id, name: v.name, max_players_per_day: v.max_players_per_day, announces: announcesEvents(v) })),
     hostOptions,
     defaultHosts,
   })
@@ -171,6 +174,7 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       .select('*')
       .single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    void noticePosted(admin, [data as PostedEvent])
     return NextResponse.json({ created: [data], skipped: [] })
   }
 
@@ -239,12 +243,13 @@ export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     const { data, error } = await admin
       .from('events')
       .insert(planned.map(p => ({ ...p, series_id: series.id, created_by: ctx.memberId })))
-      .select('id, event_date')
+      .select('id, course_id, event_date, tee_time, actual_tee_time, host_member_id')
     if (error) {
       logger.error('events: series insert failed', { action: 'events.series', errorMessage: error.message })
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
     created = data ?? []
+    void noticePosted(admin, (data ?? []) as PostedEvent[])
   }
 
   return NextResponse.json({ created, skipped: { already_posted: planSeries(request).length - planned.length } })
