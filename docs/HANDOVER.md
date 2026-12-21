@@ -282,7 +282,7 @@ Then do any dashboard steps the commit messages list (webhook events, env vars).
   - There is no admin screen for fees; Stripe's dashboard is the view.
 
 **Known gaps in the code:**
-- **Host names stored escaped.** Names and descriptions entered through the host application are HTML-escaped on save, so they show as `Fritz&#x27;s Golf`. The fix is to stop escaping on save, plus a migration to unescape the existing rows.
+- **Host names stored escaped.** Names and descriptions entered through the host application are HTML-escaped on save, so they show as `Sam&#x27;s Golf`. The fix is to stop escaping on save, plus a migration to unescape the existing rows.
 - **Hosted rounds have no GHL calendar of their own.** Editing or cancelling one doesn't re-sync the host's GHL availability schedule. The host screens no longer offer edit or cancel, but `PATCH /api/host/events/[id]` still accepts both.
 - **`/api/host/bookings`** offers any member's booking at any course to a host, with no venue filter.
 - **Pay-at-club rounds** that an admin never moves to a paid status never get the post-round survey.

@@ -65,9 +65,9 @@ export const mockCourse: Course = {
 const profiles: Record<string, MemberProfile> = {
   [MOCK_USER_ID]: {
     id: MOCK_USER_ID,
-    display_name: 'Fritz Dumdum',
+    display_name: 'Sam Rivera',
     avatar_url: null,
-    business_name: 'Rothbright',
+    business_name: 'Rivera Advisory',
     business_description: 'Strategic advisory and business development.',
     role_title: 'Founder & CEO',
     industry_category: 'Business Owner / Founder',
@@ -211,7 +211,7 @@ const buildMember = (
 })
 
 export const mockMembers: MemberWithProfile[] = [
-  { ...buildMember(MOCK_USER_ID, 'Fritz', 'Dumdum', 'fritz@rothbright.com', true), profile: profiles[MOCK_USER_ID] ?? null, home_course: mockCourse },
+  { ...buildMember(MOCK_USER_ID, 'Sam', 'Rivera', 'sam.rivera@example.com', true), profile: profiles[MOCK_USER_ID] ?? null, home_course: mockCourse },
   { ...buildMember(MOCK_MEMBER_2_ID, 'James', 'Whitfield', 'james@whitfieldcapital.com', false, '2024-02-01T00:00:00Z'), profile: profiles[MOCK_MEMBER_2_ID] ?? null, home_course: mockCourse },
   { ...buildMember(MOCK_MEMBER_3_ID, 'Sarah', 'Chen', 'sarah@chenlaw.com', false, '2024-02-10T00:00:00Z'), profile: profiles[MOCK_MEMBER_3_ID] ?? null, home_course: mockCourse },
   { ...buildMember(MOCK_MEMBER_4_ID, 'Marcus', 'Rivera', 'marcus@coastalcre.com', false, '2024-03-01T00:00:00Z'), profile: profiles[MOCK_MEMBER_4_ID] ?? null, home_course: mockCourse },
@@ -413,9 +413,9 @@ export const mockParticipants: ConversationParticipant[] = [
 ]
 
 export const mockMessages: Message[] = [
-  { id: 'msg-001', conversation_id: 'conv-001', sender_id: MOCK_MEMBER_2_ID, body: 'Hey Fritz, great meeting you at Aviara last week. Would love to connect on a couple of deal introductions.', created_at: '2024-03-01T10:30:00Z', edited_at: null, deleted_at: null },
+  { id: 'msg-001', conversation_id: 'conv-001', sender_id: MOCK_MEMBER_2_ID, body: 'Hey Sam, great meeting you at Aviara last week. Would love to connect on a couple of deal introductions.', created_at: '2024-03-01T10:30:00Z', edited_at: null, deleted_at: null },
   { id: 'msg-002', conversation_id: 'conv-001', sender_id: MOCK_USER_ID, body: 'Likewise James! Absolutely, let\'s set up a call. I have a few companies that could be a great fit for your portfolio.', created_at: '2024-03-01T11:00:00Z', edited_at: null, deleted_at: null },
-  { id: 'msg-003', conversation_id: 'conv-002', sender_id: MOCK_MEMBER_4_ID, body: 'Fritz, I have a great NNN retail asset coming to market next week — off-market before it goes public. Thought of you immediately.', created_at: '2024-03-05T09:15:00Z', edited_at: null, deleted_at: null },
+  { id: 'msg-003', conversation_id: 'conv-002', sender_id: MOCK_MEMBER_4_ID, body: 'Sam, I have a great NNN retail asset coming to market next week — off-market before it goes public. Thought of you immediately.', created_at: '2024-03-05T09:15:00Z', edited_at: null, deleted_at: null },
 ]
 
 // ---- Referrals -------------------------------------------------

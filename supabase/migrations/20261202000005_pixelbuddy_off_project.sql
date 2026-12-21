@@ -2,7 +2,7 @@
 -- get no notification of any kind from the app from now on.
 --
 -- Two accounts, both still is_admin although already suspended / cancelled:
--- jared.labtic@ and fritz.dumdum@pixelbuddysolutions.com. Admin notifications
+-- both @pixelbuddysolutions.com. Admin notifications
 -- (notifyAdmins, sendEmailToAdmins, the AI visibility report) go to every
 -- is_admin row whatever its membership status, so they kept arriving.
 --
