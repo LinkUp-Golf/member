@@ -850,6 +850,37 @@ export const NotificationTemplates = {
     }
   },
 
+  // ---- Host assessments (src/lib/hosts/assessment.ts, Greg 2026-12-20) ----
+
+  // To admins, once per host, when they have nothing posted more than 30 days out.
+  hostsToAssessForAdmins: (names: string[]): PushPayload => {
+    const shown = names.slice(0, 10)
+    const more = names.length - shown.length
+    const one = names.length === 1
+    return {
+      title: one ? `Host to assess: ${shown[0]}` : `${names.length} hosts to assess`,
+      body:  `No event on the calendar more than 30 days ahead: ${shown.join(', ')}${more > 0 ? `, and ${more} more` : ''}. Continue or revoke ${one ? 'their' : 'each one’s'} host status.`,
+      url:   '/admin/hosts?tab=assessments',
+      tag:   'host-assessment',
+      cta:   'Open assessments',
+    }
+  },
+
+  // To a host whose status an admin revoked. `accessUntil` ('YYYY-MM-DD') is
+  // their last day as a member when hosting was their only membership; null
+  // when they have one of their own, which simply carries on.
+  hostStatusRevoked: (firstName: string, ownMembership: boolean, accessUntil: string | null): PushPayload => ({
+    title: 'Your LinkUp host status has ended',
+    body:  `${firstName ? `${titleCaseName(firstName)}, thank you` : 'Thank you'} for being a LinkUp host. Because there haven’t been enough events posted recently, you are no longer a host. We’d love for you to continue as a regular member. `
+      + (ownMembership
+        ? 'Your membership carries on, and you can keep joining events. If your membership payments were paused while you were a host, they’ll resume on your next billing date.'
+        : `${accessUntil ? `Your member access continues through ${formatDay(accessUntil)}. ` : ''}Hosting included a free membership, so please join as a member to keep signing up for events and meeting the community.`),
+    url:   ownMembership ? '/calendar' : MEMBERSHIP_CHECKOUT_URL,
+    tag:   'host-status',
+    subject: 'Your LinkUp host status, and staying on as a member',
+    cta:   ownMembership ? 'See the calendar' : 'Become a member',
+  }),
+
   venueProposedForAdmins: (hostName: string, courseName: string): PushPayload => ({
     title: 'A host asked for a new club',
     body:  `${titleCaseName(hostName)} wants to host at ${courseName}, which isn't on LinkUp yet. Set it up under Courses and approve it; they're told when it's live.`,

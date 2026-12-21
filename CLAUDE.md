@@ -621,6 +621,33 @@ A partner league's members get a free month. Rules in `src/lib/partners/trial.ts
   (`trialReportCsv`: name, email, phone, signed up, code, events joined), which
   Greg sends the partner. Migration `20261207000001`.
 
+### Host assessments (2026-12-20)
+
+Keeping a host is Greg's judgement, one click at a time; nothing ends a host
+automatically. Rules in `src/lib/hosts/assessment.ts` (pure, tested in
+`host-assessment.test.ts`), the work in `assessment-store.ts` (tested);
+migration `20261220000003` (`host_assessments`, RLS on, no policies, and
+`hosts.assessment_notified_at`). The why is in `docs/decisions.md`.
+
+- **Who**: every active, non-admin host with no event dated more than 30 days
+  ahead, on **Admin → Hosts → Assessments** (`HostAssessments`,
+  `GET`/`POST /api/admin/hosts/assessments`; the Hosts menu badge counts them).
+- **Continue**: asked again in 30 days. **Revoke**: the host tags come off in
+  GHL (which suspends the host), the app syncs, `hostStatusRevoked` is emailed.
+  A GHL failure puts everything back. Someone whose membership came only from
+  hosting gets `host-grace-<community>` (`HOST_GRACE_TAGS`) for 14 days: member
+  access, not a host, not in `MEMBERSHIP_TAGS`, and no joining events dated
+  after it (409 `after_host_access`); then a guest.
+- **Revoke is refused outside the live app** (`isProductionApp`): staging shares
+  the same GHL account.
+- **Cron** `/api/cron/host-assessments` (daily 16:00 UTC, public in middleware,
+  checks `CRON_SECRET`, `?dry=1`, `?now=`): tells admins of hosts newly due, once
+  each (`hostsToAssessForAdmins`), and takes grace tags off.
+- **Stripe is not touched yet.** Greg wants a host's subscription paused while
+  they host and resumed on revoke. Until that's tested on one real subscription,
+  a revoked host with a membership of their own shows a "resume in Stripe"
+  reminder until **Done** (`billing_resumed_at`).
+
 ### External Outreach (2026-12-12)
 
 A paid prospecting service beside Curated Introductions: More → **External

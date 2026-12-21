@@ -8,17 +8,19 @@ import Link from 'next/link'
 import { AdminPageHeader, AdminTable, AdminTr, AdminTd, Badge } from '@/components/admin/AdminUI'
 import HostedEventsAdmin from '@/components/admin/HostedEventsAdmin'
 import HostActivity from '@/components/admin/HostActivity'
+import HostAssessments from '@/components/admin/HostAssessments'
 import { errorMessage } from '@/lib/errors/error-message'
 import type { CreditSummary } from '@/types'
 
 const fmtMoney = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
-type Tab = 'hosts' | 'activity' | 'events'
+type Tab = 'hosts' | 'assessments' | 'activity' | 'events'
 
 // Module-level so the array isn't rebuilt on every render.
 const TABS: { key: Tab; label: string }[] = [
   { key: 'hosts', label: 'Hosts' },
+  { key: 'assessments', label: 'Assessments' },
   { key: 'activity', label: 'Activity' },
   { key: 'events', label: 'Old rounds' },
 ]
@@ -73,7 +75,7 @@ export default function AdminHostsPage() {
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t === 'events' || t === 'activity') setTab(t)
+    if (t === 'events' || t === 'activity' || t === 'assessments') setTab(t)
   }, [])
   useEffect(() => { if (tab === 'hosts') loadHosts() }, [tab, loadHosts])
 
@@ -181,6 +183,8 @@ export default function AdminHostsPage() {
           </>
         )
       )}
+
+      {tab === 'assessments' && <HostAssessments onToast={showToast} />}
 
       {tab === 'activity' && <HostActivity onToast={showToast} />}
 

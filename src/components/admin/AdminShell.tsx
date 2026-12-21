@@ -249,6 +249,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [golfEventsCount, setGolfEventsCount] = useState(0)
   const [partnerApplicationsCount, setPartnerApplicationsCount] = useState(0)
   const [hostsCount, setHostsCount] = useState(0)
+  const [assessCount, setAssessCount] = useState(0)
   const [teeSheetCount, setTeeSheetCount] = useState(0)
   const [activeCourses, setActiveCourses] = useState<{ id: string; name: string }[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -320,6 +321,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     if (isAdmin) fetchCounts()
   }, [isAdmin, fetchCounts])
 
+  // Hosts waiting for a continue-or-revoke decision (Admin → Hosts → Assessments).
+  useEffect(() => {
+    if (!isAdmin) return
+    fetch('/api/admin/hosts/assessments?count=1')
+      .then(res => (res.ok ? res.json() : null))
+      .then(json => { if (json) setAssessCount(json.due ?? 0) })
+      .catch(() => {})
+  }, [isAdmin, pathname])
+
   // What the last tee sheet sync left for somebody to settle.
   useEffect(() => {
     if (!isAdmin) return
@@ -385,7 +395,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           eventsCount={eventsCount}
           golfEventsCount={golfEventsCount}
           partnerApplicationsCount={partnerApplicationsCount}
-                  hostsCount={hostsCount}
+                  hostsCount={hostsCount + assessCount}
                   teeSheetCount={teeSheetCount}
           activeCourses={activeCourses}
           user={{ email }}
@@ -433,7 +443,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
               eventsCount={eventsCount}
               golfEventsCount={golfEventsCount}
               partnerApplicationsCount={partnerApplicationsCount}
-                  hostsCount={hostsCount}
+                  hostsCount={hostsCount + assessCount}
                   teeSheetCount={teeSheetCount}
               activeCourses={activeCourses}
               user={{ email }}

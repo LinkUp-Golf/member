@@ -29,6 +29,7 @@ export type EventActionError =
   | 'not_awaiting'
   | 'no_guest_request'
   | 'after_trial'
+  | 'after_host_access'
   | 'failed'
 
 export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
@@ -40,6 +41,7 @@ export const EVENT_ACTION_MESSAGES: Record<EventActionError, string> = {
   not_awaiting: 'That request has already been answered.',
   no_guest_request: 'That request has already been answered.',
   after_trial: 'This event is after your free month ends. Become a member to join it.',
+  after_host_access: 'This event is after your member access ends. Become a member to join it.',
   failed: 'Something went wrong. Please try again.',
 }
 

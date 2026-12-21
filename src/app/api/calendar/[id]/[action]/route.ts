@@ -35,6 +35,7 @@ import { isHiddenFrom } from '@/lib/hosts/restrictions'
 import { loadViewerRestrictions } from '@/lib/hosts/restrictions-store'
 import { trialExpiryFor } from '@/lib/partners/store'
 import { trialAllowsDate } from '@/lib/partners/trial'
+import { hostGraceEndFor } from '@/lib/hosts/assessment-store'
 import { recordEventAttempt } from '@/lib/events/attempt-log'
 import type { AttemptOutcome, EventAttemptAction } from '@/lib/events/attempts'
 import type { AuthContext } from '@/lib/auth/types'
@@ -112,6 +113,9 @@ async function handle(
     // (src/lib/partners/trial.ts, Greg 2026-12-07).
     const trialEnds = target ? await trialExpiryFor(admin, ctx.memberId, ctx.isAdmin) : null
     if (target && trialEnds && !trialAllowsDate(trialEnds, target.event_date as string)) return fail('after_trial')
+    // A revoked host in their last days as a member, the same (src/lib/hosts/assessment.ts).
+    const graceEnds = target && !trialEnds ? await hostGraceEndFor(admin, ctx.memberId, ctx.isAdmin) : null
+    if (target && graceEnds && (target.event_date as string) >= graceEnds) return fail('after_host_access')
   }
 
   if (action === 'join') {

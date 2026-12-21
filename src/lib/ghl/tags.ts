@@ -102,10 +102,21 @@ export const HOST_COMMUNITY_TAGS: Record<string, string> = {
  */
 export const LEGACY_HOST_TAG = 'host'
 export const HOST_ROLE_TAGS: string[] = [...Object.keys(HOST_COMMUNITY_TAGS), LEGACY_HOST_TAG]
+
+// A revoked host's last days as a member (Greg, 2026-12-20): someone whose
+// membership came only from hosting keeps member access for a short while, so
+// they can join (src/lib/hosts/assessment.ts). Counts as membership of the
+// community, like the host tag it replaces, but makes nobody a host and isn't
+// in MEMBERSHIP_TAGS. The daily cron takes it off. Value: the community's slug.
+export const HOST_GRACE_TAGS: Record<string, string> = {
+  'host-grace-san diego': 'san-diego',
+  'host-grace-oc':        'orange-county',
+  'host-grace-riverside': 'riverside',
+}
 export const ROLE_ACCESS_TAGS: string[] = [PARTNER_ROLE_TAG, ...HOST_ROLE_TAGS]
 
 /** Every tag that lets someone into the app — course/membership tags plus roles. */
-export const ALL_LOGIN_TAGS = [...ALL_ACCESS_TAGS, ...Object.keys(COMMUNITY_MEMBER_TAGS), ...ROLE_ACCESS_TAGS] as string[]
+export const ALL_LOGIN_TAGS = [...ALL_ACCESS_TAGS, ...Object.keys(COMMUNITY_MEMBER_TAGS), ...Object.keys(HOST_GRACE_TAGS), ...ROLE_ACCESS_TAGS] as string[]
 
 // ---- Case-insensitive matching ------------------------------
 // Tag checks compare normalised forms, never raw strings. GHL applies its own
@@ -181,6 +192,14 @@ export function hostCommunitySlugs(tags: string[]): string[] {
   )].sort()
 }
 
+/** The communities (slugs) a revoked host still has member access to, sorted. */
+export function hostGraceSlugs(tags: string[]): string[] {
+  const held = new Set(tags.map(norm))
+  return [...new Set(
+    Object.entries(HOST_GRACE_TAGS).filter(([tag]) => held.has(norm(tag))).map(([, slug]) => slug),
+  )].sort()
+}
+
 /**
  * Whether two tag lists disagree on a role (host or referral partner). withAuth
  * re-syncs the member when they do, so a role tag given in GHL to someone
@@ -234,7 +253,8 @@ export function hasCourseAccessTag(tags: string[]): boolean {
 /**
  * The communities (slugs) someone is a member of by a community tag, with no
  * course fixed by the tag: a community membership tag (member-active-oc), in
- * map order, then a host's community tag (host-san diego).
+ * map order, then a host's community tag (host-san diego), then a revoked
+ * host's grace tag (host-grace-san diego).
  *
  * A host is a member of their community (Greg, 2026-12-12): free membership is
  * how hosts are paid, so the host tag alone gives them a home course, a place
@@ -245,12 +265,12 @@ export function hasCourseAccessTag(tags: string[]): boolean {
  */
 export function communityMemberSlugs(tags: string[]): string[] {
   const members = Object.entries(COMMUNITY_MEMBER_TAGS).filter(([tag]) => holds(tags, tag)).map(([, slug]) => slug)
-  return [...new Set([...members, ...hostCommunitySlugs(tags)])]
+  return [...new Set([...members, ...hostCommunitySlugs(tags), ...hostGraceSlugs(tags)])]
 }
 
-/** Whether a host tag makes them a member of some community (see communityMemberSlugs). */
+/** Whether hosting (or having just hosted: HOST_GRACE_TAGS) makes them a member of some community. */
 export function hasHostMembership(tags: string[]): boolean {
-  return hostCommunitySlugs(tags).length > 0
+  return hostCommunitySlugs(tags).length > 0 || hostGraceSlugs(tags).length > 0
 }
 
 // ---- Membership tags ----------------------------------------
@@ -283,4 +303,5 @@ export function hasMembershipTag(tags: string[]): boolean {
  */
 export function isGuestOnly(tags: string[]): boolean {
   return !hasMembershipTag(tags) && !hasTrialTag(tags) && !hasPartnerTag(tags) && !hasHostTag(tags)
+    && hostGraceSlugs(tags).length === 0
 }

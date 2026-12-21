@@ -16,7 +16,7 @@
 // A host of the community (host-san diego) is listed too: a host is a member
 // of their community (Greg, 2026-12-12; communityMemberSlugs in @/lib/ghl/tags).
 
-import { hasMembershipTag, hasTrialTag, hostCommunitySlugs, partnerTrialOf } from '@/lib/ghl/tags'
+import { hasMembershipTag, hasTrialTag, hostCommunitySlugs, hostGraceSlugs, partnerTrialOf } from '@/lib/ghl/tags'
 import { partnerName } from '@/lib/partners/trial'
 
 /** Whether a member row has any name to list them by. */
@@ -38,7 +38,7 @@ export function holdsCommunityMembership(
   communitySlug?: string | null,
 ): boolean {
   const tags = m.ghl_tags ?? []
-  if (communitySlug && hostCommunitySlugs(tags).includes(communitySlug)) return true
+  if (communitySlug && [...hostCommunitySlugs(tags), ...hostGraceSlugs(tags)].includes(communitySlug)) return true
   const wanted = communityTag?.trim() ? norm(communityTag) : null
   return wanted ? tags.some(t => norm(t) === wanted) : hasMembershipTag(tags)
 }
