@@ -49,7 +49,7 @@ export function isFormerMember(row: {
  *
  * It takes holding no access or role tag at all — someone left with a host or
  * referral-partner role keeps that workspace, and someone left with
- * member-guest or nbd client is a guest — and having been a member:
+ * member-guest is a guest — and having been a member:
  * membership_start_date is stamped by the sync for every contact that ever
  * held a membership tag, and a row already marked former stays former.
  */

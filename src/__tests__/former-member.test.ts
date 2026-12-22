@@ -27,9 +27,12 @@ describe('becomesFormerMember', () => {
     expect(becomesFormerMember(['member-active-sd'], wasMember)).toBe(false)
     expect(becomesFormerMember(['avi member'], wasMember)).toBe(false)
     expect(becomesFormerMember(['member-guest'], wasMember)).toBe(false)
-    expect(becomesFormerMember(['nbd client'], wasMember)).toBe(false)
     expect(becomesFormerMember(['host'], wasMember)).toBe(false)
     expect(becomesFormerMember(['referral-partner'], wasMember)).toBe(false)
+  })
+
+  it('is one who holds only the retired nbd client tag', () => {
+    expect(becomesFormerMember(['nbd client'], wasMember)).toBe(true)
   })
 
   it('is not a contact who was never a member — a prospect stays a guest', () => {
