@@ -53,6 +53,8 @@ export const GHL_OPPORTUNITY_FIELDS = {
 // id, it's the fallback that keeps the sync working through a rename.
 export const GHL_CONTACT_FIELDS = {
   NONPROFITS: '5lciQdYMkGh7nhNBl8UK', // {{contact.nonprofits}}
+  TITLE: 'uYbCi5zPpxSI9JPXkp6z',      // {{contact.title}}
+  LINKEDIN: 'QHj6brFlpBVcr3cPGGvf',   // {{contact.linkedin}}
 } as const
 
 // ---- Referral partners --------------------------------------

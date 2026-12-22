@@ -12,7 +12,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import type { GHLContact, GHLCalendarEvent, GHLBookingSlot } from '@/types'
 import { GHLError, ErrorCode } from '@/lib/errors/app-error'
 import { logger } from '@/lib/logger'
-import { GHL_BASE_URL, GHL_API_VERSION, GHL_OPPORTUNITY_SOURCE, GHL_DEFAULT_ASSIGNEE_ID, GHL_CALENDAR_PROVIDER_ID, GHL_CALENDAR_RULES, GHL_CALENDAR_APPOINTMENTS_PER_SLOT, GHL_CALENDAR_EVENT_TITLE, GHL_CALENDAR_LOCATION, GHL_CALENDAR_FORM_ID, GHL_CALENDAR_REDIRECT_URL, GHL_CALENDAR_THANKS_MESSAGE, GHL_BOOKING_REMINDER_WEBHOOK_PATH, GHL_PAYMENT_REMINDER_WEBHOOK_PATH, GHL_HOSTED_EVENT_TAKEDOWN_WEBHOOK_PATH } from '@/lib/constants'
+import { GHL_CONTACT_FIELDS, GHL_BASE_URL, GHL_API_VERSION, GHL_OPPORTUNITY_SOURCE, GHL_DEFAULT_ASSIGNEE_ID, GHL_CALENDAR_PROVIDER_ID, GHL_CALENDAR_RULES, GHL_CALENDAR_APPOINTMENTS_PER_SLOT, GHL_CALENDAR_EVENT_TITLE, GHL_CALENDAR_LOCATION, GHL_CALENDAR_FORM_ID, GHL_CALENDAR_REDIRECT_URL, GHL_CALENDAR_THANKS_MESSAGE, GHL_BOOKING_REMINDER_WEBHOOK_PATH, GHL_PAYMENT_REMINDER_WEBHOOK_PATH, GHL_HOSTED_EVENT_TAKEDOWN_WEBHOOK_PATH } from '@/lib/constants'
 import { getCache, withCache } from '@/lib/cache'
 import { GHL_CAL_RULES_NS, GHL_CAL_RULES_TTL_MS, ghlCalendarRulesKey } from '@/lib/cache/keys'
 import { remindersToSwitchOff, type GHLCalendarNotification } from './calendar-notifications'
@@ -272,7 +272,13 @@ export async function getContactCustomFieldDefs(): Promise<GHLCustomFieldDef[]> 
     return fields
   } catch (err) {
     logger.warn('getContactCustomFieldDefs failed', { action: 'ghl_custom_fields', errorMessage: String(err) })
-    return []
+    // An integration key without the custom-fields scope gets a 401 here. The
+    // fields whose ids we know still sync, both ways.
+    return [
+      { id: GHL_CONTACT_FIELDS.TITLE, name: 'Title', fieldKey: 'contact.title' },
+      { id: GHL_CONTACT_FIELDS.LINKEDIN, name: 'LinkedIn', fieldKey: 'contact.linkedin' },
+      { id: GHL_CONTACT_FIELDS.NONPROFITS, name: 'Non-profits', fieldKey: 'contact.nonprofits' },
+    ]
   }
 }
 

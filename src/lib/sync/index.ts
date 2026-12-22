@@ -16,6 +16,7 @@ import { upsertMember, deactivateMember, stampMembershipLifecycle } from './memb
 import { syncCourseMemberships } from './membership.sync'
 import { ensurePartnerRow, syncHostStatus } from './roles.sync'
 import { syncProfileFromGhl } from './profile.sync'
+import { syncHostClubFromGhl } from './host-club.sync'
 import type { GHLContact } from '@/types'
 import type { SyncContext, SyncResult } from './types'
 
@@ -108,6 +109,7 @@ export async function syncMember(params: {
   // The host tag is the host engagement (Greg, 2026-12-05): with it the host
   // row is active, without it suspended. Only Greg adds or removes it in GHL.
   await syncHostStatus(userId, contact, hasHostTag(tags), ctx)
+  if (hasHostTag(tags)) await syncHostClubFromGhl({ userId, contact, ctx })
   if (hasPartnerTag(tags)) await ensurePartnerRow(userId, contact, ctx)
 
   log.info('Member sync complete', { ghlContactId: contact.id, metadata: { isMember } })

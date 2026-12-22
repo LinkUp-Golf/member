@@ -141,6 +141,14 @@ export async function keptOutByHost(admin: AdminClient, hostMemberId: string, me
   return out
 }
 
+/** Forgets a host's own choice about a member, so only their exclusions decide. */
+export async function clearChoice(admin: AdminClient, hostMemberId: string, memberId: string): Promise<void> {
+  for (const table of ['host_exclusion_exceptions', 'host_member_restrictions'] as const) {
+    const { error } = await admin.from(table).delete().eq('host_member_id', hostMemberId).eq('member_id', memberId)
+    if (error) throw new Error(error.message)
+  }
+}
+
 /**
  * Restricts a member from a host's events, or lets them in, and returns the
  * choice now on record. Letting in someone the host's exclusions match records
