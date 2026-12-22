@@ -370,7 +370,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 
 | Route | Methods | What it does |
 | --- | --- | --- |
-| `/api/hosts` | GET | GET /api/hosts → { hosts: HostIntroduction[] } Every active host, for the member page that introduces them (/meet-the-hosts). No email or phone, and nothing about who a host keeps out of their events. Members only: … |
+| `/api/hosts` | GET | GET /api/hosts → { hosts: HostIntroduction[] } Every active host, for the member page that introduces them (/meet-the-hosts). No email or phone, and nothing about who a host keeps out of their events. Hosts only until … |
 
 ### /api/insights
 

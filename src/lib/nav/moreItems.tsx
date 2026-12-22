@@ -1,5 +1,6 @@
 import { Gift, Bell, Smartphone, FileText, Settings, BadgeDollarSign, ShieldCheck, Flag, CreditCard, SlidersHorizontal, Send, UserRound, Users } from 'lucide-react'
 import Icon, { type IconName } from '@/components/ui/Icon'
+import { MEMBERS_SEE_HOSTS } from '@/lib/hosts/profile'
 import { FEATURES } from '@/lib/features'
 import type { MemberRoles } from '@/hooks/useMemberRoles'
 
@@ -51,6 +52,14 @@ const HOST_PROFILE_ITEM: MoreItem = {
   desc: 'How members get to know you',
 }
 
+// In Community for everyone once MEMBERS_SEE_HOSTS is on; hosts only until then.
+const MEET_HOSTS_ITEM: MoreItem = {
+  href: '/meet-the-hosts',
+  label: 'Meet Our Hosts',
+  icon: <Users className="w-5 h-5" strokeWidth={1.9} />,
+  desc: 'The members who host rounds at their clubs',
+}
+
 const ADMIN_WORKSPACE_ITEM: MoreItem = {
   href: '/admin',
   label: 'Admin',
@@ -78,7 +87,7 @@ export const MORE_ITEMS: MoreGroup[] = [
   {
     group: 'Community',
     items: [
-      { href: '/meet-the-hosts', label: 'Meet Our Hosts', icon: <Users className="w-5 h-5" strokeWidth={1.9} />, desc: 'The members who host rounds at their clubs' },
+      ...(MEMBERS_SEE_HOSTS ? [MEET_HOSTS_ITEM] : []),
       { href: '/more/events', label: 'Member Events', icon: svgIcon('next-round'), desc: 'Browse and submit community events' },
       { href: '/more/announcements', label: 'Announcements', icon: svgIcon('announcement'), desc: 'Community news and updates' },
       { href: '/more/promotions', label: 'Member Offers', icon: <Gift className="w-5 h-5" strokeWidth={1.9} />, desc: 'Exclusive deals for members' },
@@ -104,7 +113,7 @@ export const MORE_ITEMS: MoreGroup[] = [
  */
 export function getMoreItems(roles: MemberRoles): MoreGroup[] {
   const workspaceItems: MoreItem[] = []
-  if (roles.isHost) workspaceItems.push(HOST_WORKSPACE_ITEM, HOST_PROFILE_ITEM)
+  if (roles.isHost) workspaceItems.push(HOST_WORKSPACE_ITEM, HOST_PROFILE_ITEM, ...(MEMBERS_SEE_HOSTS ? [] : [MEET_HOSTS_ITEM]))
   if (roles.isPartner) workspaceItems.push(PARTNER_WORKSPACE_ITEM)
   if (roles.isAdmin) workspaceItems.push(ADMIN_WORKSPACE_ITEM)
 

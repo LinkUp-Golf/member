@@ -27,6 +27,14 @@ export const HOST_CLUB_FIELD_KEYS: Record<(typeof HOST_CLUB_FIELDS)[number], str
   club_town: 'contact.host_club_town',
 }
 
+/**
+ * Whether members see Meet Our Hosts (/meet-the-hosts). False: hosts only,
+ * until enough hosts have filled in their profile (Greg, 2026-12-22, who says
+ * when). This one switch decides the page (middleware), its data (GET
+ * /api/hosts), its menu entry and the wording on Your Host Profile.
+ */
+export const MEMBERS_SEE_HOSTS: boolean = false
+
 export const HOST_MESSAGE_MAX_LENGTH = 2000
 const FIELD_MAX_LENGTH = 200
 

@@ -17,6 +17,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { decryptOverrides } from 'flags'
 import { DEFAULT_LANDING_PATH } from '@/lib/constants'
+import { MEMBERS_SEE_HOSTS } from '@/lib/hosts/profile'
 import { isGuestOnly } from '@/lib/ghl/tags'
 import { BECOME_A_MEMBER_PATH, isOpenToGuests } from '@/lib/auth/guest-paths'
 import { FORMER_MEMBER_LANDING_PATH, isClosedToFormerMember, isFormerMember } from '@/lib/auth/former-member'
@@ -68,7 +69,8 @@ const PARTNER_ROUTES = ['/partner']
 
 // The host workspace. Access is owning a hosts row, created when an admin
 // approves a host application — same row-is-the-role model as /partner.
-const HOST_ROUTES = ['/host']
+// Meet Our Hosts is hosts only until MEMBERS_SEE_HOSTS is switched on.
+const HOST_ROUTES = MEMBERS_SEE_HOSTS ? ['/host'] : ['/host', '/meet-the-hosts']
 
 // The business dashboard. Its own layout is the gate (admins, and the
 // dashboard-only viewers in dashboard_viewers, who may hold no membership).
