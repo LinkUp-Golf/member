@@ -16,7 +16,7 @@ import { ExclusionsCard } from '@/components/hosts/ExclusionsCard'
 import { ExceptionsCard } from '@/components/hosts/ExceptionsCard'
 import { errorMessage } from '@/lib/errors/error-message'
 import { useProfile } from '@/hooks/useProfile'
-import { HOST_MESSAGE_MAX_LENGTH, type HostProfileForm } from '@/lib/hosts/profile'
+import { HOST_MESSAGE_MAX_LENGTH, MEMBERS_SEE_HOSTS, type HostProfileForm } from '@/lib/hosts/profile'
 import type { ExclusionSubject, HostChoice, HostExclusions } from '@/lib/hosts/exclusions'
 
 type Person = ExclusionSubject & { id: string; name: string; choice: HostChoice }
@@ -80,7 +80,7 @@ export default function HostProfilePage() {
       if (res.ok) {
         setSaved(json.profile)
         setForm(json.profile)
-        setResult({ ok: true, text: 'Saved. Members see this on Meet Our Hosts.' })
+        setResult({ ok: true, text: MEMBERS_SEE_HOSTS ? 'Saved. Members see this on Meet Our Hosts.' : 'Saved. For now only hosts can see Meet Our Hosts.' })
         void refetch()
       } else {
         setResult({ ok: false, text: errorMessage(json, 'Could not save.') })
@@ -97,7 +97,7 @@ export default function HostProfilePage() {
       <AdminPageHeader
         title="Your Host Profile"
         description="This is how members get to know you. Check what we have and change anything that isn’t right."
-        action={<Link href="/meet-the-hosts" className="text-sm font-medium text-green-800 underline">See what members see</Link>}
+        action={<Link href="/meet-the-hosts" className="text-sm font-medium text-green-800 underline">{MEMBERS_SEE_HOSTS ? 'See what members see' : 'See how it will look'}</Link>}
       />
 
       {error && (
