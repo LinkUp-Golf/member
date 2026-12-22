@@ -1,7 +1,7 @@
 'use client'
 
 // The industries and jobs a host keeps out of their events, at the top of
-// Host → Members (Greg, 2026-12-19). Nothing changes until Save: the card
+// Host → Members (Greg, 2026-12-19), and on Your Host Profile (2026-12-22). Nothing changes until Save: the card
 // lists who the choices would keep out first, because job titles are typed
 // freely and one word can catch more people than the host meant.
 // Rule: src/lib/hosts/exclusions.ts, the same one the server applies.
@@ -17,11 +17,20 @@ type Person = ExclusionSubject & { id: string; name: string; choice: HostChoice 
 
 const key = (e: HostExclusions) => JSON.stringify([[...e.industries].sort(), [...e.words].sort()])
 
-export function ExclusionsCard({ saved, suggested, people, onSaved }: {
+export function ExclusionsCard({
+  saved, suggested, people, onSaved,
+  title = 'Who to keep out of your events',
+  intro = 'Everyone who matches is kept out, including people who join LinkUp later.',
+  letInHint = 'Someone you’d like to let in? Save, then tap Allow beside their name in the list below.',
+}: {
   saved: HostExclusions
   suggested: string[]
   people: Person[]
   onSaved: (value: HostExclusions) => void
+  /** Wording for where it's shown: Host → Members (the defaults) or Your Host Profile. */
+  title?: string
+  intro?: string
+  letInHint?: string
 }) {
   const [draft, setDraft] = useState(saved)
   const [typed, setTyped] = useState('')
@@ -73,8 +82,8 @@ export function ExclusionsCard({ saved, suggested, people, onSaved }: {
 
   return (
     <section aria-labelledby="exclusions-title" className="mb-8 rounded-xl border border-gray-100 bg-white p-4 sm:p-5">
-      <h2 id="exclusions-title" className="font-semibold text-gray-900">Who to keep out of your events</h2>
-      <p className="mt-1 text-sm text-gray-500">Everyone who matches is kept out, including people who join LinkUp later.</p>
+      <h2 id="exclusions-title" className="font-semibold text-gray-900">{title}</h2>
+      <p className="mt-1 text-sm text-gray-500">{intro}</p>
 
       <h3 className="mt-4 text-sm font-medium text-gray-900">Jobs</h3>
       <p className="text-sm text-gray-500">We look for these words in each member’s job title and company. One word, such as “wealth”, finds more people than two.</p>
@@ -160,7 +169,7 @@ export function ExclusionsCard({ saved, suggested, people, onSaved }: {
                 return <li key={p.id}>{p.name}{job && <span className="text-gray-500"> ({job})</span>}</li>
               })}
             </ul>
-            <p className="mt-2 text-gray-500">Someone you’d like to let in? Save, then tap Allow beside their name in the list below.</p>
+            <p className="mt-2 text-gray-500">{letInHint}</p>
           </>
         )}
       </div>
