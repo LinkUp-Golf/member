@@ -53,17 +53,16 @@ describe('member-active-SD', () => {
 describe('the tags it sits beside', () => {
   it('leaves the existing Aviara tags working', () => {
     // Adding SD is additive — no member carrying an older spelling loses access.
-    for (const tag of ['avi member', 'avi member - active', 'nbd client']) {
+    for (const tag of ['avi member', 'avi member - active']) {
       expect(hasCourseAccessTag([tag]), tag).toBe(true)
       expect(courseSlugForTag(tag), tag).toBe('aviara')
     }
   })
 
-  it('keeps nbd client as access without membership', () => {
-    // Access and membership are deliberately different sets: an NBD client can
-    // book, but no referral partner gets paid for one.
-    expect(hasCourseAccessTag(['nbd client'])).toBe(true)
-    expect(hasMembershipTag(['nbd client'])).toBe(false)
+  it('grants nothing for the retired nbd client tag', () => {
+    // Greg, 2026-12-22: no longer used, taken off every contact.
+    expect(hasAnyAccessTag(['nbd client'])).toBe(false)
+    expect(courseSlugForTag('nbd client')).toBeNull()
   })
 
   it('does not treat a role tag as course access', () => {
@@ -111,14 +110,14 @@ describe('matching is case-insensitive', () => {
     // syncMember takes the first entry as the home course. Deriving it from the
     // order GHL happened to return the contact's tags in would make a member's
     // home course wobble between syncs.
-    expect(courseTagsHeld(['nbd client', 'MEMBER-ACTIVE-SD', 'avi member'])).toEqual([
-      'avi member', 'member-active-SD', 'nbd client',
+    expect(courseTagsHeld(['member-guest', 'MEMBER-ACTIVE-SD', 'avi member'])).toEqual([
+      'avi member', 'member-active-SD', 'member-guest',
     ])
   })
 
   it('overlaps two lists regardless of case', () => {
     expect(tagsOverlap(['MEMBER-ACTIVE-SD'], ['member-active-SD'])).toBe(true)
-    expect(tagsOverlap(['nbd client'], ['avi member'])).toBe(false)
+    expect(tagsOverlap(['member-guest'], ['avi member'])).toBe(false)
     expect(tagsOverlap([], ['avi member'])).toBe(false)
   })
 
@@ -131,7 +130,7 @@ describe('matching is case-insensitive', () => {
 
 describe('derived lists stay consistent', () => {
   it('every membership tag is also an access tag', () => {
-    // The reverse isn't true (nbd client). But a membership tag that didn't
+    // The reverse isn't true (member-guest). But a membership tag that didn't
     // grant access would pay commission to someone who can't book.
     for (const tag of MEMBERSHIP_TAGS) expect(hasCourseAccessTag([tag]), tag).toBe(true)
   })
@@ -156,12 +155,12 @@ describe('isGuestOnly — who the guest gate refuses', () => {
   })
 
   it('is not a guest when they hold a host or partner role', () => {
-    expect(isGuestOnly(['nbd client', 'host'])).toBe(false)
+    expect(isGuestOnly(['member-guest', 'host'])).toBe(false)
     expect(isGuestOnly(['referral-partner'])).toBe(false)
   })
 
   it('treats access without a membership as a guest', () => {
-    expect(isGuestOnly(['nbd client'])).toBe(true)
+    expect(isGuestOnly(['member-guest'])).toBe(true)
   })
 })
 

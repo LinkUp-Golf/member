@@ -8,7 +8,7 @@
 // The directory lists only people carrying their community's membership tag
 // (`communities.membership_tag`, 'member-active-SD' for San Diego), Greg
 // 2026-12-03. Before that it listed every 'active' row at the course, and an
-// old access tag such as 'nbd client' or 'avi member - active' keeps a row
+// old access tag such as 'avi member - active' keeps a row
 // 'active' — so taking 'member-active-SD' off someone in GHL left them in the
 // directory. Only the listing changed: what the old tags let someone do in the
 // app (sign in, book as a guest) is unchanged.
@@ -30,7 +30,7 @@ const norm = (tag: string) => tag.trim().toLowerCase()
  * Whether the member carries the community's membership tag, or hosts in it
  * (`communitySlug`: its host-<community> tag). With no tag set for the
  * community, any membership tag counts (never an access-only one like
- * 'nbd client' or 'member-guest': those are guests, not members).
+ * 'member-guest': those are guests, not members).
  */
 export function holdsCommunityMembership(
   m: { ghl_tags?: string[] | null },
