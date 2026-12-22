@@ -30,7 +30,6 @@ export const COURSE_TAG_MAP = {
   'avi member':          'aviara',
   'avi member - active': 'aviara', // id to trigger ghl workflow
   'member-active-SD':    'aviara',
-  'nbd client':          'aviara',
   // Access only, never a membership — see MEMBER_GUEST_TAG above. Points at the
   // one community there is; a second would need guests mapped to theirs.
   [MEMBER_GUEST_TAG]:    'aviara',
@@ -256,7 +255,7 @@ export function hasHostMembership(tags: string[]): boolean {
 // ---- Membership tags ----------------------------------------
 // The tags that mean "this person holds a membership" — the signal referral
 // commission is paid on. Narrower than ALL_ACCESS_TAGS on purpose: an access
-// tag like 'nbd client' grants course access without being a membership.
+// tag like 'member-guest' grants course access without being a membership.
 // 'member-active-SD' belongs here, not just in COURSE_TAG_MAP: it means an
 // active member, so a referral that converts into one has to earn commission
 // the same as 'avi member - active' does. `satisfies` keeps this list honest —
@@ -275,7 +274,7 @@ export function hasMembershipTag(tags: string[]): boolean {
 
 /**
  * Whether someone is in the app as a guest: let in by an access tag (a member's
- * guest, an 'nbd client') but holding no membership, and no host or partner
+ * guest) but holding no membership, and no host or partner
  * role either. A guest gets their own bookings and their own account and
  * nothing else — the API by withAuth (`allowGuests`), the pages by the
  * middleware redirect (@/lib/auth/guest-paths). Admins are exempt at both;
