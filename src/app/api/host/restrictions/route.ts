@@ -7,9 +7,10 @@ export const dynamic = 'force-dynamic'
 //   although their exclusions match) or null.
 //   Every member (all communities: any member may join any region's events),
 //   likely competitors first.
-// PUT /api/host/restrictions   { member_id, restricted: boolean }
+// PUT /api/host/restrictions   { member_id, restricted: boolean | null }
 //   Restricts that member from this host's events, or lifts it. Nobody is
 //   told; a member already on one of the host's events keeps it.
+//   Null forgets the choice (an exception removed on Your Host Profile).
 //   Returns the choice now on record.
 // PUT /api/host/restrictions   { exclusions: { industries, words } }
 //   Replaces the industries and jobs kept out of this host's events.
@@ -26,7 +27,7 @@ import { communityFromTags } from '@/lib/ghl/profile-fields'
 import { nameOrEmail } from '@/lib/utils'
 import { reviewOrder, suggestedExclusionWords, type ReviewPerson } from '@/lib/hosts/restrictions'
 import { parseExclusions, type HostChoice } from '@/lib/hosts/exclusions'
-import { allowedByHost, exclusionsOfHost, restrictedByHost, saveExclusions, setRestricted } from '@/lib/hosts/restrictions-store'
+import { allowedByHost, clearChoice, exclusionsOfHost, restrictedByHost, saveExclusions, setRestricted } from '@/lib/hosts/restrictions-store'
 
 const PAGE = 1000
 
@@ -108,7 +109,7 @@ export const PUT = withHostAuth(async (req: NextRequest, ctx) => {
     return NextResponse.json({ exclusions: parsed.value })
   }
   const memberId = typeof body.member_id === 'string' ? body.member_id : ''
-  if (!validateUUID(memberId, 'member_id').valid || typeof body.restricted !== 'boolean') {
+  if (!validateUUID(memberId, 'member_id').valid || (typeof body.restricted !== 'boolean' && body.restricted !== null)) {
     return NextResponse.json({ error: 'Pick a member' }, { status: 400 })
   }
   if (memberId === ctx.memberId) return NextResponse.json({ error: 'That’s you' }, { status: 400 })
@@ -116,6 +117,10 @@ export const PUT = withHostAuth(async (req: NextRequest, ctx) => {
   const { data: exists } = await admin.from('members').select('id').eq('id', memberId).maybeSingle()
   if (!exists) return NextResponse.json({ error: 'That member no longer exists' }, { status: 404 })
   try {
+    if (body.restricted === null) {
+      await clearChoice(admin, ctx.memberId, memberId)
+      return NextResponse.json({ member_id: memberId, choice: null })
+    }
     const choice = await setRestricted(admin, ctx.memberId, memberId, body.restricted)
     return NextResponse.json({ member_id: memberId, choice })
   } catch (err) {

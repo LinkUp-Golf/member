@@ -17,7 +17,8 @@
 //   Date of birth ⇄  standard field dateOfBirth (private; matching only)
 //   Gender        ⇄  tags gender-male / gender-female / gender-pns (private)
 // Community comes from the membership tag (GHL → app only).
-// Name, email and phone stay GHL-only: members can't edit them in the app.
+// Email and phone stay GHL-only: members can't edit them in the app. Nor can
+// they edit their name, except a host, on Your Host Profile (2026-12-22).
 // ============================================================
 
 import { MAX_NONPROFITS, parseNonprofits } from '@/lib/profile/nonprofits'
@@ -157,9 +158,14 @@ export interface ProfileChanges {
   nonprofits?: string[] | null
   /** YYYY-MM-DD, or null to clear (including "Prefer not to say"). */
   date_of_birth?: string | null
+  /** Hosts only. Never blank. */
+  first_name?: string
+  last_name?: string
 }
 
 export interface GhlContactUpdate {
+  firstName?: string
+  lastName?: string
   companyName?: string
   dateOfBirth?: string | null
   customFields?: Array<{ id: string; field_value: string }>
@@ -186,6 +192,8 @@ export function contactUpdateBody(
     else missing.push(key)
   }
 
+  if (changes.first_name?.trim()) body.firstName = changes.first_name.trim()
+  if (changes.last_name?.trim()) body.lastName = changes.last_name.trim()
   if ('business_name' in changes) body.companyName = (changes.business_name ?? '').trim()
   if ('role_title' in changes) custom('role_title', (changes.role_title ?? '').trim())
   if ('linkedin_url' in changes) custom('linkedin_url', (changes.linkedin_url ?? '').trim())

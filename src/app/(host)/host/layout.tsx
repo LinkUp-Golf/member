@@ -10,7 +10,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { motion } from 'framer-motion'
-import { LayoutDashboard, CalendarDays, History, Wallet, ChevronLeft, UserX, Flag } from 'lucide-react'
+import { LayoutDashboard, CalendarDays, History, Wallet, ChevronLeft, UserX, Flag, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FullScreenLoader } from '@/components/ui/Loading'
 import { useMemberRoles } from '@/hooks/useMemberRoles'
@@ -20,7 +20,8 @@ import SidebarSignOut from '@/components/layout/SidebarSignOut'
 import { DEFAULT_LANDING_PATH } from '@/lib/constants'
 
 const NAV_ITEMS = [
-  { href: '/host',         label: 'Overview',  short: 'Overview', icon: LayoutDashboard },
+  { href: '/host',         label: 'Overview',  short: 'Home', icon: LayoutDashboard },
+  { href: '/host/profile', label: 'Your Host Profile', short: 'Profile', icon: UserRound },
   { href: '/host/events',  label: 'My Events', short: 'Events',   icon: CalendarDays },
   { href: '/host/venues',  label: 'My Venues', short: 'Venues',   icon: Flag },
   { href: '/host/members', label: 'Members',   short: 'Members',  icon: UserX },
