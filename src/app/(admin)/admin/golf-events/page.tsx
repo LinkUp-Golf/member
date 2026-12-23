@@ -1289,6 +1289,13 @@ function CreateCourseDrawer({ editingCourse, onClose, onCreated, onError, onMana
     if (!editingCourse?.id) return
     fetch(`/api/admin/courses/${editingCourse.id}/hosts`).then(r => r.json()).then(d => setLeadOptions(d.hosts ?? [])).catch(() => setLeadOptions([]))
   }, [editingCourse?.id])
+  // The select is registered before its options arrive, so the browser falls
+  // back to "No lead host" and saving the form would clear the lead host.
+  // Re-apply the saved one once it is in the list.
+  const savedLead = editingCourse?.lead_host_member_id ?? ''
+  useEffect(() => {
+    if (savedLead && leadOptions.some(h => h.id === savedLead)) setValue('lead_host_member_id', savedLead)
+  }, [leadOptions, savedLead, setValue])
 
   const selectedCalendar = ghlCalendars.find(c => c.id === watchedCalendarId) ?? null
 
