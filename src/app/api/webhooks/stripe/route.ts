@@ -12,6 +12,13 @@ export const dynamic = 'force-dynamic'
 // The same two events settle an External Outreach invoice, which carries
 // OUTREACH_METADATA_KEY instead (src/lib/outreach/store.ts).
 //
+// For the monthly membership, which GHL sells and Stripe charges
+// (src/lib/billing/card.ts):
+//
+//   invoice.payment_failed      the member is sent a link to add a new card.
+//   checkout.session.completed  a new card was entered: put it on the
+//                     subscription, even if the member closed the page.
+//
 // And, for fees from before invoicing, when a card on file was charged:
 //
 //   checkout.session.completed / payment_intent.succeeded
@@ -34,6 +41,8 @@ import { getStripe } from '@/lib/stripe/client'
 import { FEE_METADATA_KEY, settleFeePaid, settleFeeWaived } from '@/lib/cancellation/fees'
 import { OUTREACH_METADATA_KEY } from '@/lib/outreach/rules'
 import { settlePeriod } from '@/lib/outreach/store'
+import { finishCardUpdate, tellCardFailed } from '@/lib/billing/card'
+import { CARD_SUBSCRIPTION_KEY } from '@/lib/billing/rules'
 import { createAdminClient } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
 
@@ -80,8 +89,13 @@ export async function POST(req: NextRequest) {
         if (periodId) await settlePeriod(admin, periodId, 'void')
         break
       }
+      case 'invoice.payment_failed': {
+        if (event.data.object.id) await tellCardFailed(event.data.object.id)
+        break
+      }
       case 'checkout.session.completed': {
         const session = event.data.object
+        if (session.metadata?.[CARD_SUBSCRIPTION_KEY]) await finishCardUpdate(session.id)
         const feeId = session.metadata?.[FEE_METADATA_KEY]
         if (feeId && session.payment_status === 'paid') {
           const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? null
