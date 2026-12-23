@@ -177,6 +177,7 @@ The template is [`.env.local.example`](../.env.local.example). Locally they go i
 | `RESEND_WEBHOOK_SECRET` | For email | Verifies `POST /api/webhooks/resend` (Svix signature) |
 | `EMAIL_UNSUBSCRIBE_SECRET` | Optional | Signs unsubscribe links; falls back to the service-role key |
 | `STRIPE_SECRET_KEY` | For fees | Turns the cancellation policy on. Unset means no fees |
+| `STRIPE_REPORTING_KEY` | No | A restricted Stripe key that only reads (Customers, Subscriptions, Invoices, Charges and Refunds), for Insights → Revenue. Unset, that screen uses `STRIPE_SECRET_KEY` |
 | `STRIPE_WEBHOOK_SECRET` | For fees | Verifies `POST /api/webhooks/stripe` |
 | `CRON_SECRET` | Yes | Vercel sends it to every cron route; 32+ random characters |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional | Shared cache |

@@ -11,6 +11,7 @@ import { canViewInsights, isAdminMember } from '@/lib/insights/server'
 import { DEFAULT_LANDING_PATH } from '@/lib/constants'
 import SidebarSignOut from '@/components/layout/SidebarSignOut'
 import AdminShell from '@/components/admin/AdminShell'
+import InsightsTabs from '@/components/insights/InsightsTabs'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +30,7 @@ export default async function InsightsLayout({ children }: { children: React.Rea
   // Admins get the admin panel's own menu here, so Insights is one more page of
   // it rather than a dead end. A dashboard-only viewer can open no admin page,
   // so they keep the plain header below.
-  if (isAdmin) return <AdminShell>{children}</AdminShell>
+  if (isAdmin) return <AdminShell><InsightsTabs />{children}</AdminShell>
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans">
