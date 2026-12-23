@@ -1077,6 +1077,17 @@ export const NotificationTemplates = {
     cta:   'View payments',
   }),
 
+  // ---- The monthly membership (src/lib/billing/card.ts) ----
+  // `path` carries a signed link, so it works for someone who can't sign in.
+  membershipPaymentFailed: (amount: string, path: string): PushPayload => ({
+    title: 'Your membership payment didn’t go through',
+    body:  `We couldn’t charge your card ${amount} for your LinkUp Golf membership. Add a new card to keep your membership. You’ll see what will be charged before you save it.`,
+    url:   path,
+    tag:   'membership-payment',
+    subject: 'Please update your card for LinkUp Golf',
+    cta:   'Update card',
+  }),
+
   // ---- External Outreach (src/lib/outreach/rules.ts) ----
   // `invoiceUrl` is Stripe's invoice page; without one (Stripe couldn't be
   // reached) the member is told the invoice will follow.

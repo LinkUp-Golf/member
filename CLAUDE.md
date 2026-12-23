@@ -365,6 +365,28 @@ cancel routes all read it.
 - Nothing blocks a member with an unpaid fee from booking again; the invoice
   and its due date are the whole of the collection.
 
+### Membership card (Update card, 2026-12-23)
+
+GHL sells the membership, Stripe charges it. **More → Payments** shows the
+member's own subscription (found by `metadata.contactId`, then by email) and
+**Update card**. Rules in `src/lib/billing/rules.ts` (pure), Stripe in
+`card.ts`, the emailed link in `link.ts`; tested in `update-card.test.ts`.
+
+- The card is entered on Stripe's page (Checkout, setup mode), which states what
+  will be charged. `finishCardUpdate` then puts it on the subscription, makes it
+  the customer's default and pays the missed invoices named on the session, only
+  while the subscription is failing. It runs from the page the member returns to
+  (`/update-card?session_id=`) and from the webhook, and applies once
+  (`linkup_card_result` on the session).
+- **Webhook**: `invoice.payment_failed` pushes and emails the member a signed
+  30-day link (`/update-card?t=`), once per invoice (`linkup_card_email_sent` on
+  the invoice). `/update-card` and `/api/update-card` are public, because a
+  failed payment can take the membership tag off.
+- A subscription Stripe has already ended can't be revived: **Join again**.
+- Uses `STRIPE_SECRET_KEY`, which has to be the live key of the account GHL
+  charges through, and able to write Subscriptions, Customers, Invoices and
+  Checkout Sessions.
+
 ### Push Notifications
 
 - **Hook**: `usePushNotifications()` in `src/hooks/usePushNotifications.ts`

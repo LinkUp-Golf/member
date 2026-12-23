@@ -37,6 +37,8 @@ const PUBLIC_ROUTES = [
   '/api/auth/signout',            // clears session cookie server-side
   '/robots.txt',                  // crawlers must reach it to read it (src/app/robots.ts)
   '/api/version',                 // which build is deployed (UpdateWatcher); a commit hash, nothing more
+  '/update-card',                 // new card for a failed membership payment: signed link or Stripe session
+  '/api/update-card',             // that page's POST; checks the same
   '/api/webhooks',                // GHL and Resend webhooks: secured by signature, not session
   '/api/tee-sheet-sync',          // the Chrome extension: checks its own code (src/lib/tee-sheet/sync.ts)
   '/api/email/unsubscribe',       // reached from an inbox; the signed token is the only credential
