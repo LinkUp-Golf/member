@@ -150,6 +150,8 @@ Nothing needs creating in Stripe beforehand: no products, prices or invoice temp
 
 **Worth checking in Stripe's email settings** (Settings → Customer emails). The app sends its own invoice and receipt emails, so with Stripe's "successful payments" receipts turned on, a member gets two receipts. Stripe's reminders for overdue invoices are optional, and the app sends none of its own.
 
+**Changing a membership card** (More → Payments → Update card) uses the same key and webhook. Two things to set up: add the event `invoice.payment_failed` to the webhook endpoint, or no failed-payment email is sent; and, if `STRIPE_SECRET_KEY` is a restricted key, give it write access to Customers, Subscriptions, Invoices and Checkout Sessions, and read access to Payment Methods. Not yet tried on a real subscription made by GHL.
+
 **Waiving a fee:** void the invoice in the Stripe dashboard. The `invoice.voided` event marks the fee waived.
 
 **Testing locally:** use a test key (`sk_test_…`). Stripe can't reach localhost, so run `stripe listen --forward-to localhost:3000/api/webhooks/stripe` (Stripe CLI) and use the signing secret it prints as `STRIPE_WEBHOOK_SECRET`. In test mode, pay the invoice with card `4242 4242 4242 4242`.

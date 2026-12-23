@@ -1,6 +1,7 @@
 'use client'
 
-// /more/payments — the cancellation policy, and what the member's late
+// /more/payments — the card the membership is charged to (MembershipCard), the
+// cancellation policy, and what the member's late
 // cancellations have cost.
 //
 // Each fee is a Stripe invoice. "Pay invoice" opens Stripe's invoice page in a
@@ -12,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import AppShell from '@/components/layout/AppShell'
 import { Spinner } from '@/components/ui/Loading'
+import MembershipCard from '@/components/payments/MembershipCard'
 import CancellationPolicy from '@/components/payments/CancellationPolicy'
 import { useCancellationPolicyOn } from '@/components/providers/CancellationPolicyProvider'
 import { formatRoundPrice } from '@/lib/bookings/price'
@@ -85,8 +87,9 @@ export default function PaymentsPage() {
   }
 
   return (
-    <AppShell title="Payments" description="Cancellation fees">
+    <AppShell title="Payments" description="Your membership card and cancellation fees">
       <div className="px-5 py-5 pb-8 space-y-6 md:max-w-2xl md:mx-auto">
+        <MembershipCard />
 
         {policyOn ? (
           <section>
