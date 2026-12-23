@@ -57,6 +57,7 @@ const PUBLIC_ROUTES = [
   '/api/cron/ai-visibility',              // checks CRON_SECRET itself; 2026-12-02
   '/api/cron/event-contact-lists',        // checks CRON_SECRET itself; 2026-12-02 (Greg)
   '/api/cron/monthly-schedule',           // checks CRON_SECRET itself; Greg, 2026-12-20
+  '/api/cron/revenue-forecast',           // checks CRON_SECRET itself; Greg, 2026-12-23
   '/api/.well-known/vercel/flags', // Vercel toolbar flag discovery (public by design)
   '/.well-known/vercel/flags',    // RFC 8615 path the toolbar actually fetches
 ]

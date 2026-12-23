@@ -701,6 +701,23 @@ is judged on shares of the plan, strict slots say "Stop recruiting", and
 decision-makers should be at least 60%. Migration `20261202000001` seeds San
 Diego from Greg's targets sheet. The why is in `docs/decisions.md`.
 
+**Revenue** (`/insights/revenue`, 2026-12-23, admins only: `withAdminAuth`):
+membership money, read live from Stripe on each load. GHL sells a membership and
+Stripe charges it, so only Stripe is counted. This month and the next five
+(collected + expected), the five months before, the days of the month members
+are charged, and who isn't paying: card failing now, lost to a failed card,
+paused, member tag with no subscription (an admin marks each Free / Pays another
+way / Follow up), billed at $0, hosts still charged; **Download CSV**. Rules in
+`src/lib/revenue/rules.ts` (pure, tested in `membership-revenue.test.ts`);
+`stripe.ts` turns Stripe's records into facts (`revenue-stripe.test.ts`),
+`load.ts` adds the members. A paused subscription still reads "active" in
+Stripe: check `paused`. GHL adds a coupon only when an invoice is made, so no
+forecast sees one coming. Key: `STRIPE_REPORTING_KEY` (restricted, read-only),
+else `STRIPE_SECRET_KEY`; a test key shows a banner. Migration
+`20261223000001` (`membership_revenue_forecasts`,
+`membership_billing_decisions`, RLS on, no policies); without it the figures
+still load and decisions can't be saved.
+
 ### Scheduled Jobs (Vercel Cron)
 
 Configured in `vercel.json`:
@@ -717,6 +734,7 @@ Configured in `vercel.json`:
 
 - `/api/cron/event-contact-lists`: hourly (public in middleware, checks `CRON_SECRET`) — the **day-after contact list** (Greg, 2026-12-02): from 9 AM venue time the day after a community calendar round, each player is emailed "Thanks for playing yesterday!…" with the first name, last name, title, organization, LinkedIn and email of everyone who played, in the body and as a CSV attachment. One list per venue-day; the host plus everyone still `joined` (not waitlisted, cancelled or an unconfirmed late request) — the delay is so an admin can remove no-shows from the event's Players list first. Named guests appear by name only and aren't emailed. Sent individually through `sendEmail` (attachments, which the batch endpoint refuses), past the suppression list; once per venue-day, claimed on `events.contact_list_sent_at` (`20261202000003`); never later than that day. `?dry=1` reports without sending, `?now=<ISO>` runs as of another moment. Rules in `src/lib/events/contact-list.ts` (pure, tested). Every booking confirmation email (`eventJoined`, `eventLateRequest`, `eventRequestConfirmed`, `bookingConfirmed`) ends with Greg's notice that this happens and that a member can ask to be left out (`CONTACT_LIST_NOTICE`, through the email-only `PushPayload.emailNote`); an admin leaves someone out with **Exclude from contact lists** on Admin → Members (`members.contact_list_excluded`, `20261202000004`, `PATCH /api/admin/members/[id]/contact-list`): not listed, not sent it, no missing-details alert. When a member joins or makes a late request with any of the six details blank, admins get `playerContactMissingForAdmins` (push + email, naming the fields; add them in GHL); whatever is still missing the day after is a blank cell
 
+- `/api/cron/revenue-forecast`: monthly, 16:00 UTC on the 1st (public in middleware, checks `CRON_SECRET`) — keeps the month's membership forecast in `membership_revenue_forecasts`, once, so Insights → Revenue can set what came in beside it. Skipped without a live Stripe key
 - `/api/cron/monthly-schedule`: the 2nd of every month, 16:00 UTC with two retries an hour apart (public in middleware, checks `CRON_SECRET`) — the **monthly schedule email** (Greg, 2026-12-20): every active San Diego member (`holdsCommunityMembership`, so hosts too; not guests or partner trials) is emailed, in Greg's wording, the confirmed multi-foursome days at Aviara (the `tee_sheet_synced` venue) for the next 60 days: date, foursomes, start time (15 minutes before the first tee time, for introductions), seats available ("Full" when none). Two or more **confirmed** foursomes on a day count, as one event or several. Email only. Each member's table leaves out events a host keeps them out of. Once a month, claimed in `app_settings` (`monthly_schedule_email:YYYY-MM`), given back if nothing was sent; a month with nothing to list sends nothing. Anywhere but production only Greg gets it, marked `[Test]`; `?test=1` does that on production, `?dry=1` reports, `?now=<ISO>` runs as of another moment. Rules in `src/lib/events/monthly-schedule.ts` (pure, tested)
 
 Verify request via `CRON_SECRET` env var to prevent unauthorized triggers.
@@ -767,6 +785,7 @@ CONCIERGE_ROUTING_SECRET=...       (optional; X-LinkUp-Concierge header from the
 
 # Stripe — cancellation policy (late-cancel invoices); unset = policy off
 STRIPE_SECRET_KEY=sk_...
+STRIPE_REPORTING_KEY=rk_live_...   (optional; read-only key for Insights → Revenue, falls back to STRIPE_SECRET_KEY)
 STRIPE_WEBHOOK_SECRET=whsec_...    (invoice.paid + invoice.voided; unset = webhook rejects everything)
 
 # Cron security

@@ -67,6 +67,10 @@
     {
       "path": "/api/cron/monthly-schedule",
       "schedule": "0 16-18 2 * *"
+    },
+    {
+      "path": "/api/cron/revenue-forecast",
+      "schedule": "0 16 1 * *"
     }
   ]
 }
