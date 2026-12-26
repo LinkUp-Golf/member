@@ -13,10 +13,11 @@ export const dynamic = 'force-dynamic'
 //   no changes to make.
 // POST { action: 'result', run_id, results, reservations } → { pending, problems }
 // POST { action: 'failed', reason, run_id? } → { noted }
-// POST { action: 'booking_days', reservations, last_open } → { days, skipped }
+// POST { action: 'booking_days', reservations, last_open } → { days, skipped, open }
 //   The daily booking (src/lib/tee-sheet/booking.ts): which dates to book and
-//   how to choose the time. Production only; elsewhere no days.
-// POST { action: 'booked', booked: [{date, time, confirmation}], missed: [{date, reason}] } → { lines }
+//   how to choose the time; `open` is earlier dates with nothing on them, to
+//   try again at every sync. Production only; elsewhere no days.
+// POST { action: 'booked', booked: [{date, time, confirmation, opened_up?}], missed: [{date, reason}] } → { lines }
 //   Puts each booking on the calendar and emails admins one line per date.
 
 import type { NextRequest } from 'next/server'
@@ -51,20 +52,20 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function parseBooked(value: unknown): BookedTeeTime[] | null {
-  if (!Array.isArray(value) || value.length > 20) return null
+  if (!Array.isArray(value) || value.length > 100) return null
   const out: BookedTeeTime[] = []
   for (const raw of value) {
     const r = (raw ?? {}) as Record<string, unknown>
     if (typeof r.date !== 'string' || !DATE_RE.test(r.date) || typeof r.time !== 'string' || !TIME_RE.test(r.time)) return null
     if (typeof r.confirmation !== 'string' || !/^\d{1,15}$/.test(r.confirmation)) return null
-    out.push({ date: r.date, time: r.time, confirmation: r.confirmation })
+    out.push({ date: r.date, time: r.time, confirmation: r.confirmation, ...(r.opened_up === true ? { openedUp: true } : {}) })
   }
   return out
 }
 
 function parseMissed(value: unknown): MissedDay[] | null {
   if (value === undefined) return []
-  if (!Array.isArray(value) || value.length > 40) return null
+  if (!Array.isArray(value) || value.length > 100) return null
   const out: MissedDay[] = []
   for (const raw of value) {
     const r = (raw ?? {}) as Record<string, unknown>
@@ -107,7 +108,7 @@ export async function POST(req: NextRequest) {
       const lastOpen = typeof body.last_open === 'string' && DATE_RE.test(body.last_open) ? body.last_open : null
       if (!lastOpen) return NextResponse.json({ error: 'Which is the last date open?' }, { status: 400 })
       // Staging's sheet is the real club's: it never books.
-      if (process.env.NEXT_PUBLIC_APP_URL !== PRODUCTION_URL) return NextResponse.json({ days: [], skipped: [] })
+      if (process.env.NEXT_PUBLIC_APP_URL !== PRODUCTION_URL) return NextResponse.json({ days: [], skipped: [], open: [] })
       return NextResponse.json(await loadBookingDays(admin, reservations, lastOpen))
     }
     if (body.action === 'plan') {
