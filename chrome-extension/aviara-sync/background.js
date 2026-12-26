@@ -18,7 +18,7 @@ const RETRY_MS = 10 * 60 * 1000
 const LOCK_MS = 90 * 1000
 const STEP_MS = 60 * 1000
 
-const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, book: false, bookedDay: '', last: null, okAt: 0 }
+const DEFAULTS = { code: '', app: APPS[0], auto: false, keepSignedIn: false, book: false, last: null, okAt: 0 }
 const TIMEZONE = 'America/Los_Angeles'
 const todayAtClub = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(new Date())
 
@@ -151,10 +151,14 @@ async function tell(s, body) {
 
 // ---- Booking a foursome ahead ------------------------------------------------
 
-// Greg's daily booking (rules in the app: src/lib/tee-sheet/booking.ts). At the
-// first sync of the day: the app says which dates to book and how to choose,
-// this books them in the portal, and the app puts each on the calendar and
-// emails Greg. Production only.
+// Greg's daily booking (rules in the app: src/lib/tee-sheet/booking.ts). At
+// every sync: the app says which dates to book and how to choose, this books
+// them in the portal, and the app puts each on the calendar and tells Greg by
+// email and push. Aviara's sheet changes all day as members cancel, so earlier
+// dates with nothing on them are looked at again each time. Production only.
+
+// The most earlier dates one run books: a backstop, not a rule.
+const MAX_OPENED_UP = 10
 
 const twelve = hhmm => {
   const [h, m] = hhmm.split(':').map(Number)
@@ -227,7 +231,7 @@ async function bookGroup(run, day, setup, booked, missed) {
   let found = need(await run('teeTimes', day.date))
   const pick = pickGroupTimes(found.times, g)
   if (!pick) {
-    missed.push({ date: day.date, reason: groupMissedReason(g) })
+    missed.push({ date: day.date, reason: groupMissedReason(g), key: 'group ' + g.held.length })
     return false
   }
   let got = g.held.length
@@ -249,13 +253,13 @@ async function bookGroup(run, day, setup, booked, missed) {
     await pause(PAUSE_MS)
   }
   if (got < g.foursomes && got === g.held.length + pick.add.length) {
-    missed.push({ date: day.date, reason: 'group day: ' + got + ' of ' + g.foursomes + ' foursomes in a row (' + pick.block.map(twelve).join(', ') + '); no more free next to them yet' })
+    missed.push({ date: day.date, reason: 'group day: ' + got + ' of ' + g.foursomes + ' foursomes in a row (' + pick.block.map(twelve).join(', ') + '); no more free next to them yet', key: 'group ' + got })
   }
   return false
 }
 
-async function bookingDue(s, force) {
-  return s.app === APPS[0] && (force || (s.book && s.bookedDay !== todayAtClub()))
+function mayBookNow(s, force) {
+  return s.app === APPS[0] && (force || s.book)
 }
 
 // Bookings the app hasn't been told of (it couldn't be reached) go with the next run.
@@ -275,44 +279,48 @@ async function bookAhead(s, run, reservations) {
   const today = todayAtClub()
   const booked = []
   const missed = []
-  let finished = false
+  let looked = 0
   try {
     await alive('Looking for tee times to book…')
     const { setup } = need(await run('bookingSetup'))
     const plan = await tell(s, { action: 'booking_days', reservations, last_open: setup.lastOpen })
     for (const x of plan.skipped || []) missed.push({ date: x.date, reason: x.reason })
-    let stopped = false
-    for (const day of plan.days || []) {
-      await alive('Booking ' + day.date + '…')
+    // `openedUp`: an earlier date looked at again. Still nothing is no news.
+    for (const day of [...(plan.days || []), ...(plan.open || []).map(d => ({ ...d, openedUp: true }))]) {
+      if (day.openedUp && booked.filter(b => b.opened_up).length >= MAX_OPENED_UP) break
+      await alive((day.openedUp ? 'Looking again at ' : 'Booking ') + day.date + '…')
       if (day.group) {
-        if (await bookGroup(run, day, setup, booked, missed)) { stopped = true; break }
+        if (await bookGroup(run, day, setup, booked, missed)) break
         await pause(PAUSE_MS)
         continue
       }
       const found = need(await run('teeTimes', day.date))
       const pick = pickTeeTime(found.times, day.rule)
+      if (day.openedUp) looked++
       if (!pick) {
-        missed.push({ date: day.date, reason: missedReason(found.times, day.rule) })
+        if (!day.openedUp) missed.push({ date: day.date, reason: missedReason(found.times, day.rule), key: 'none' })
+        await pause(PAUSE_MS)
         continue
       }
       const r = await run('book', day.date, found, found.times.find(t => t.time === pick), setup)
-      if (r.ok) booked.push({ date: day.date, time: pick, confirmation: r.confirmation })
+      if (r.ok) booked.push({ date: day.date, time: pick, confirmation: r.confirmation, ...(day.openedUp ? { opened_up: true } : {}) })
       else missed.push({ date: day.date, reason: r.error })
-      if (r.stop) { stopped = true; break }
+      if (r.stop) break
       await pause(PAUSE_MS)
     }
-    finished = !stopped
   } finally {
     // A date missed for the same reason as before isn't news; the app only
-    // hears of it once.
+    // hears of it once. `key` is the reason without the times in it, which
+    // change through the day.
+    const keyOf = m => m.date + '|' + (m.key || m.reason)
     const { missedTold = {} } = await chrome.storage.local.get('missedTold')
     const told = Object.fromEntries(Object.entries(missedTold).filter(([k]) => k.slice(0, 10) >= today))
-    const fresh = missed.filter(m => !told[m.date + '|' + m.reason])
-    for (const m of fresh) told[m.date + '|' + m.reason] = true
-    await report(s, booked, fresh)
-    await chrome.storage.local.set({ missedTold: told, ...(finished ? { bookedDay: today } : {}) })
+    const fresh = missed.filter(m => !told[keyOf(m)])
+    for (const m of fresh) told[keyOf(m)] = true
+    await report(s, booked, fresh.map(({ date, reason }) => ({ date, reason })))
+    await chrome.storage.local.set({ missedTold: told })
   }
-  return { booked, missed }
+  return { booked, missed, looked }
 }
 
 // ---- A sync -----------------------------------------------------------------
@@ -339,10 +347,11 @@ async function remember(last) {
 
 // `approved`: only these changes may be made (the ones the popup showed).
 // `unasked`: nobody clicked; see syncIfDue.
-// `forceBook`: the popup's Book now, whether or not one ran today.
+// `forceBook`: the popup's Book now, whether or not daily booking is on.
 async function sync(asked, approved, unasked, forceBook) {
   const s = await settings()
-  const mayBook = await bookingDue(s, forceBook)
+  // Entering the changes he ticked is not a sync: it only enters those.
+  const mayBook = !approved && mayBookNow(s, forceBook)
   let booking = null
   // Staging is test data: it never writes to the real tee sheet. The app
   // refuses too.

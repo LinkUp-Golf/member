@@ -19,6 +19,7 @@ let signedIn: boolean
 let sent: { action: string; mode?: string; reason?: string; automatic?: boolean; booked?: unknown[]; missed?: unknown[]; last_open?: string }[]
 let bookedAt: unknown[]
 let days: unknown[]
+let open: unknown[]
 let applied: unknown[]
 let on: Record<string, Fn>
 let created: Fn
@@ -48,6 +49,7 @@ beforeEach(() => {
   applied = []
   changes = [CHANGE]
   bookedAt = []
+  open = []
   days = [{ date: '2027-02-14', rule: { prefer: ['12:08', '12:00', '12:17'], from: '12:00', to: '12:35' } }]
   on = {}
   created = vi.fn()
@@ -84,7 +86,7 @@ beforeEach(() => {
     sent.push(body)
     const answer =
       body.action === 'plan' ? { mode: body.mode, run_id: 'r', changes, problems: [] }
-      : body.action === 'booking_days' ? { days, skipped: [] }
+      : body.action === 'booking_days' ? { days, skipped: [], open }
       : body.action === 'booked' ? { lines: [] }
       : { pending: [], problems: [], message: 'Noted.' }
     return new Response(JSON.stringify(answer))
@@ -191,7 +193,7 @@ describe('booking a foursome ahead', () => {
     expect(bookedAt).toEqual([])
   })
 
-  it('books at the first sync of the day, puts it on the calendar, then syncs', async () => {
+  it('books at a sync, puts it on the calendar, then syncs', async () => {
     local.book = true
     await alarm()
     expect(actions()).toEqual(['booking_days', 'booked', 'plan', 'result'])
@@ -200,15 +202,14 @@ describe('booking a foursome ahead', () => {
     expect(bookedAt).toHaveLength(1)
     expect((bookedAt[0] as [string, unknown, { time: string }])[2].time).toBe('12:08')
     expect(sent[1]).toMatchObject({ booked: [{ date: '2027-02-14', time: '12:08', confirmation: '999' }] })
-    expect(local.bookedDay).toBe('2026-12-06')
   })
 
-  it('does not book again the same day', async () => {
+  it('looks again at every sync, not once a day', async () => {
     local.book = true
     await alarm()
     vi.setSystemTime(START.getTime() + 3 * HOUR)
     await alarm()
-    expect(actions().filter(a => a === 'booking_days')).toHaveLength(1)
+    expect(actions().filter(a => a === 'booking_days')).toHaveLength(2)
   })
 
   it('tells of a date it could not book once, not every day', async () => {
@@ -252,5 +253,40 @@ describe('booking a group day', () => {
       booked: [{ date: '2027-02-19', time: '12:08' }, { date: '2027-02-19', time: '12:17' }],
       missed: [{ date: '2027-02-19', reason: 'group day: 2 of 4 foursomes in a row (12:08 PM, 12:17 PM); no more free next to them yet' }],
     })
+  })
+})
+
+describe('an earlier date that had nothing free', () => {
+  const rule = { prefer: ['12:08', '12:00', '12:17'], from: '12:00', to: '12:35' }
+
+  it('is booked when a tee time opens up, and said to have opened up', async () => {
+    local.book = true
+    days = []
+    open = [{ date: '2027-01-05', rule }]
+    await alarm()
+    expect(bookedAt).toHaveLength(1)
+    expect(sent[1]).toMatchObject({ action: 'booked', booked: [{ date: '2027-01-05', time: '12:08', confirmation: '999', opened_up: true }], missed: [] })
+  })
+  it('says nothing while it still has nothing', async () => {
+    local.book = true
+    days = []
+    open = [{ date: '2027-01-05', rule: { prefer: ['12:00'], from: '12:00', to: '12:05' } }]
+    await alarm()
+    expect(actions()).toEqual(['booking_days', 'plan', 'result'])
+    expect((local.last as { booking: { looked: number } }).booking.looked).toBe(1)
+  })
+  it('books no more than ten in one run', async () => {
+    local.book = true
+    days = []
+    open = Array.from({ length: 12 }, (_, i) => ({ date: `2027-01-${10 + i}`, rule }))
+    await alarm()
+    expect(bookedAt).toHaveLength(10)
+  })
+  it('is left alone when only entering the changes clicked', async () => {
+    local.book = true
+    open = [{ date: '2027-01-05', rule }]
+    changes = [CHANGE]
+    await click([CHANGE])
+    expect(bookedAt).toEqual([])
   })
 })

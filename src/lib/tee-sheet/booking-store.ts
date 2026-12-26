@@ -12,7 +12,7 @@ import { eventChanges, isMaterialChange, type EventRow } from '@/lib/events/rule
 import { logger } from '@/lib/logger'
 import { loadSheetVenue, type SheetVenue } from './load'
 import { venueNow, type SheetReservation } from './plan'
-import { daysToBook, eventStep, parseGroupDays, reservationsToCatchUp, type BookedTeeTime, type BookingDay, type SkippedDay } from './booking'
+import { daysToBook, eventStep, openDays, parseGroupDays, reservationsToCatchUp, type BookedTeeTime, type BookingDay, type SkippedDay } from './booking'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -42,26 +42,39 @@ async function venueOrThrow(admin: AdminClient): Promise<SheetVenue> {
   return venue
 }
 
-export function bookingDays(
-  venue: SheetVenue,
-  reservations: readonly SheetReservation[],
-  lastOpen: string,
-  groupDays: readonly string[] = [],
-  now: Date = new Date(),
-): { days: BookingDay[]; skipped: SkippedDay[] } {
-  return daysToBook({ reservations, lastOpen, today: venueNow(now, venue.timezone).date, timezone: venue.timezone, groupDays })
+/** The venue's events from today to `lastOpen`. Unreadable throws: an empty answer would read as every date being free to book. */
+async function eventsAhead(admin: AdminClient, venue: SheetVenue, today: string, lastOpen: string): Promise<{ event_date: string; status: string }[]> {
+  const { data, error } = await admin
+    .from('events')
+    .select('event_date, status')
+    .eq('course_id', venue.id)
+    .gte('event_date', today)
+    .lte('event_date', lastOpen)
+  if (error) throw new Error(error.message)
+  return (data ?? []) as { event_date: string; status: string }[]
 }
 
 /**
  * Which dates to book. First, the calendar is brought up to the club's sheet:
  * every reservation after the venue's last event gets one (and Greg an email),
  * so dates booked before the daily booking existed, or by hand, are on it too.
+ * `open` is the earlier dates with nothing on them, to look at again.
  */
-export async function loadBookingDays(admin: AdminClient, reservations: readonly SheetReservation[], lastOpen: string) {
+export async function loadBookingDays(
+  admin: AdminClient,
+  reservations: readonly SheetReservation[],
+  lastOpen: string,
+): Promise<{ days: BookingDay[]; skipped: SkippedDay[]; open: BookingDay[] }> {
   const venue = await venueOrThrow(admin)
   const groupDays = await loadGroupDays(admin)
   await catchUpCalendar(admin, venue, reservations, groupDays)
-  return bookingDays(venue, reservations, lastOpen, groupDays)
+  const today = venueNow(new Date(), venue.timezone).date
+  const events = await eventsAhead(admin, venue, today, lastOpen)
+  const shared = { reservations, lastOpen, today, timezone: venue.timezone, groupDays }
+  return {
+    ...daysToBook({ ...shared, cancelled: events.filter(e => e.status === 'cancelled').map(e => e.event_date) }),
+    open: openDays({ ...shared, eventDates: events.map(e => e.event_date) }),
+  }
 }
 
 async function catchUpCalendar(admin: AdminClient, venue: SheetVenue, reservations: readonly SheetReservation[], groupDays: readonly string[]): Promise<void> {
@@ -125,7 +138,7 @@ async function onCalendar(
   onSheetAlready = false,
   group?: { times: string[] },
 ): Promise<string> {
-  const head = `${at(booked)}: ${onSheetAlready ? 'on Aviara’s sheet' : 'booked'} (confirmation ${booked.confirmation})`
+  const head = `${at(booked)}: ${onSheetAlready ? 'on Aviara’s sheet' : booked.openedUp ? 'opened up, and booked' : 'booked'} (confirmation ${booked.confirmation})`
   try {
     const { data: events, error } = await admin
       .from('events')

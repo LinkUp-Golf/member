@@ -68,6 +68,8 @@ function showBooking(b) {
     ...b.missed.map(x => day(x.date) + ': not booked, ' + x.reason),
     ...(b.error ? ['Booking stopped: ' + b.error] : []),
   ]
+  const still = (b.looked || 0) - b.booked.filter(x => x.opened_up).length
+  if (still > 0) lines.push('Looked again at ' + still + ' empty day' + (still === 1 ? '' : 's') + ': nothing to book yet.')
   if (!lines.length) lines.push('Nothing to book: you hold every date up to the last one open.')
   const h = document.createElement('h2')
   h.textContent = 'Booking ahead'
@@ -156,7 +158,7 @@ async function codeProblem(app, code) {
 
 $('check').addEventListener('click', () => run(null))
 $('bookNow').addEventListener('click', () => {
-  if (confirm('Book a foursome on every open date after your latest Aviara reservation now?')) run(null, true)
+  if (confirm('Book a foursome now on every date with nothing booked, where Aviara has a tee time free?')) run(null, true)
 })
 $('enter').addEventListener('click', () => run(shown))
 $('save').addEventListener('click', async () => {
