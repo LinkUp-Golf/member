@@ -4,6 +4,7 @@ import {
   eventStep,
   isDaylightTime,
   MAX_DAYS_PER_RUN,
+  openDays,
   parseGroupDays,
   pickGroupTimes,
   SUMMER_GROUP,
@@ -240,5 +241,45 @@ describe('when the clocks go back (Nov 7, 2027)', () => {
   it('starts a group day at 12:00 or 12:08 again', () => {
     const { days } = daysToBook({ reservations: res('2027-11-11'), lastOpen: '2027-11-12', today: '2027-09-13', timezone: TZ, groupDays: ['2027-11-12'] })
     expect(days[0]?.group).toMatchObject(WINTER_GROUP)
+  })
+})
+
+// Aviara's members cancel all the time (Greg, 2026-12-26): every sync looks
+// again at the dates that had nothing free.
+describe('openDays', () => {
+  const base = { lastOpen: '2027-02-24', today: '2026-12-26', timezone: TZ }
+  const held = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `2027-01-${String(from + i).padStart(2, '0')}`)
+
+  it('is the dates before the latest reservation with nothing on them', () => {
+    const days = openDays({ ...base, reservations: res('2026-12-30', '2026-12-31', ...held(1, 4), ...held(6, 10)), eventDates: [] })
+    expect(days.map(d => d.date)).toEqual(['2027-01-05'])
+    expect(days[0]?.rule).toEqual(WINTER_RULE)
+  })
+  it('leaves a date with an event, scheduled or cancelled, and a group date', () => {
+    const reservations = res('2026-12-30', '2026-12-31', ...held(1, 4), '2027-01-09')
+    const days = openDays({ ...base, reservations, eventDates: ['2027-01-05', '2027-01-06'], groupDays: ['2027-01-08'] })
+    expect(days.map(d => d.date)).toEqual(['2027-01-07'])
+  })
+  it('leaves the next three days: the club could no longer be told of open places', () => {
+    const days = openDays({ ...base, reservations: res('2027-01-01'), eventDates: [] })
+    expect(days.map(d => d.date)).toEqual(['2026-12-30', '2026-12-31'])
+  })
+  it('never overlaps the dates daysToBook gives, and needs a reservation to start from', () => {
+    const reservations = res('2027-02-20')
+    const after = daysToBook({ ...base, reservations }).days.map(d => d.date)
+    const open = openDays({ ...base, reservations, eventDates: [] }).map(d => d.date)
+    expect(open.filter(d => after.includes(d))).toEqual([])
+    expect(openDays({ ...base, reservations: [], eventDates: [] })).toEqual([])
+  })
+})
+
+describe('a date cancelled on the calendar', () => {
+  it('is not booked again, as a single foursome or a group', () => {
+    const { days } = daysToBook({
+      reservations: [{ date: '2027-02-19', time: '12:00' }, { date: '2027-02-21', time: '12:08' }],
+      lastOpen: '2027-02-23', today: '2026-12-26', timezone: TZ,
+      groupDays: ['2027-02-19'], cancelled: ['2027-02-19', '2027-02-22'],
+    })
+    expect(days.map(d => d.date)).toEqual(['2027-02-23'])
   })
 })

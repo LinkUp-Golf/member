@@ -8,8 +8,12 @@
 // - one foursome a day, booked as far ahead as the club allows (60 days);
 // - every date after his latest reservation, up to the club's last open date,
 //   so a day he doesn't sync is caught up the next; a date he already holds a
-//   reservation on is skipped, and a gap before his latest reservation (one he
-//   cancelled) is left alone;
+//   reservation on is skipped;
+// - every sync (Greg, 2026-12-26: members cancel at Aviara all the time), the
+//   earlier dates with nothing on the calendar are tried again too
+//   (`openDays`), so a tee time that opens up later is taken;
+// - a date whose event was cancelled on the calendar is never booked again:
+//   he gave it up on purpose;
 // - 12:08, else 12:00, else 12:17, else any tee time from 12:00 to 12:35 with
 //   four places free, else that date is skipped (and tried again next time, as
 //   long as it's still after his latest reservation);
@@ -78,6 +82,13 @@ export function parseGroupDays(value: unknown): string[] | null {
 /** The most dates one run may book: a backstop, not a rule (a normal day is one). */
 export const MAX_DAYS_PER_RUN = 10
 
+/**
+ * How many days ahead an empty date may still be booked. The club is told of
+ * open places 72 hours before a round, so one booked nearer than this would be
+ * held with nobody on it and the club not told.
+ */
+export const OPEN_DAY_MIN_AHEAD = 4
+
 export interface BookingDay {
   /** 'YYYY-MM-DD' */
   date: string
@@ -123,7 +134,8 @@ export function ruleFor(date: string, timezone: string): BookingRule | null {
  * already holds a reservation. No reservations at all is no starting point,
  * so nothing is booked. A group date (`groupDays`) from tomorrow to `lastOpen`
  * is booked whenever it holds fewer than its foursomes, before or after the
- * latest reservation, and never as a single foursome.
+ * latest reservation, and never as a single foursome. Dates in `cancelled` (an
+ * event cancelled on the calendar) are left alone, group dates included.
  */
 export function daysToBook(input: {
   reservations: readonly (Pick<SheetReservation, 'date'> & Partial<Pick<SheetReservation, 'time'>>)[]
@@ -131,6 +143,7 @@ export function daysToBook(input: {
   today: string
   timezone: string
   groupDays?: readonly string[]
+  cancelled?: readonly string[]
 }): { days: BookingDay[]; skipped: SkippedDay[] } {
   const { reservations, lastOpen, today, timezone } = input
   const days: BookingDay[] = []
@@ -138,8 +151,9 @@ export function daysToBook(input: {
   if (!DATE_RE.test(lastOpen) || !DATE_RE.test(today) || !reservations.length) return { days, skipped }
   const held = new Set(reservations.map(r => r.date))
   const groups = new Set(input.groupDays ?? [])
+  const cancelled = new Set(input.cancelled ?? [])
   for (const date of [...groups].sort()) {
-    if (date <= today || date > lastOpen || days.length >= MAX_DAYS_PER_RUN) continue
+    if (date <= today || date > lastOpen || cancelled.has(date) || days.length >= MAX_DAYS_PER_RUN) continue
     const times = reservations.filter(r => r.date === date).map(r => r.time ?? '').filter(Boolean).sort()
     const rule = groupRuleFor(date, timezone)
     if (times.length < rule.foursomes) days.push({ date, rule: ruleFor(date, timezone) ?? WINTER_RULE, group: { ...rule, held: times } })
@@ -147,7 +161,7 @@ export function daysToBook(input: {
   const latest = [...held].sort().at(-1) as string
   let date = nextDate(latest > today ? latest : today)
   while (date <= lastOpen && days.length < MAX_DAYS_PER_RUN) {
-    if (!held.has(date) && !groups.has(date)) {
+    if (!held.has(date) && !groups.has(date) && !cancelled.has(date)) {
       const rule = ruleFor(date, timezone)
       if (rule) days.push({ date, rule })
       else skipped.push({ date, reason: 'summer tee times aren’t set yet' })
@@ -155,6 +169,35 @@ export function daysToBook(input: {
     date = nextDate(date)
   }
   return { days, skipped }
+}
+
+/**
+ * The dates before the latest reservation with nothing on them, tried at every
+ * sync: no reservation on the club's sheet, no event on the calendar (scheduled
+ * or cancelled), not a group date (daysToBook has those), and at least
+ * OPEN_DAY_MIN_AHEAD days off. The dates after it are daysToBook's.
+ */
+export function openDays(input: {
+  reservations: readonly Pick<SheetReservation, 'date'>[]
+  /** Dates with any event at the venue, whatever its status. */
+  eventDates: readonly string[]
+  lastOpen: string
+  today: string
+  timezone: string
+  groupDays?: readonly string[]
+}): BookingDay[] {
+  const { reservations, lastOpen, today, timezone } = input
+  if (!DATE_RE.test(lastOpen) || !DATE_RE.test(today) || !reservations.length) return []
+  const taken = new Set([...reservations.map(r => r.date), ...input.eventDates, ...(input.groupDays ?? [])])
+  const latest = reservations.map(r => r.date).sort().at(-1) as string
+  const days: BookingDay[] = []
+  let date = today
+  for (let n = 0; n < OPEN_DAY_MIN_AHEAD; n++) date = nextDate(date)
+  for (; date < latest && date <= lastOpen; date = nextDate(date)) {
+    const rule = ruleFor(date, timezone)
+    if (rule && !taken.has(date)) days.push({ date, rule })
+  }
+  return days
 }
 
 export interface OfferedTime {
@@ -262,6 +305,8 @@ export interface BookedTeeTime {
   /** 'HH:MM' */
   time: string
   confirmation: string
+  /** A date that had nothing free before (`openDays`). */
+  openedUp?: boolean
 }
 
 export interface DayEvent {
