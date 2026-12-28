@@ -155,10 +155,57 @@ async function tell(s, body) {
 // every sync: the app says which dates to book and how to choose, this books
 // them in the portal, and the app puts each on the calendar and tells Greg by
 // email and push. Aviara's sheet changes all day as members cancel, so earlier
-// dates with nothing on them are looked at again each time. Production only.
+// dates with nothing on them are looked at again, a few each time. Production only.
 
-// The most earlier dates one run books: a backstop, not a rule.
-const MAX_OPENED_UP = 10
+// Aviara limits tee time searches (2026-12-26: it answered 429 to Greg's
+// browser, and its own page then spun forever until its site data was cleared).
+// So: searches are spaced out, one run looks at only a few of the earlier
+// empty dates (the ones looked at longest ago), and a refusal stops all
+// searching for hours, Book now included.
+const SEARCH_GAP_MS = 8000
+const MAX_OPEN_LOOKS = 5
+const REST_MS = 6 * 60 * 60 * 1000
+
+// The only way this searches: never sooner than SEARCH_GAP_MS after the last
+// one, whichever run made it.
+async function search(run, date) {
+  const { searchedAt = 0 } = await chrome.storage.session.get('searchedAt')
+  const wait = searchedAt + SEARCH_GAP_MS - Date.now()
+  if (wait > 0) await pause(wait)
+  await chrome.storage.session.set({ searchedAt: Date.now() })
+  return need(await run('teeTimes', date))
+}
+
+async function restingUntil() {
+  const { restUntil = 0 } = await chrome.storage.local.get('restUntil')
+  return restUntil > Date.now() ? restUntil : 0
+}
+
+const restMessage = until =>
+  'Aviara is limiting requests, so no tee times will be searched or booked until ' +
+  new Date(until).toLocaleString('en-US', { timeZone: TIMEZONE, weekday: 'short', hour: 'numeric', minute: '2-digit' }) + '.'
+
+async function rest() {
+  const until = Date.now() + REST_MS
+  await chrome.storage.local.set({ restUntil: until })
+  return restMessage(until)
+}
+
+// Which of the earlier empty dates to look at this time: those looked at
+// longest ago, soonest date first among equals, so all get their turn.
+async function openToLookAt(open) {
+  const { lookedAt = {} } = await chrome.storage.local.get('lookedAt')
+  return [...open]
+    .sort((a, b) => (lookedAt[a.date] || 0) - (lookedAt[b.date] || 0) || a.date.localeCompare(b.date))
+    .slice(0, MAX_OPEN_LOOKS)
+}
+
+async function lookedAtNow(date) {
+  const { lookedAt = {} } = await chrome.storage.local.get('lookedAt')
+  const today = todayAtClub()
+  const kept = Object.fromEntries(Object.entries(lookedAt).filter(([d]) => d >= today))
+  await chrome.storage.local.set({ lookedAt: { ...kept, [date]: Date.now() } })
+}
 
 const twelve = hhmm => {
   const [h, m] = hhmm.split(':').map(Number)
@@ -225,19 +272,19 @@ function groupMissedReason(group) {
 }
 
 // A group day: books the block's tee times one at a time, searching again
-// before each so the portal's answers are fresh. Returns whether to stop.
+// before each so the portal's answers are fresh. Returns why to stop, if it must.
 async function bookGroup(run, day, setup, booked, missed) {
   const g = day.group
-  let found = need(await run('teeTimes', day.date))
+  let found = await search(run, day.date)
   const pick = pickGroupTimes(found.times, g)
   if (!pick) {
     missed.push({ date: day.date, reason: groupMissedReason(g), key: 'group ' + g.held.length })
-    return false
+    return null
   }
   let got = g.held.length
   for (const [n, time] of pick.add.entries()) {
     await alive('Booking ' + day.date + ', ' + twelve(time) + '…')
-    if (n > 0) found = need(await run('teeTimes', day.date))
+    if (n > 0) found = await search(run, day.date)
     const t = found.times.find(x => x.time === time && x.players >= 4)
     if (!t) {
       missed.push({ date: day.date, reason: 'group day: ' + twelve(time) + ' was taken while booking' })
@@ -248,14 +295,14 @@ async function bookGroup(run, day, setup, booked, missed) {
       booked.push({ date: day.date, time, confirmation: r.confirmation })
       got++
     } else missed.push({ date: day.date, reason: r.error })
-    if (r.stop) return true
+    if (r.stop) return r.stop
     if (!r.ok) break
     await pause(PAUSE_MS)
   }
   if (got < g.foursomes && got === g.held.length + pick.add.length) {
     missed.push({ date: day.date, reason: 'group day: ' + got + ' of ' + g.foursomes + ' foursomes in a row (' + pick.block.map(twelve).join(', ') + '); no more free next to them yet', key: 'group ' + got })
   }
-  return false
+  return null
 }
 
 function mayBookNow(s, force) {
@@ -280,23 +327,33 @@ async function bookAhead(s, run, reservations) {
   const booked = []
   const missed = []
   let looked = 0
+  let waiting = 0
+  let stop = null
+  let error
+  const resting = await restingUntil()
+  if (resting) return { booked, missed, looked, waiting, error: restMessage(resting) }
   try {
     await alive('Looking for tee times to book…')
     const { setup } = need(await run('bookingSetup'))
     const plan = await tell(s, { action: 'booking_days', reservations, last_open: setup.lastOpen })
     for (const x of plan.skipped || []) missed.push({ date: x.date, reason: x.reason })
     // `openedUp`: an earlier date looked at again. Still nothing is no news.
-    for (const day of [...(plan.days || []), ...(plan.open || []).map(d => ({ ...d, openedUp: true }))]) {
-      if (day.openedUp && booked.filter(b => b.opened_up).length >= MAX_OPENED_UP) break
+    const open = await openToLookAt(plan.open || [])
+    waiting = (plan.open || []).length - open.length
+    for (const day of [...(plan.days || []), ...open.map(d => ({ ...d, openedUp: true }))]) {
       await alive((day.openedUp ? 'Looking again at ' : 'Booking ') + day.date + '…')
       if (day.group) {
-        if (await bookGroup(run, day, setup, booked, missed)) break
+        stop = await bookGroup(run, day, setup, booked, missed)
+        if (stop) break
         await pause(PAUSE_MS)
         continue
       }
-      const found = need(await run('teeTimes', day.date))
+      const found = await search(run, day.date)
       const pick = pickTeeTime(found.times, day.rule)
-      if (day.openedUp) looked++
+      if (day.openedUp) {
+        looked++
+        await lookedAtNow(day.date)
+      }
       if (!pick) {
         if (!day.openedUp) missed.push({ date: day.date, reason: missedReason(found.times, day.rule), key: 'none' })
         await pause(PAUSE_MS)
@@ -305,10 +362,17 @@ async function bookAhead(s, run, reservations) {
       const r = await run('book', day.date, found, found.times.find(t => t.time === pick), setup)
       if (r.ok) booked.push({ date: day.date, time: pick, confirmation: r.confirmation, ...(day.openedUp ? { opened_up: true } : {}) })
       else missed.push({ date: day.date, reason: r.error })
-      if (r.stop) break
+      stop = r.stop
+      if (stop) break
       await pause(PAUSE_MS)
     }
+  } catch (e) {
+    // What was booked before it still counts, so this is told, not thrown.
+    stop = e.reason
+    error = e.message
   } finally {
+    if (stop === 'blocked') error = await rest()
+
     // A date missed for the same reason as before isn't news; the app only
     // hears of it once. `key` is the reason without the times in it, which
     // change through the day.
@@ -320,7 +384,7 @@ async function bookAhead(s, run, reservations) {
     await report(s, booked, fresh.map(({ date, reason }) => ({ date, reason })))
     await chrome.storage.local.set({ missedTold: told })
   }
-  return { booked, missed, looked }
+  return { booked, missed, looked, waiting, error }
 }
 
 // ---- A sync -----------------------------------------------------------------
