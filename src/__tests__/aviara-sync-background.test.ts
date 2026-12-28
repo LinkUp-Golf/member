@@ -18,6 +18,8 @@ let tabs: { id: number; url: string; status: string; discarded: boolean }[]
 let signedIn: boolean
 let sent: { action: string; mode?: string; reason?: string; automatic?: boolean; booked?: unknown[]; missed?: unknown[]; last_open?: string }[]
 let bookedAt: unknown[]
+let searches: { date: string; at: number }[]
+let searchAnswer: ((date: string) => unknown) | null
 let days: unknown[]
 let open: unknown[]
 let applied: unknown[]
@@ -49,6 +51,8 @@ beforeEach(() => {
   applied = []
   changes = [CHANGE]
   bookedAt = []
+  searches = []
+  searchAnswer = null
   open = []
   days = [{ date: '2027-02-14', rule: { prefer: ['12:08', '12:00', '12:17'], from: '12:00', to: '12:35' } }]
   on = {}
@@ -70,6 +74,9 @@ beforeEach(() => {
         if (name === 'reservation') return [{ result: { ok: true, reservation: { confirmation: '100', tee_time: '12/10/2026 12:08 PM', slots: [] } } }]
         if (name === 'bookingSetup') return [{ result: { ok: true, setup: { contactId: 1, groupId: '1', masterSponsor: '1', lastOpen: '2027-02-15' } } }]
         if (name === 'teeTimes') {
+          searches.push({ date: String(args[0]), at: Date.now() })
+          const other = searchAnswer?.(String(args[0]))
+          if (other) return [{ result: other }]
           return [{ result: { ok: true, searchId: 's', session: 'x', times: [{ id: 'a', time: '12:17', players: 4 }, { id: 'b', time: '12:08', players: 4 }] } }]
         }
         if (name === 'book') {
@@ -98,7 +105,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const settle = () => vi.advanceTimersByTimeAsync(30_000)
+const settle = () => vi.advanceTimersByTimeAsync(80_000)
 const alarm = async () => { void on.alarm?.({ name: 'sync' }); await settle() }
 const page = async (info: Record<string, unknown> = { status: 'complete' }, url = PORTAL + '/reservations') => {
   void on.updated?.(1, info, { url })
@@ -275,12 +282,19 @@ describe('an earlier date that had nothing free', () => {
     expect(actions()).toEqual(['booking_days', 'plan', 'result'])
     expect((local.last as { booking: { looked: number } }).booking.looked).toBe(1)
   })
-  it('books no more than ten in one run', async () => {
+  it('is one of five looked at in a run, and the rest get their turn', async () => {
     local.book = true
     days = []
-    open = Array.from({ length: 12 }, (_, i) => ({ date: `2027-01-${10 + i}`, rule }))
+    const none = { prefer: ['12:00'], from: '12:00', to: '12:05' }
+    open = Array.from({ length: 12 }, (_, i) => ({ date: `2027-01-${10 + i}`, rule: none }))
     await alarm()
-    expect(bookedAt).toHaveLength(10)
+    expect(searches.map(s => s.date.slice(-2))).toEqual(['10', '11', '12', '13', '14'])
+    expect((local.last as { booking: { waiting: number } }).booking.waiting).toBe(7)
+    for (const h of [3, 6]) {
+      vi.setSystemTime(START.getTime() + h * HOUR)
+      await alarm()
+    }
+    expect(searches.slice(5).map(s => s.date.slice(-2))).toEqual(['15', '16', '17', '18', '19', '20', '21', '10', '11', '12'])
   })
   it('is left alone when only entering the changes clicked', async () => {
     local.book = true
@@ -288,5 +302,53 @@ describe('an earlier date that had nothing free', () => {
     changes = [CHANGE]
     await click([CHANGE])
     expect(bookedAt).toEqual([])
+  })
+})
+
+describe('going easy on Aviara', () => {
+  const rule = { prefer: ['12:08'], from: '12:00', to: '12:35' }
+  const blocked = { ok: false, reason: 'blocked', detail: 'HTTP 429' }
+
+  it('leaves eight seconds between searches, group days included', async () => {
+    local.book = true
+    days = [
+      { date: '2027-02-14', rule },
+      { date: '2027-02-19', rule, group: { foursomes: 4, firstFrom: '12:00', firstTo: '12:08', held: [] } },
+    ]
+    open = [{ date: '2027-01-05', rule }]
+    await alarm()
+    expect(searches).toHaveLength(4)
+    searches.slice(1).forEach((s, i) => expect(s.at - (searches[i]?.at ?? 0)).toBeGreaterThanOrEqual(8000))
+  })
+
+  it('stops searching when refused, keeps what it booked, still syncs names, and rests six hours', async () => {
+    local.book = true
+    days = ['14', '15', '16'].map(d => ({ date: `2027-02-${d}`, rule }))
+    searchAnswer = date => (date === '2027-02-15' ? blocked : null)
+    await alarm()
+    expect(searches.map(s => s.date)).toEqual(['2027-02-14', '2027-02-15'])
+    expect(actions()).toEqual(['booking_days', 'booked', 'plan', 'result'])
+    expect(local.last).toMatchObject({ booking: { booked: [{ date: '2027-02-14' }], error: expect.stringContaining('limiting requests') } })
+
+    searchAnswer = null
+    vi.setSystemTime(START.getTime() + 3 * HOUR)
+    on.message?.({ type: 'sync', book: true }, { id: 'me' }, () => {})
+    await settle()
+    expect(searches).toHaveLength(2)
+    expect(actions().slice(4)).toEqual(['plan', 'result'])
+
+    vi.setSystemTime(START.getTime() + 7 * HOUR)
+    await alarm()
+    expect(searches.length).toBeGreaterThan(2)
+  })
+
+  it('rests too when a booking step is refused', async () => {
+    local.book = true
+    const c = (globalThis as unknown as { chrome: { scripting: { executeScript: Fn } } }).chrome
+    const real = c.scripting.executeScript
+    c.scripting.executeScript = async (o: unknown) =>
+      (o as { args?: [string] }).args?.[0] === 'book' ? [{ result: { ok: false, stop: 'blocked', error: 'no' } }] : real(o)
+    await alarm()
+    expect(local.restUntil).toBeGreaterThan(Date.now())
   })
 })
