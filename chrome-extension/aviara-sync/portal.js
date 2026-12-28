@@ -222,7 +222,9 @@
     const session = found.session
     const sponsor = String(t.sponsor)
     const clear = () => call('/api/cart/removeall', { SessionID: session })
-    const abandon = async error => {
+    // Refused (403, 429, 503) at any step: nothing more should be asked.
+    const abandon = async (error, answer) => {
+      if (answer && answer.reason === 'blocked') return { ok: false, stop: 'blocked', error }
       await clear()
       return { ok: false, error }
     }
@@ -236,27 +238,27 @@
       p03: session,
     })
     const feeItem = fee.ok && fee.data && Array.isArray(fee.data.r02) ? fee.data.r02[0] : null
-    if (!feeItem) return abandon('The portal didn’t offer the member rate for ' + t.time + '.')
+    if (!feeItem) return abandon('The portal didn’t offer the member rate for ' + t.time + '.', fee)
 
     const added = await call('/api/cart/add', {
       r01: t.id, r02: feeItem, r03: 4, r04: false, r05: setup.contactId, r06: false, r07: session, r08: t.sponsor, r09: found.searchId,
     })
     if (!added.ok || !added.data || added.data.IsSuccessful !== true || added.data.TeeTimeConflict) {
-      return abandon((added.data && added.data.StatusMessage) || t.time + ' could not be held (someone may have taken it).')
+      return abandon((added.data && added.data.StatusMessage) || t.time + ' could not be held (someone may have taken it).', added)
     }
 
     const cart = await read('/api/cart/getallitems')
     const items = cart.ok && cart.data && cart.data.CartItems
     const fees = cart.ok && cart.data && cart.data.FeeItems
     const want = date + 'T' + t.time + ':00'
-    if (!Array.isArray(items) || items.length !== 1 || items[0].TeeTime !== want) return abandon('The portal’s cart didn’t hold just ' + t.time + '.')
+    if (!Array.isArray(items) || items.length !== 1 || items[0].TeeTime !== want) return abandon('The portal’s cart didn’t hold just ' + t.time + '.', cart)
     if (!Array.isArray(fees) || fees.some(f => Number(f.TotalPrice) !== 0) || Number(items[0].Price) !== 0) return abandon('This booking would cost money, so it was left alone.')
 
     const held = await call('/api/cart/holdreservation', { ContactID: setup.contactId, MasterSponsorID: setup.masterSponsor, PriceWindowIDs: null, SessionID: session, SponsorID: sponsor })
-    if (!held.ok || !held.data || held.data.StatusCode !== 0) return abandon('The portal wouldn’t hold ' + t.time + '.')
+    if (!held.ok || !held.data || held.data.StatusCode !== 0) return abandon('The portal wouldn’t hold ' + t.time + '.', held)
 
     const conflicts = await call('/api/cart/checkteetimeconflicts', { ContactID: String(setup.contactId), CourseID: String(COURSE_ID), SponsorID: sponsor, TeeTime: want })
-    if (!conflicts.ok) return abandon('The portal couldn’t check for clashes.')
+    if (!conflicts.ok) return abandon('The portal couldn’t check for clashes.', conflicts)
     if (!group && conflicts.data && (conflicts.data.CaptainTeeTimeConflictsFound || conflicts.data.PartnerTeeTimeConflictsFound)) {
       return abandon('The portal says this clashes with another reservation of yours.')
     }
