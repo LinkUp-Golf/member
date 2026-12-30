@@ -80,15 +80,15 @@ export async function POST(request: NextRequest) {
         })
         if (result.kind === 'signed_in') return reply({ signedIn: true, redirectTo: result.landing })
         if (result.kind === 'suspended') return reply({ suspended: true })
-        if (result.kind === 'revoked') return reply({ revoked: true })
         if (result.kind === 'conflict') return conflict()
         // Anything else: fall back to a code.
       }
     }
 
-    // An address GHL doesn't know gets the same answer and no email.
+    // An address GHL doesn't know gets the same answer and no email. A lapsed
+    // member gets a code: it leads to updating their card, not into the app.
     const challengeId = randomUUID()
-    if (access.kind === 'allowed') {
+    if (access.kind === 'allowed' || access.kind === 'lapsed') {
       const code = await issueCode(admin, challengeId, email)
       if (!code) {
         return reply({ error: 'Too many codes have been sent to this email. Please try again later.' }, 429)

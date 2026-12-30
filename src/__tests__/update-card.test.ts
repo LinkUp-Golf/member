@@ -5,7 +5,7 @@ import type { SubscriptionFact } from '@/lib/revenue/rules'
 import { cardExpired, cardLabel, checkoutMessage, describeBilling, pickSubscription } from '@/lib/billing/rules'
 import { cardLinkToken, readCardLink } from '@/lib/billing/link'
 
-const h = vi.hoisted(() => ({ stripe: null as unknown, member: null as unknown, email: vi.fn(), push: vi.fn() }))
+const h = vi.hoisted(() => ({ stripe: null as unknown, member: null as unknown, email: vi.fn(), push: vi.fn(), restore: vi.fn(async (_f: unknown) => true) }))
 vi.mock('@/lib/stripe/client', () => ({ getStripe: () => h.stripe }))
 vi.mock('@/lib/email/send', () => ({ sendNotificationEmail: h.email }))
 vi.mock('@/lib/push', async orig => ({ ...(await orig<object>()), sendPushToMember: h.push }))
@@ -15,7 +15,8 @@ vi.mock('@/lib/supabase-server', () => ({
     return { from: () => q }
   },
 }))
-import { finishCardUpdate, startForMember, tellCardFailed } from '@/lib/billing/card'
+vi.mock('@/lib/billing/restore', async orig => ({ ...(await orig<object>()), restoreMembership: h.restore }))
+import { finishCardUpdate, restoreAfterPayment, startForMember, tellCardFailed } from '@/lib/billing/card'
 
 const fact = (id: string, over: Partial<SubscriptionFact> = {}): SubscriptionFact => ({
   id, customerId: 'cus_1', name: 'Ann', email: 'ann@example.com', contactId: 'ghl1', status: 'active', paused: false,
@@ -78,7 +79,7 @@ const stripeSub = (over: object = {}) => ({
 function fakeStripe({ sub = {}, decline = false }: { sub?: object; decline?: boolean } = {}) {
   const session = { id: 'cs_1', mode: 'setup', status: 'complete', setup_intent: { payment_method: 'pm_new' }, metadata: { linkup_card_subscription: 'sub_1', linkup_card_invoices: 'in_1' } as Record<string, string> }
   const invoice = {
-    id: 'in_1', status: 'open', amount_remaining: 10000, billing_reason: 'subscription_cycle', hosted_invoice_url: 'https://pay.example/in_1',
+    id: 'in_1', status: 'open', amount_remaining: 10000, attempt_count: 1, billing_reason: 'subscription_cycle', hosted_invoice_url: 'https://pay.example/in_1',
     metadata: {} as Record<string, string>, parent: { subscription_details: { subscription: 'sub_1' } },
   }
   const s = stripeSub(sub)
@@ -171,5 +172,44 @@ describe('a failed payment', () => {
     use({ sub: { pause_collection: { behavior: 'void', resumes_at: null } } })
     await tellCardFailed('in_1')
     expect(h.email).not.toHaveBeenCalled()
+  })
+})
+
+describe('access after paying up', () => {
+  beforeEach(() => { vi.clearAllMocks(); h.member = { id: 'm1', email: 'ann@app.example' } })
+
+  it('comes back once the missed payment clears', async () => {
+    const s = use({ sub: { status: 'active' } })
+    // Failing until the invoice is paid.
+    s.subscriptions.retrieve.mockResolvedValueOnce(stripeSub() as never)
+    expect((await finishCardUpdate('cs_1'))?.result).toBe('paid')
+    expect(h.restore).toHaveBeenCalledTimes(1)
+  })
+  it('a problem restoring it never hides that they paid, and the webhook tries again', async () => {
+    const s = use({ sub: { status: 'active' } })
+    s.subscriptions.retrieve.mockResolvedValueOnce(stripeSub() as never)
+    h.restore.mockRejectedValueOnce(new Error('GHL down'))
+    expect((await finishCardUpdate('cs_1'))?.result).toBe('paid')
+    await restoreAfterPayment('in_1')
+    expect(h.restore).toHaveBeenCalledTimes(2)
+  })
+  it('stays closed while the new card is declined or another payment is still owed', async () => {
+    use({ decline: true })
+    await finishCardUpdate('cs_1')
+    use().invoice.attempt_count = 2
+    await restoreAfterPayment('in_1')
+    expect(h.restore).not.toHaveBeenCalled()
+  })
+  it('is not touched by an ordinary renewal', async () => {
+    use({ sub: { status: 'active' } })
+    await restoreAfterPayment('in_1')
+    expect(h.restore).not.toHaveBeenCalled()
+  })
+  it('comes back when a retry, or Stripe’s own page, takes the payment', async () => {
+    use({ sub: { status: 'active' } }).invoice.attempt_count = 3
+    await restoreAfterPayment('in_1')
+    use({ sub: { status: 'active' } }).invoice.metadata.linkup_card_email_sent = 'yes'
+    await restoreAfterPayment('in_1')
+    expect(h.restore).toHaveBeenCalledTimes(2)
   })
 })

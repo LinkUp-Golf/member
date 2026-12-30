@@ -14,6 +14,7 @@ import { createAdminClient, createRouteHandlerClient } from '@/lib/supabase-serv
 import { CHALLENGE_COOKIE, parseCode, redeemCode } from '@/lib/auth/login-code'
 import { DEVICE_COOKIE, DEVICE_DAYS, rememberDevice } from '@/lib/auth/trusted-device'
 import { checkSignInAccess, signIn } from '@/lib/auth/sign-in'
+import { lapsedMemberPath } from '@/lib/billing/lapsed'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,6 +74,9 @@ export async function POST(request: NextRequest) {
       }
       case 'suspended':
         return reply({ suspended: true })
+      // Proved who they are, but no session: Update card, Join again or Contact us.
+      case 'lapsed':
+        return reply({ goTo: await lapsedMemberPath(result.memberId) })
       case 'revoked':
       case 'denied':
         return reply({ revoked: true })
