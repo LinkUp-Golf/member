@@ -16,6 +16,7 @@ export const dynamic = 'force-dynamic'
 // (src/lib/billing/card.ts):
 //
 //   invoice.payment_failed      the member is sent a link to add a new card.
+//   invoice.paid                one that had failed: the member's access comes back.
 //   checkout.session.completed  a new card was entered: put it on the
 //                     subscription, even if the member closed the page.
 //
@@ -41,7 +42,7 @@ import { getStripe } from '@/lib/stripe/client'
 import { FEE_METADATA_KEY, settleFeePaid, settleFeeWaived } from '@/lib/cancellation/fees'
 import { OUTREACH_METADATA_KEY } from '@/lib/outreach/rules'
 import { settlePeriod } from '@/lib/outreach/store'
-import { finishCardUpdate, tellCardFailed } from '@/lib/billing/card'
+import { finishCardUpdate, restoreAfterPayment, tellCardFailed } from '@/lib/billing/card'
 import { CARD_SUBSCRIPTION_KEY } from '@/lib/billing/rules'
 import { createAdminClient } from '@/lib/supabase-server'
 import { logger } from '@/lib/logger'
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
         if (feeId) await settleFeePaid(admin, feeId)
         const periodId = event.data.object.metadata?.[OUTREACH_METADATA_KEY]
         if (periodId) await settlePeriod(admin, periodId, 'paid')
+        if (!feeId && !periodId && event.data.object.id) await restoreAfterPayment(event.data.object.id)
         break
       }
       case 'invoice.voided': {

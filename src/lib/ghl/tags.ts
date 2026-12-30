@@ -267,6 +267,17 @@ export const MEMBERSHIP_TAGS: readonly string[] = [
   ...Object.keys(COMMUNITY_MEMBER_TAGS),
 ]
 
+/**
+ * San Diego's old membership tags. GHL's "Golf Membership" workflow still adds
+ * and removes 'avi member - active' as a subscription changes status. They let
+ * someone into the app but not the directory, which needs 'member-active-SD'.
+ */
+const OLD_MEMBERSHIP_TAGS = ['avi member', 'avi member - active']
+
+export function withoutOldMembershipTags(tags: string[]): string[] {
+  return tags.filter(t => !holds(OLD_MEMBERSHIP_TAGS, t))
+}
+
 /** Returns true if a tag array marks the person as a member. */
 export function hasMembershipTag(tags: string[]): boolean {
   return MEMBERSHIP_TAGS.some(tag => holds(tags, tag))

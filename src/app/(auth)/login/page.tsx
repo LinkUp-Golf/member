@@ -25,6 +25,8 @@ type SignInReply = {
   codeSent?: true;
   suspended?: true;
   revoked?: true;
+  /** Not signed in: the page a lapsed member is sent to instead. */
+  goTo?: string;
   error?: string;
 };
 
@@ -90,7 +92,8 @@ function LoginForm() {
   /** True when the reply took them off this screen. */
   function leave(reply: SignInReply): boolean {
     if (reply.suspended) router.replace("/auth/error?reason=suspended");
-    else if (reply.revoked) router.replace("/membership-required");
+    else if (reply.goTo) router.replace(reply.goTo);
+    else if (reply.revoked) router.replace("/membership-required?reason=contact");
     else if (reply.signedIn) {
       // A full load, so the browser client starts from the new session.
       window.location.replace(reply.redirectTo ?? DEFAULT_LANDING_PATH);

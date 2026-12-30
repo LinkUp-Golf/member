@@ -383,6 +383,18 @@ member's own subscription (found by `metadata.contactId`, then by email) and
   the invoice). `/update-card` and `/api/update-card` are public, because a
   failed payment can take the membership tag off.
 - A subscription Stripe has already ended can't be revived: **Join again**.
+- **Locked out by a failed payment** (2026-12-29): a former member with no round
+  ahead is still emailed a sign-in code (`checkSignInAccess` → `lapsed`), and
+  is never signed in. Once the code proves the address, `lapsedMemberPath`
+  (`lapsed.ts`) sends them to `/update-card` if Stripe says a payment failed,
+  else `/membership-required?reason=ended` (Join again) or `?reason=contact`.
+  Never say how a payment stands before the code. `/api/auth/callback` and
+  `/auth/confirm` do the same.
+- **Paying brings access back**: `restoreMembership` (`restore.ts`) puts the
+  community's `membership_tag` back in GHL, only on a former member and only
+  after an invoice that had failed (`wasMissed`), from `finishCardUpdate` and
+  from `invoice.paid`. An ordinary renewal never does, and a suspended member
+  never gets it. Tested in `lapsed-member.test.ts`.
 - Uses `STRIPE_SECRET_KEY`, which has to be the live key of the account GHL
   charges through, and able to write Subscriptions, Customers, Invoices and
   Checkout Sessions.

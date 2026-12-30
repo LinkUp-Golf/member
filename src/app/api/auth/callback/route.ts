@@ -20,6 +20,7 @@ import { getContactByEmail } from '@/lib/ghl/client'
 import { hasPartnerTag, hasHostTag } from '@/lib/ghl/tags'
 import { workspaceLandingPath } from '@/lib/auth/landing'
 import { formerMemberShutOut } from '@/lib/auth/former-member'
+import { lapsedMemberPath } from '@/lib/billing/lapsed'
 import { syncMember } from '@/lib/sync'
 import { safeRedirectPath } from '@/lib/utils'
 import { cookies } from 'next/headers'
@@ -114,7 +115,7 @@ export async function GET(request: NextRequest) {
     reqLog.info('Former member with no round ahead attempted login — destroying session', { userId: user.id })
     auditLog('LOGIN_DENIED', { requestId, userId: user.id, metadata: { reason: 'membership_ended' } })
     await supabase.auth.signOut()
-    return NextResponse.redirect(new URL('/membership-required', request.url))
+    return NextResponse.redirect(new URL(await lapsedMemberPath(user.id), request.url))
   }
 
   await adminClient

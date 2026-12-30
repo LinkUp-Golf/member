@@ -81,6 +81,16 @@ export function describeBilling(s: SubscriptionFact | null, open: readonly Misse
   }
 }
 
+/** Written on a missed invoice before a new card is tried on it. */
+export const CARD_TRIED_KEY = 'linkup_card_tried'
+
+/**
+ * Whether a paid invoice had failed first. Only then can paying it bring a
+ * membership back: an ordinary renewal must not undo an admin who took the tag off.
+ */
+export const wasMissed = (i: { attemptCount: number; metadata: Record<string, string> | null }) =>
+  i.attemptCount > 1 || !!i.metadata?.[CARD_EMAILED_KEY] || !!i.metadata?.[CARD_TRIED_KEY]
+
 /** Shown on Stripe's page above its button, so nobody is charged by surprise. */
 export function checkoutMessage(state: BillingState, missed: number): string {
   if (state === 'failing' && missed > 0) {
