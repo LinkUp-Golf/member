@@ -26,6 +26,11 @@ export interface SignInMember {
 
 export type SignInAccess =
   | { kind: 'allowed'; contact: GHLContact; member: SignInMember | null }
+  /**
+   * A former member with no round ahead. Not let in, but sent a code all the
+   * same: once they've proved the address, lapsedMemberPath says where to go.
+   */
+  | { kind: 'lapsed'; memberId: string }
   | { kind: 'denied' | 'suspended' | 'revoked' | 'conflict' }
 
 async function loadMember(admin: SupabaseClient, email: string): Promise<SignInMember | null> {
@@ -85,7 +90,7 @@ export async function checkSignInAccess(
     (await formerMemberShutOut(admin, member.id, { membership_status: FORMER_MEMBER_STATUS }))
   ) {
     deny('membership_ended', member.id)
-    return { kind: 'revoked' }
+    return { kind: 'lapsed', memberId: member.id }
   }
 
   return { kind: 'allowed', contact, member }
@@ -93,7 +98,8 @@ export async function checkSignInAccess(
 
 export type SignInResult =
   | { kind: 'signed_in'; member: { id: string; is_admin: boolean | null }; landing: string }
-  | { kind: 'suspended' | 'revoked' | 'conflict' | 'no_account' | 'failed' }
+  | { kind: 'lapsed'; memberId: string }
+  | { kind: 'suspended' | 'conflict' | 'no_account' | 'failed' }
 
 /**
  * Signs in an address whose owner has just been proved, by a code or a
@@ -156,7 +162,7 @@ export async function signIn(opts: {
   }
   const tags = contact.tags ?? []
   if (row.membership_status === 'suspended' && !hasPartnerTag(tags) && !hasHostTag(tags)) return { kind: 'suspended' }
-  if (await formerMemberShutOut(admin, userId, row)) return { kind: 'revoked' }
+  if (await formerMemberShutOut(admin, userId, row)) return { kind: 'lapsed', memberId: userId }
 
   const { error: verifyError } = await session.auth.verifyOtp({ token_hash: tokenHash, type: 'email' })
   if (verifyError) {

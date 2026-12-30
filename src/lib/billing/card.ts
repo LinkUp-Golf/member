@@ -15,13 +15,14 @@ import { getStripe } from '@/lib/stripe/client'
 import { toSubscriptionFact } from '@/lib/revenue/stripe'
 import { dollars } from '@/lib/revenue/rules'
 import { createAdminClient } from '@/lib/supabase-server'
+import { findBillingMember, restoreMembership } from './restore'
 import { NotificationTemplates, sendPushToMember } from '@/lib/push'
 import { sendNotificationEmail } from '@/lib/email/send'
 import { logger } from '@/lib/logger'
 import {
-  billingState, canUpdateCard, CARD_EMAILED_KEY, CARD_INVOICES_KEY, CARD_RESULT_KEY, CARD_SUBSCRIPTION_KEY,
-  checkoutMessage, describeBilling, isCardResult, missedToCharge, NO_BILLING, pickSubscription, total,
-  type CardFact, type CardResult, type MembershipBilling, type MissedInvoice,
+  billingState, canUpdateCard, CARD_EMAILED_KEY, CARD_INVOICES_KEY, CARD_RESULT_KEY, CARD_SUBSCRIPTION_KEY, CARD_TRIED_KEY,
+  checkoutMessage, describeBilling, isCardResult, missedToCharge, NO_BILLING, pickSubscription, total, wasMissed,
+  type BillingState, type CardFact, type CardResult, type MembershipBilling, type MissedInvoice,
 } from './rules'
 import { cardLinkToken, UPDATE_CARD_PATH } from './link'
 
@@ -62,6 +63,13 @@ async function memberSubscription(stripe: Stripe, memberId: string): Promise<Str
   const subs = await subscriptionsOf(stripe, { email: data.email, contactId: data.ghl_contact_id })
   const picked = pickSubscription(subs.map(toSubscriptionFact))
   return subs.find(s => s.id === picked?.id) ?? null
+}
+
+/** How a member's payment stands, for someone who can't sign in (./lapsed). */
+export async function billingStateOf(memberId: string): Promise<{ state: BillingState; subscriptionId: string | null }> {
+  const stripe = getStripe()
+  const s = stripe ? await memberSubscription(stripe, memberId) : null
+  return { state: billingState(s ? toSubscriptionFact(s) : null), subscriptionId: s?.id ?? null }
 }
 
 /** What /more/payments shows. */
@@ -151,14 +159,38 @@ export async function finishCardUpdate(sessionId: string): Promise<FinishedCard 
     finished = state === 'paused' ? { result: 'saved', payUrl: null } : await payMissed(stripe, session.id, invoiceIds, card)
   }
   await stripe.checkout.sessions.update(session.id, { metadata: { [CARD_RESULT_KEY]: finished.result } })
+  if (finished.result === 'paid') {
+    // So they can go straight in. If it fails, invoice.paid does it (restoreAfterPayment).
+    await restoreIfActive(stripe, subscriptionId).catch(err =>
+      logger.error('Membership not restored yet', { action: 'billing.restore_failed', metadata: { subscriptionId, error: (err as Error).message } }))
+  }
   logger.info('Membership card updated', { action: 'billing.card_updated', metadata: { subscriptionId, result: finished.result } })
   return finished
+}
+
+async function restoreIfActive(stripe: Stripe, subscriptionId: string): Promise<void> {
+  const fact = toSubscriptionFact(await stripe.subscriptions.retrieve(subscriptionId, { expand: ['customer'] }))
+  if (billingState(fact) === 'active') await restoreMembership(fact)
+}
+
+/**
+ * An invoice was paid (webhook invoice.paid). If it's a membership payment that
+ * had failed, however it was paid in the end, the member's access comes back.
+ */
+export async function restoreAfterPayment(invoiceId: string): Promise<void> {
+  const stripe = getStripe()
+  if (!stripe) return
+  const invoice = await stripe.invoices.retrieve(invoiceId)
+  const subscriptionId = idOf(invoice.parent?.subscription_details?.subscription)
+  if (!subscriptionId || !wasMissed({ attemptCount: invoice.attempt_count, metadata: invoice.metadata })) return
+  await restoreIfActive(stripe, subscriptionId)
 }
 
 async function payMissed(stripe: Stripe, sessionId: string, invoiceIds: string[], card: string): Promise<FinishedCard> {
   for (const id of invoiceIds) {
     const before = await stripe.invoices.retrieve(id)
     if (before.status !== 'open') continue
+    await stripe.invoices.update(id, { metadata: { [CARD_TRIED_KEY]: sessionId } })
     try {
       // Keyed on the session: the page and the webhook can't charge it twice.
       await stripe.invoices.pay(id, { payment_method: card }, { idempotencyKey: `linkup-card-${sessionId}-${id}` })
@@ -202,14 +234,7 @@ export async function tellCardFailed(invoiceId: string): Promise<void> {
   if ((state !== 'failing' && state !== 'active') || !token) return
 
   // The member's address in the app first: it can differ from the one they paid with.
-  const admin = createAdminClient()
-  const find = async (column: 'ghl_contact_id' | 'email', value: string | null) => {
-    if (!value) return null
-    const { data, error } = await admin.from('members').select('id, email').eq(column, value).limit(1).maybeSingle()
-    if (error) throw new Error(error.message)
-    return data
-  }
-  const member = (await find('ghl_contact_id', fact.contactId)) ?? (await find('email', fact.email?.trim().toLowerCase() ?? null))
+  const member = await findBillingMember(fact)
   const address = member?.email ?? fact.email
   if (!address) return
 
