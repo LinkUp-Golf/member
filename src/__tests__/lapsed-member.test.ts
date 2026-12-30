@@ -89,6 +89,11 @@ describe('putting the membership back', () => {
     expect(h.addTags).toHaveBeenCalledWith('ghl1', ['member-active-SD'])
     expect(h.sync).toHaveBeenCalledTimes(1)
   })
+  it('still adds it when GHL’s workflow got there first with the old tag', async () => {
+    h.contact = { id: 'ghl1', tags: ['avi member - active'] }
+    expect(await restoreMembership(fact)).toBe(true)
+    expect(h.addTags).toHaveBeenCalledWith('ghl1', ['member-active-SD'])
+  })
   it('leaves alone a suspended member, one who still has access, and someone who never was one', async () => {
     h.member = { ...FORMER, membership_status: 'suspended' }
     expect(await restoreMembership(fact)).toBe(false)

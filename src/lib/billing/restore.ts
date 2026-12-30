@@ -1,11 +1,13 @@
 // A failed payment can take the membership tag off in GHL, and with it the
 // member's way into the app. Once the missed payment clears, this puts the tag
-// back (Greg, 2026-12-29). GHL's own workflow may do it too; adding a tag twice
-// changes nothing. Server-only. Called from ./card.
+// back (Greg, 2026-12-29). GHL's own workflow only adds the old
+// 'avi member - active', which opens the app but not the directory, so holding
+// that one doesn't count as being restored. Server-only. Called from ./card.
 
 import { createAdminClient } from '@/lib/supabase-server'
 import { addContactTagsStrict, getContactByIdStrict } from '@/lib/ghl/client'
 import { becomesFormerMember } from '@/lib/auth/former-member'
+import { withoutOldMembershipTags } from '@/lib/ghl/tags'
 import { invalidateMembershipCache } from '@/lib/auth/ghl-validator'
 import { getCache } from '@/lib/cache'
 import { MEMBER_ROW_NS, memberRowKey } from '@/lib/cache/keys'
@@ -40,14 +42,14 @@ export async function findBillingMember(fact: Pick<SubscriptionFact, 'contactId'
 /**
  * Puts the community's membership tag back on a member who has just paid what
  * they missed. Only on a former member: never someone an admin suspended, a
- * contact who was never a member, or one who still holds any access. Throws if
+ * contact who was never a member, or one who still holds any other access. Throws if
  * GHL can't be reached, so the webhook is delivered again.
  */
 export async function restoreMembership(fact: Pick<SubscriptionFact, 'id' | 'contactId' | 'email'>): Promise<boolean> {
   const member = await findBillingMember(fact)
   if (!member?.ghl_contact_id || member.membership_status === 'suspended') return false
   const contact = await getContactByIdStrict(member.ghl_contact_id)
-  if (!contact || !becomesFormerMember(contact.tags ?? [], member)) return false
+  if (!contact || !becomesFormerMember(withoutOldMembershipTags(contact.tags ?? []), member)) return false
 
   const admin = createAdminClient()
   const { data, error } = member.home_course_id
