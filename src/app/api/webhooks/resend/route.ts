@@ -1,7 +1,5 @@
 export const dynamic = 'force-dynamic'
-// force-dynamic alone leaves every Supabase read cached for a year here, since
-// nothing calls cookies(): the job would see its first answer forever.
-export const fetchCache = 'force-no-store'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year: nothing here calls cookies()
 
 // POST /api/webhooks/resend
 //
