@@ -26,9 +26,8 @@ import { contactGroups, personName, type ContactEvent, type ContactRegistration 
 import { memberNames } from '@/lib/events/manage'
 import { effectiveTeeTime } from '@/lib/events/rules'
 import { HOST_NOTES_SUBJECT, MAX_ATTEMPTS, hostNotesDue, hostNotesEmail, type NotePlayer } from '@/lib/host-notes/rules'
-import { sortSavedReply } from '@/lib/host-notes/store'
+import { sortSavedReply, writesToHosts } from '@/lib/host-notes/store'
 import { logger } from '@/lib/logger'
-import { PRODUCTION_APP_URL } from '@/lib/venues/slot-release-notice'
 
 type EventRow = ContactEvent & { tee_time: string; actual_tee_time: string | null }
 
@@ -38,7 +37,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
   }
 
-  const production = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/+$/, '') === PRODUCTION_APP_URL
+  const production = writesToHosts()
   const dry = request.nextUrl.searchParams.get('dry') === '1'
   const nowParam = request.nextUrl.searchParams.get('now')
   const now = nowParam && (dry || !production) && !Number.isNaN(Date.parse(nowParam)) ? new Date(nowParam) : new Date()

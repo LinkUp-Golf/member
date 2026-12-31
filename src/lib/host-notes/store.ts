@@ -3,15 +3,41 @@
 // Rules in ./rules; the tables in 20261231000001_member_notes.sql.
 
 import type { createAdminClient } from '@/lib/supabase-server'
-import { OWNER_EMAIL } from '@/lib/auth/owner'
+import { OWNER_EMAIL, isOwnerEmail } from '@/lib/auth/owner'
+import { conciergeFrom } from '@/lib/concierge/from'
 import { sendEmail } from '@/lib/email/client'
-import { absoluteUrl } from '@/lib/email/send'
+import { absoluteUrl, listUnsubscribeHeaders, unsubscribeUrl } from '@/lib/email/send'
+import { filterSuppressed } from '@/lib/email/suppression'
 import { escapeHtml } from '@/lib/email/template'
+import { personName } from '@/lib/events/contact-list'
 import { logger } from '@/lib/logger'
+import { PRODUCTION_APP_URL } from '@/lib/venues/slot-release-notice'
 import { sortReply } from './ask'
-import { MAX_ATTEMPTS, MAX_REPLY_CHARS, isHostNotesSubject, referenceIn, type NotePlayer } from './rules'
+import {
+  MAX_ATTEMPTS,
+  MAX_REPLY_CHARS,
+  THANK_YOU_SUBJECT,
+  isHostNotesSubject,
+  referenceIn,
+  thankYouEmail,
+  type Kept,
+  type NotePlayer,
+} from './rules'
 
 type Admin = ReturnType<typeof createAdminClient>
+
+interface RequestRow {
+  id: string
+  token: string
+  course_id: string
+  event_date: string
+  host_member_id: string
+  players: NotePlayer[]
+}
+
+/** Only production writes to hosts; anywhere else their mail goes to the owner. */
+export const writesToHosts = (): boolean =>
+  (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/+$/, '') === PRODUCTION_APP_URL
 
 /** A reply without its reference is matched to an email this recent. */
 const MATCH_DAYS = 14
@@ -77,12 +103,12 @@ export async function receiveHostNotesReply(
 export async function sortSavedReply(admin: Admin, replyId: string): Promise<'sorted' | 'review' | 'pending'> {
   const { data: reply } = await admin
     .from('host_note_replies')
-    .select('id, body, status, attempts, request:host_note_requests(course_id, event_date, host_member_id, players)')
+    .select('id, body, status, attempts, request:host_note_requests(id, token, course_id, event_date, host_member_id, players)')
     .eq('id', replyId)
     .maybeSingle()
   if (!reply || reply.status !== 'pending') return 'sorted'
   const request = (Array.isArray(reply.request) ? reply.request[0] : reply.request) as
-    | { course_id: string; event_date: string; host_member_id: string; players: NotePlayer[] }
+    | RequestRow
     | undefined
   if (!request) return 'pending'
 
@@ -101,7 +127,22 @@ export async function sortSavedReply(admin: Admin, replyId: string): Promise<'so
     if (error) throw new Error(error.message)
   }
 
-  const result = await sortReply(request.players, reply.body as string)
+  // What earlier replies about this round already gave: this one may quote it.
+  const { data: others, error: othersError } = await admin
+    .from('host_note_replies')
+    .select('id, notes:member_notes(person_name, body), introductions:member_introductions(person_name, body)')
+    .eq('request_id', request.id)
+    .neq('id', replyId)
+  if (othersError) {
+    await finish({ reason: othersError.message })
+    return 'pending'
+  }
+  type Row = { person_name: string; body: string }
+  const kept: Kept[] = (others ?? [])
+    .flatMap(o => [...(o.notes as Row[]), ...(o.introductions as Row[])])
+    .map(k => ({ index: request.players.findIndex(p => p.name === k.person_name), text: k.body }))
+
+  const result = await sortReply(request.players, reply.body as string, kept)
   if (!result.ok) {
     logger.warn('Host notes could not be sorted', { action: 'host_notes.sort', metadata: { replyId, attempts, reason: result.reason } })
     const gaveUp = attempts >= MAX_ATTEMPTS
@@ -111,19 +152,18 @@ export async function sortSavedReply(admin: Admin, replyId: string): Promise<'so
     return 'review'
   }
 
-  const { notes, unsorted, notThere } = result.sorted
+  const { notes, introductions, unsorted, notThere } = result.sorted
+  const about = (index: number) => ({
+    member_id: request.players[index]?.member_id ?? null,
+    person_name: request.players[index]?.name ?? '',
+    author_member_id: request.host_member_id,
+    course_id: request.course_id,
+    round_date: request.event_date,
+    reply_id: replyId,
+  })
   if (notes.length > 0) {
     const { error } = await admin.from('member_notes').upsert(
-      notes.map(n => ({
-        member_id: request.players[n.index]?.member_id ?? null,
-        person_name: request.players[n.index]?.name ?? '',
-        author_member_id: request.host_member_id,
-        course_id: request.course_id,
-        round_date: request.event_date,
-        body: n.text,
-        reply_id: replyId,
-        player_index: n.index,
-      })),
+      notes.map(n => ({ ...about(n.index), body: n.text, player_index: n.index })),
       { onConflict: 'reply_id,player_index', ignoreDuplicates: true },
     )
     if (error) {
@@ -132,16 +172,55 @@ export async function sortSavedReply(admin: Admin, replyId: string): Promise<'so
     }
   }
 
+  if (introductions.length > 0) {
+    const { error } = await admin.from('member_introductions').upsert(
+      introductions.map((i, position) => ({ ...about(i.index), body: i.text, who: i.who, kind: i.kind, position })),
+      { onConflict: 'reply_id,position', ignoreDuplicates: true },
+    )
+    if (error) {
+      await finish({ reason: error.message })
+      return 'pending'
+    }
+  }
+
   const absent = notThere.map(i => request.players[i]?.name ?? '').filter(Boolean)
-  // Nothing found at all is worth a look too: the host did write something.
-  const review = unsorted.length > 0 || (notes.length === 0 && absent.length === 0)
+  const review = unsorted.length > 0
   await finish({ status: review ? 'review' : 'sorted', unsorted, not_there: absent, reason: null })
+
+  const { data: host } = await admin.from('members').select('first_name, email').eq('id', request.host_member_id).maybeSingle()
+
+  // Once per round, for the first reply that said something.
+  if (kept.length === 0 && notes.length + introductions.length > 0) {
+    const { allowed } = await filterSuppressed(host?.email ? [host.email as string] : [])
+    const to = writesToHosts() ? allowed[0] : OWNER_EMAIL
+    if (to) {
+      const unsubscribe = unsubscribeUrl(to)
+      await sendEmail({
+        to: [to],
+        from: conciergeFrom(),
+        replyTo: [conciergeFrom()],
+        subject: writesToHosts() ? THANK_YOU_SUBJECT : `[Test] ${THANK_YOU_SUBJECT}`,
+        ...thankYouEmail({
+          hostFirstName: personName(host?.first_name as string | null),
+          introductions: introductions.map(i => ({ person: request.players[i.index]?.name ?? '', text: i.text })),
+          token: request.token,
+          unsubscribeUrl: unsubscribe,
+        }),
+        headers: listUnsubscribeHeaders(unsubscribe),
+      })
+    }
+  }
 
   const lines: string[] = []
   if (absent.length > 0) {
     lines.push(
       `The host says these people didn't play: ${absent.join(', ')}. To keep them off the contact list, remove them from the event's Players list (Admin > Calendar) before 9 AM the day after the round.`,
     )
+  }
+  // The owner's own suggestions are no news to them.
+  if (!isOwnerEmail(host?.email as string | undefined)) {
+    if (introductions.some(i => i.kind === 'host_lead')) lines.push('The host suggested somebody who could host for LinkUp.')
+    if (introductions.some(i => i.kind === 'member_lead')) lines.push('The host suggested somebody who could join LinkUp.')
   }
   if (review) lines.push("Part of the host's reply couldn't be matched to a player. Please place it yourself.")
   if (lines.length > 0) await tellOwner(admin, request, lines)

@@ -17,6 +17,18 @@ export interface MemberNote {
   body: string
 }
 
+export interface MemberIntroduction extends MemberNote {
+  who: string
+  kind: 'introduction' | 'host_lead' | 'member_lead'
+  status: 'open' | 'done' | 'dropped'
+}
+
+export const INTRO_STATUS = { open: 'Open', done: 'Done', dropped: 'Not pursuing' } as const
+
+export function noteSource(n: MemberNote): string {
+  return [noteDay(n.date), n.venue, n.author && `from ${n.author}`].filter(Boolean).join(' · ')
+}
+
 export function noteDay(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
@@ -25,6 +37,7 @@ export default function MemberNotesSection({ memberId }: { memberId: string }) {
   const { profile } = useProfile()
   const isOwner = isOwnerEmail(profile?.email)
   const [notes, setNotes] = useState<MemberNote[] | null>(null)
+  const [introductions, setIntroductions] = useState<MemberIntroduction[]>([])
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -34,7 +47,7 @@ export default function MemberNotesSection({ memberId }: { memberId: string }) {
     setFailed(false)
     fetch(`/api/admin/member-notes?member=${memberId}`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then(j => { if (live) setNotes(j.notes) })
+      .then(j => { if (live) { setNotes(j.notes); setIntroductions(j.introductions) } })
       .catch(() => { if (live) setFailed(true) })
     return () => { live = false }
   }, [isOwner, memberId])
@@ -54,11 +67,24 @@ export default function MemberNotesSection({ memberId }: { memberId: string }) {
         <ul className="space-y-3">
           {notes.map(n => (
             <li key={n.id}>
-              <p className="text-xs text-green-900/50">{[noteDay(n.date), n.venue, n.author && `from ${n.author}`].filter(Boolean).join(' · ')}</p>
+              <p className="text-xs text-green-900/50">{noteSource(n)}</p>
               <p className="text-sm text-green-900 leading-relaxed whitespace-pre-line mt-0.5">{n.body}</p>
             </li>
           ))}
         </ul>
+      )}
+      {introductions.length > 0 && (
+        <>
+          <p className="text-xs uppercase tracking-widest text-green-900/40 mt-5 mb-2">Introductions suggested</p>
+          <ul className="space-y-3">
+            {introductions.map(i => (
+              <li key={i.id}>
+                <p className="text-xs text-green-900/50">{noteSource(i)} · {INTRO_STATUS[i.status]}</p>
+                <p className="text-sm text-green-900 leading-relaxed whitespace-pre-line mt-0.5">{i.body}</p>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   )
