@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 
 // GET /api/cron/event-contact-lists
 // Runs hourly (vercel.json). From 9 AM venue time the day after a round on the

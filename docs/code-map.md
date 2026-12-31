@@ -181,7 +181,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `/api/admin/hosts/assessments` | GET, POST | GET /api/admin/hosts/assessments → { hosts: AssessedHost[] (due and continued), revoked: RevokedHost[] } ?count=1 → { due } for the menu badge POST /api/admin/hosts/assessments { action: 'continue' \| 'revoke', host_id } … |
 | `/api/admin/hosts` | GET | GET /api/admin/hosts — all hosts with their member, credit balance and event counts, for the admin Hosts list. |
 | `/api/admin/magic-link/generate` | POST | POST /api/admin/magic-link/generate { email } -> { link } Generates (but does NOT email) a copy-paste login link for an arbitrary email. The returned link points at /auth/confirm and carries a single-use token_hash. … |
-| `/api/admin/matching/[memberId]/pair/[otherId]` | GET, POST |  |
+| `/api/admin/matching/[memberId]/pair/[otherId]` | GET, POST | GET /api/admin/matching/[memberId]/pair/[otherId] — both members' own words side by side (their written answers, or their profile summaries if they haven't written any), and the AI's kept view of the pair, if any. POST … |
 | `/api/admin/matching/[memberId]` | GET, POST | GET /api/admin/matching/[memberId]?offset=&limit= — the member, a page of the players who fit them (best first, 20 by default), how many fit in all, how many their preferred introductions ruled out, and what admins have … |
 | `/api/admin/matching/categories` | GET, POST | GET /api/admin/matching/categories — the Curated Introductions industries and roles, each with where it came from (seed, a member's words, an admin), what it's merged into, and how many members' readings use it (as … |
 | `/api/admin/matching` | GET | GET /api/admin/matching — the queue: members waiting for a match GET /api/admin/matching?q=sam — any member, by name or email Both take ?offset=&limit= (default 20) and return { entries, total, surveyed }. Admin-only. … |
@@ -329,10 +329,10 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | `/api/cron/ghl-member-sync` | GET | Bulk sync walks every access-tagged GHL contact and makes a handful of GHL + Supabase calls each, so it needs far longer than the default function budget. 300s is the Vercel ceiling; a run cut short here is safe (see … |
 | `/api/cron/host-assessments` | GET | GET /api/cron/host-assessments Runs daily at 16:00 UTC, 8 or 9 AM in San Diego (vercel.json; public in middleware, checks CRON_SECRET). 1. Hosts newly due for an assessment (src/lib/hosts/assessment.ts): one message to … |
 | `/api/cron/host-member-reviews` | GET | GET /api/cron/host-member-reviews Runs hourly (vercel.json: "30 * * * *"; public in middleware, checks CRON_SECRET). Greg (2026-12-05): when a member joins, every host is sent their name, title, company and LinkedIn and … |
-| `/api/cron/host-notes` | GET |  |
+| `/api/cron/host-notes` | GET | GET /api/cron/host-notes Every 15 minutes (vercel.json). The emails after a round (Greg, 2026-12-31): 1. The evening of a round on the community calendar, ask its host by email what they learned about the people they … |
 | `/api/cron/hosted-event-proof-reminders` | GET | GET /api/cron/hosted-event-proof-reminders Runs every 5 minutes (vercel.json: "*/5 * * * *"). Pushes and emails a host 20 minutes after their round's tee time, asking for the proof photo that earns their credit. … |
 | `/api/cron/hosted-events-complete` | GET | GET /api/cron/hosted-events-complete Runs daily (vercel.json). Moves upcoming hosted events whose date has passed to 'completed', so the host can then upload proof and earn their credit. The status transition itself is … |
-| `/api/cron/monthly-schedule` | GET |  |
+| `/api/cron/monthly-schedule` | GET | GET /api/cron/monthly-schedule The 2nd of every month, 8 or 9 AM in San Diego (vercel.json; public in middleware, checks CRON_SECRET): every San Diego member is emailed the confirmed multi-foursome days at Aviara for … |
 | `/api/cron/partner-trials` | GET | GET /api/cron/partner-trials Runs daily at 16:00 UTC, 8 or 9 AM in San Diego (vercel.json; public in middleware, checks CRON_SECRET). Every active partner trial (src/lib/partners/trial.ts, BabesGolf first): - she has … |
 | `/api/cron/revenue-forecast` | GET | GET /api/cron/revenue-forecast Monthly (vercel.json: "0 16 1 * *", 8 AM Pacific on the 1st). Keeps the month's membership forecast (membership_revenue_forecasts), so Insights → Revenue can set what came in beside what … |
 | `/api/cron/slot-release-notices` | GET | GET /api/cron/slot-release-notices Runs every 15 minutes (vercel.json: "*/15 * * * *"). Tells a club, a set number of hours before each tee time we hold there, that fewer than a set number of players are signed up — so … |
@@ -505,7 +505,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 
 | Route | Methods | What it does |
 | --- | --- | --- |
-| `/api/update-card` | POST |  |
+| `/api/update-card` | POST | POST /api/update-card { token } from a failed-payment email: Stripe's page for a new card ({ url }) { session_id } back from that page: applies the card ({ result, payUrl }) Public (middleware PUBLIC_ROUTES): someone … |
 
 ### /api/version
 
