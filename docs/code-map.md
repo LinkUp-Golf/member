@@ -517,7 +517,7 @@ Most are wrapped in `withAuth` / `withAdminAuth` (`src/lib/auth/with-auth.ts`). 
 | --- | --- | --- |
 | `/api/webhooks/ghl/bookings` | POST | POST /api/webhooks/ghl/bookings Receives GHL workflow HTTP actions that signal booking status changes. Updates all Supabase booking rows in the group. AUTH Header: x-linkup-secret: <GHL_BOOKING_WEBHOOK_SECRET> Set this … |
 | `/api/webhooks/ghl` | POST | POST /api/webhooks/ghl Receives GHL contact changes: an access tag added or removed, a profile field edited. Delegates all sync logic to the shared sync orchestrator in src/lib/sync. GHL WORKFLOW SETUP (one workflow … |
-| `/api/webhooks/resend` | POST |  |
+| `/api/webhooks/resend` | POST | POST /api/webhooks/resend What Resend tells us about mail we already sent. Two events matter and the rest are noise we log a count of: email.bounced the receiving server refused it. Permanently means the address is … |
 | `/api/webhooks/stripe` | POST | POST /api/webhooks/stripe How the app learns a late-cancellation invoice was settled: invoice.paid the member paid the invoice (or an admin marked it paid in the Stripe dashboard). The fee is marked paid and the member … |
 
 ### /auth/confirm
