@@ -51,6 +51,21 @@ export default function MemberNotesPage() {
   }, [])
   useEffect(() => { void load() }, [load])
 
+  // An email's link names the reply, or the list, to go to: scroll there once
+  // it's on the page.
+  const [target, setTarget] = useState<string | null>(null)
+  const loaded = data !== null
+  useEffect(() => {
+    if (!loaded) return
+    const params = new URLSearchParams(window.location.search)
+    const reply = params.get('reply')
+    setTarget(reply ? `reply-${reply}` : params.get('show') === 'introductions' ? 'introductions' : null)
+  }, [loaded])
+  useEffect(() => {
+    if (target) document.getElementById(target)?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [target])
+  const spot = (id: string) => (target === id ? 'ring-2 ring-green-700 ring-offset-4 rounded-xl' : '')
+
   const act = useCallback(async (url: string, method: string, body?: unknown) => {
     try {
       await send(url, method, body)
@@ -88,11 +103,13 @@ export default function MemberNotesPage() {
             <section className="rounded-2xl border border-amber-200 bg-white p-5">
               <h2 className="text-sm font-semibold text-gray-800">Needs you</h2>
               <p className="text-xs text-gray-500 mt-1">The app couldn&apos;t tell who these words are about.</p>
-              <div className="mt-4 space-y-6">{open.map(r => <ReplyCard key={r.id} reply={r} act={act} />)}</div>
+              <div className="mt-4 space-y-6">{open.map(r => (
+                <div key={r.id} id={`reply-${r.id}`} className={`scroll-mt-6 ${spot(`reply-${r.id}`)}`}><ReplyCard reply={r} act={act} /></div>
+              ))}</div>
             </section>
           )}
 
-          <section className="rounded-2xl border border-gray-100 bg-white p-5">
+          <section id="introductions" className={`scroll-mt-6 rounded-2xl border border-gray-100 bg-white p-5 ${target === 'introductions' ? 'ring-2 ring-green-700' : ''}`}>
             <h2 className="text-sm font-semibold text-gray-800">Introductions to follow up{followUps.length > 0 && ` (${followUps.length})`}</h2>
             <p className="text-xs text-gray-500 mt-1">Who hosts said each player should meet. The host was thanked and told it&apos;s up to them.</p>
             {followUps.length === 0 ? (
@@ -153,7 +170,12 @@ export default function MemberNotesPage() {
               <h2 className="text-sm font-semibold text-gray-800">Replies as the hosts wrote them</h2>
               <div className="mt-3 space-y-3">
                 {done.map(r => (
-                  <details key={r.id} className="rounded-xl border border-gray-100 px-4 py-3">
+                  <details
+                    key={r.id}
+                    id={`reply-${r.id}`}
+                    open={target === `reply-${r.id}` || undefined}
+                    className={`scroll-mt-6 rounded-xl border border-gray-100 px-4 py-3 ${spot(`reply-${r.id}`)}`}
+                  >
                     <summary className="cursor-pointer text-sm text-gray-800">{noteDay(r.date)} · {r.venue} · {r.host}</summary>
                     <div className="mt-3"><ReplyCard reply={r} act={act} /></div>
                   </details>
