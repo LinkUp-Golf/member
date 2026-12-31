@@ -24,6 +24,7 @@ import { AVIARA_TIMEZONE } from '@/lib/constants'
 import { logger } from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 export const maxDuration = 300
 
 const ENGINE = 'claude'

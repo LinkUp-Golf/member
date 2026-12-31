@@ -33,7 +33,7 @@ function describe(source) {
   const text = []
   let i = 0
   // Skip directives and blank lines before the comment.
-  while (i < lines.length && /^\s*('use (client|server)'|"use (client|server)"|export const (dynamic|runtime|revalidate)\b.*|)\s*;?\s*$/.test(lines[i])) i++
+  while (i < lines.length && /^\s*('use (client|server)'|"use (client|server)"|export const (dynamic|runtime|revalidate|fetchCache|maxDuration)\b.*|)\s*;?\s*$/.test(lines[i])) i++
   if (lines[i]?.trim().startsWith('/*')) {
     for (; i < lines.length; i++) {
       const l = lines[i].replace(/^\s*\/?\*+\/?\s?/, '').replace(/\*\/\s*$/, '').trim()

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 
 // GET /api/cron/host-member-reviews
 // Runs hourly (vercel.json: "30 * * * *"; public in middleware, checks
@@ -29,6 +30,7 @@ import { nameOrEmail } from '@/lib/utils'
 import { excludedMemberLine, newMemberLine } from '@/lib/hosts/restrictions'
 import { exclusionReason, type HostExclusions } from '@/lib/hosts/exclusions'
 import { allExclusions } from '@/lib/hosts/restrictions-store'
+import { HOST_EMAILS_HELD } from '@/lib/hosts/email-hold'
 import { logger } from '@/lib/logger'
 
 const PAGE = 1000
@@ -38,6 +40,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
   }
   const dry = request.nextUrl.searchParams.get('dry') === '1'
+  // Nothing is claimed, so whoever joins meanwhile is announced afterwards.
+  if (HOST_EMAILS_HELD && !dry) return NextResponse.json({ ok: true, held: true })
   const admin = createAdminClient()
 
   try {
