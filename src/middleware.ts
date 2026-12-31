@@ -41,6 +41,7 @@ const PUBLIC_ROUTES = [
   '/api/update-card',             // that page's POST; checks the same
   '/api/webhooks',                // GHL and Resend webhooks: secured by signature, not session
   '/api/tee-sheet-sync',          // the Chrome extension: checks its own code (src/lib/tee-sheet/sync.ts)
+  '/api/email/introductions',     // stops the introduction emails; the token in that email is the only credential
   '/api/email/unsubscribe',       // reached from an inbox; the signed token is the only credential
   '/api/email/calendar',          // a round email's "Apple" .ics link; signed token, reads nothing
   // Vercel calls crons with `Authorization: Bearer <CRON_SECRET>` and no

@@ -354,6 +354,10 @@ introductions only; never ask members for information on each other.** Rules in
 - Replies come through info@ (`Ref: LI-<token>`), aren't recorded or answered by
   the concierge, and only the introductions are kept: the reply's text is cleared
   once read. A question for LinkUp in it is pointed out to the owner by email.
+- **Opting out** (`player_intro_opt_outs`, `20261231000004`): **Stop these
+  introduction emails** in the footer, and a mail app's own unsubscribe button, open
+  `/api/email/introductions?t=<token>`, which stops this email and its reminder only;
+  its page can turn them back on. An opted-out member is still named in others'.
 - **One reminder**, a week after they first name some, 9 AM to 8 PM; then the
   introductions are deleted. No reply, no reminder.
 - Neither this nor the host email is sent about a round before `FIRST_ROUND`
