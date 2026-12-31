@@ -304,6 +304,30 @@ in `docs/decisions.md`; the outside setup is in `docs/concierge-setup.md`.
 - **No key, no concierge**: `ANTHROPIC_API_KEY` unset records the email as
   failed and sends nothing.
 
+### Host Notes (2026-12-31)
+
+What hosts learn about the people they play with, for the owner alone. Rules in
+`src/lib/host-notes/rules.ts` (pure, tested in `host-notes.test.ts`); the why is
+in `docs/decisions.md`; migration `20261231000001`.
+
+- **Email**: `/api/cron/host-notes` (every 15 minutes, public in middleware,
+  checks `CRON_SECRET`, `?dry=1`, `?now=`), 5 hours after the venue-day's last
+  tee time and by 9 PM, that day only. Each host of the day gets one email naming
+  everyone else who played (`contactGroups`), sent from and replied to info@.
+  Claimed in `host_note_requests`. Off production it goes to the owner, `[Test]`.
+- **Reply**: arrives like any info@ mail (`handleReceivedEmail`), recognised by
+  `Ref: LN-<token>` in the quoted text, else by subject + the sender's latest
+  request. **Never stored in `concierge_messages`, answered, or sent to staff.**
+  Saved whole in `host_note_replies`, then one Claude call says which words are
+  about whom; `parseSorted` refuses any passage that isn't the host's own words.
+  Failed sorts are retried by the cron, 5 times. Unplaced words and reported
+  no-shows are emailed to the owner (without the notes themselves).
+- **Who reads it**: `withOwnerAuth` (`src/lib/auth/with-owner.ts`,
+  `OWNER_EMAIL`), not `withAdminAuth`: other admins get 404, and can't generate a
+  login link for the owner. Shown on **Admin → Member Notes** and on a member's
+  profile (`MemberNotesSection`). Dated notes in `member_notes`, one per person
+  per reply. Not sent to GHL.
+
 ### Cancellation Policy (Stripe invoices)
 
 A seat given up late costs a share of its own price: **free** up to 2 days

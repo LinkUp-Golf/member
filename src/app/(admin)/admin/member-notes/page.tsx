@@ -1,0 +1,219 @@
+'use client'
+
+// Admin → Member Notes (Greg, 2026-12-31): what hosts wrote about the people
+// they played with. The owner's alone; other admins don't see the menu entry
+// and the API refuses them. Replies that couldn't be sorted come first.
+
+import Link from 'next/link'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AdminPageHeader } from '@/components/admin/AdminUI'
+import { noteDay, type MemberNote } from '@/components/notes/MemberNotesSection'
+
+interface Reply {
+  id: string
+  status: 'pending' | 'sorted' | 'review'
+  body: string
+  unsorted: string[]
+  not_there: string[]
+  host: string
+  venue: string
+  date: string
+  players: string[]
+}
+
+async function send(url: string, method: string, body?: unknown): Promise<void> {
+  const res = await fetch(url, {
+    method,
+    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  })
+  if (!res.ok) {
+    const json = await res.json().catch(() => null)
+    throw new Error(typeof json?.error === 'string' ? json.error : 'That didn’t work. Please try again.')
+  }
+}
+
+export default function MemberNotesPage() {
+  const [data, setData] = useState<{ notes: MemberNote[]; replies: Reply[] } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/member-notes')
+      if (res.status === 404) throw new Error('This page is private.')
+      if (!res.ok) throw new Error('The notes couldn’t be loaded.')
+      setData(await res.json())
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The notes couldn’t be loaded.')
+    }
+  }, [])
+  useEffect(() => { void load() }, [load])
+
+  const act = useCallback(async (url: string, method: string, body?: unknown) => {
+    try {
+      await send(url, method, body)
+      await load()
+      return true
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'That didn’t work. Please try again.')
+      return false
+    }
+  }, [load])
+
+  const notes = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (data?.notes ?? []).filter(n => !q || `${n.person} ${n.body} ${n.author}`.toLowerCase().includes(q))
+  }, [data, search])
+
+  const open = (data?.replies ?? []).filter(r => r.status !== 'sorted')
+  const done = (data?.replies ?? []).filter(r => r.status === 'sorted')
+
+  return (
+    <div className="p-4 sm:p-8">
+      <AdminPageHeader
+        title="Member Notes"
+        description="What hosts learned about the people they played with. Only you can see this page."
+      />
+      {error ? (
+        <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      ) : !data ? (
+        <p className="text-sm text-gray-400">Loading…</p>
+      ) : (
+        <div className="space-y-6">
+          {open.length > 0 && (
+            <section className="rounded-2xl border border-amber-200 bg-white p-5">
+              <h2 className="text-sm font-semibold text-gray-800">Needs you</h2>
+              <p className="text-xs text-gray-500 mt-1">The app couldn&apos;t tell who these words are about.</p>
+              <div className="mt-4 space-y-6">{open.map(r => <ReplyCard key={r.id} reply={r} act={act} />)}</div>
+            </section>
+          )}
+
+          <section className="rounded-2xl border border-gray-100 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-gray-800">Notes</h2>
+              <input
+                type="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search names and notes"
+                aria-label="Search names and notes"
+                className="w-full sm:w-64 rounded-xl border border-gray-200 px-3 py-2 text-base sm:text-sm"
+              />
+            </div>
+            {notes.length === 0 ? (
+              <p className="mt-4 text-sm text-gray-400">{search ? 'Nothing matches.' : 'No notes yet. Hosts are emailed the evening of each round.'}</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-gray-100">
+                {notes.map(n => (
+                  <li key={n.id} className="py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        {n.member_id
+                          ? <Link href={`/members/${n.member_id}`} className="text-sm font-semibold text-gray-900 underline">{n.person}</Link>
+                          : <span className="text-sm font-semibold text-gray-900">{n.person} <span className="font-normal text-gray-400">(guest)</span></span>}
+                        <p className="text-xs text-gray-500">{[noteDay(n.date), n.venue, n.author && `from ${n.author}`].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs text-red-700 underline"
+                        onClick={() => { if (window.confirm(`Delete this note about ${n.person}? This can't be undone.`)) void act(`/api/admin/member-notes/${n.id}`, 'DELETE') }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                    <p className="mt-1 text-sm text-gray-800 whitespace-pre-line">{n.body}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {done.length > 0 && (
+            <section className="rounded-2xl border border-gray-100 bg-white p-5">
+              <h2 className="text-sm font-semibold text-gray-800">Replies as the hosts wrote them</h2>
+              <div className="mt-3 space-y-3">
+                {done.map(r => (
+                  <details key={r.id} className="rounded-xl border border-gray-100 px-4 py-3">
+                    <summary className="cursor-pointer text-sm text-gray-800">{noteDay(r.date)} · {r.venue} · {r.host}</summary>
+                    <div className="mt-3"><ReplyCard reply={r} act={act} /></div>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReplyCard({ reply, act }: { reply: Reply; act: (url: string, method: string, body?: unknown) => Promise<boolean> }) {
+  const [player, setPlayer] = useState('')
+  const [text, setText] = useState(reply.unsorted.join('\n\n'))
+  const [busy, setBusy] = useState(false)
+  const url = `/api/admin/member-notes/replies/${reply.id}`
+  const run = async (fn: () => Promise<boolean>) => {
+    setBusy(true)
+    const ok = await fn()
+    setBusy(false)
+    return ok
+  }
+
+  return (
+    <div>
+      {reply.status !== 'sorted' && <p className="text-sm font-medium text-gray-900">{noteDay(reply.date)} · {reply.venue} · {reply.host}</p>}
+      {reply.status === 'pending' && <p className="text-xs text-gray-500 mt-1">Still being sorted. The app tries again every 15 minutes.</p>}
+      {reply.not_there.length > 0 && <p className="text-xs text-amber-800 mt-1">Didn&apos;t play, says the host: {reply.not_there.join(', ')}</p>}
+      <p className="mt-2 max-h-60 overflow-y-auto rounded-xl bg-gray-50 p-3 text-sm text-gray-700 whitespace-pre-line break-words">{reply.body}</p>
+      {reply.status !== 'pending' && (
+        <div className="mt-3 space-y-2">
+          <select
+            value={player}
+            onChange={e => setPlayer(e.target.value)}
+            aria-label="Who the note is about"
+            className="w-full sm:w-72 rounded-xl border border-gray-200 px-3 py-2 text-base sm:text-sm"
+          >
+            <option value="">Add a note about…</option>
+            {reply.players.map((name, i) => <option key={i} value={i}>{name}</option>)}
+          </select>
+          <textarea
+            value={text}
+            onChange={e => setText(e.target.value)}
+            rows={3}
+            aria-label="Note"
+            placeholder="Copy the host's words here"
+            className="w-full rounded-xl border border-gray-200 px-3 py-2 text-base sm:text-sm"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busy || player === '' || !text.trim()}
+              className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+              onClick={() => void run(async () => {
+                const ok = await act('/api/admin/member-notes', 'POST', { reply_id: reply.id, player: Number(player), body: text })
+                if (ok) { setPlayer(''); setText('') }
+                return ok
+              })}
+            >
+              Save note
+            </button>
+            {reply.status === 'review' && (
+              <button type="button" disabled={busy} className="rounded-xl border border-gray-200 px-4 py-2 text-sm" onClick={() => void run(() => act(url, 'PATCH'))}>
+                Done with this reply
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              className="text-xs text-red-700 underline"
+              onClick={() => { if (window.confirm("Delete the host's original reply? Notes already saved from it stay. This can't be undone.")) void run(() => act(url, 'DELETE')) }}
+            >
+              Delete original
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
