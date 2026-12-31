@@ -7,7 +7,7 @@ import type { createAdminClient } from '@/lib/supabase-server'
 import { OWNER_EMAIL } from '@/lib/auth/owner'
 import { conciergeFrom } from '@/lib/concierge/from'
 import { sendEmail } from '@/lib/email/client'
-import { listUnsubscribeHeaders, unsubscribeUrl } from '@/lib/email/send'
+import { absoluteUrl, listUnsubscribeHeaders, unsubscribeUrl } from '@/lib/email/send'
 import { filterSuppressed } from '@/lib/email/suppression'
 import { escapeHtml } from '@/lib/email/template'
 import { personName } from '@/lib/events/contact-list'
@@ -33,23 +33,41 @@ type Admin = ReturnType<typeof createAdminClient>
 /** A reply without its reference is matched to an email this recent. */
 const MATCH_DAYS = 21
 
+const introStopUrl = (token: string) => absoluteUrl(`/api/email/introductions?t=${token}`)
+
+/** Stops or restarts these emails for whoever the token's email went to. False when it's nobody's. */
+export async function setIntroOptOut(admin: Admin, token: string, optedOut: boolean): Promise<boolean> {
+  if (!/^[a-z0-9]{16}$/.test(token)) return false
+  const { data: request, error } = await admin.from('player_intro_requests').select('member_id').eq('token', token).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!request) return false
+  const optOuts = admin.from('player_intro_opt_outs')
+  const { error: saveError } = optedOut
+    ? await optOuts.upsert({ member_id: request.member_id }, { onConflict: 'member_id', ignoreDuplicates: true })
+    : await optOuts.delete().eq('member_id', request.member_id as string)
+  if (saveError) throw new Error(saveError.message)
+  return true
+}
+
 /** To the member; off production, to the owner alone, marked [Test]. False when it didn't go. */
 async function mail(
   address: string | null | undefined,
   subject: string,
-  build: (unsubscribe: string) => { html: string; text: string },
+  token: string,
+  build: (links: { stopUrl: string; unsubscribeUrl: string }) => { html: string; text: string },
 ): Promise<'sent' | 'failed' | 'no address'> {
   const { allowed } = await filterSuppressed(address ? [address] : [])
   const to = writesToHosts() ? allowed[0] : OWNER_EMAIL
   if (!to) return 'no address'
-  const unsubscribe = unsubscribeUrl(to)
+  const stopUrl = introStopUrl(token)
   const result = await sendEmail({
     to: [to],
     from: conciergeFrom(),
     replyTo: [conciergeFrom()],
     subject: writesToHosts() ? subject : `[Test] ${subject}`,
-    ...build(unsubscribe),
-    headers: listUnsubscribeHeaders(unsubscribe),
+    ...build({ stopUrl, unsubscribeUrl: unsubscribeUrl(to) }),
+    // A mail app's own unsubscribe button stops these, not everything.
+    headers: listUnsubscribeHeaders(stopUrl),
   })
   return result.sent > 0 ? 'sent' : 'failed'
 }
@@ -66,25 +84,27 @@ export async function askPlayersForIntroductions(
 ): Promise<{ player: string; people: number; result: string }[]> {
   const ids = round.players.map(p => p.member_id).filter((id): id is string => !!id)
   if (ids.length === 0) return []
-  const [{ data: members, error }, { data: earlier, error: earlierError }] = await Promise.all([
+  const [{ data: members, error }, { data: earlier, error: earlierError }, { data: optOuts, error: optOutError }] = await Promise.all([
     admin.from('members').select('id, first_name, email').in('id', ids).eq('contact_list_excluded', false),
     admin.from('player_intro_requests').select('member_id, course_id, event_date, people').in('member_id', ids),
+    admin.from('player_intro_opt_outs').select('member_id').in('member_id', ids),
   ])
-  // Unreadable is not "nobody": leave it to the next run.
-  if (error || earlierError) {
+  // Unreadable is not "nobody", nor "nobody opted out": leave it to the next run.
+  if (error || earlierError || optOutError) {
     logger.error('Players could not be read for the introductions email', {
       action: 'player_introductions.ask',
-      errorMessage: (error ?? earlierError)?.message,
+      errorMessage: (error ?? earlierError ?? optOutError)?.message,
     })
     return []
   }
+  const optedOut = new Set((optOuts ?? []).map(o => o.member_id as string))
   const memberById = new Map((members ?? []).map(m => [m.id as string, m]))
   const named = round.players.filter(p => !p.member_id || memberById.has(p.member_id))
 
   const report: { player: string; people: number; result: string }[] = []
   for (const player of named) {
     const member = player.member_id ? memberById.get(player.member_id) : undefined
-    if (!member || round.hostIds.includes(member.id as string)) continue
+    if (!member || round.hostIds.includes(member.id as string) || optedOut.has(member.id as string)) continue
     const mine = (earlier ?? []).filter(r => r.member_id === member.id)
     if (mine.some(r => r.course_id === round.courseId && r.event_date === round.date)) continue
     const people = peopleToAskAbout(member.id as string, named, mine.flatMap(r => r.people as NotePlayer[]))
@@ -106,8 +126,8 @@ export async function askPlayersForIntroductions(
       }
       continue
     }
-    const sent = await mail(member.email as string | null, PLAYER_INTRO_SUBJECT, unsubscribe =>
-      playerIntroEmail({ firstName: personName(member.first_name as string | null), people, token, unsubscribeUrl: unsubscribe }),
+    const sent = await mail(member.email as string | null, PLAYER_INTRO_SUBJECT, token, links =>
+      playerIntroEmail({ firstName: personName(member.first_name as string | null), people, token, ...links }),
     )
     if (sent === 'failed') await admin.from('player_intro_requests').delete().eq('id', claimed.id as string)
     add(sent)
@@ -158,12 +178,12 @@ export async function receiveIntroReply(
 export async function readIntroReply(admin: Admin, replyId: string): Promise<void> {
   const { data: reply } = await admin
     .from('player_intro_replies')
-    .select('id, body, status, attempts, request:player_intro_requests(id, people, first_introduced_at, reminded_at, member:members(first_name, last_name))')
+    .select('id, body, status, attempts, request:player_intro_requests(id, token, people, first_introduced_at, reminded_at, member:members(first_name, last_name))')
     .eq('id', replyId)
     .maybeSingle()
   if (!reply || reply.status !== 'pending' || !reply.body) return
   type Name = { first_name: string | null; last_name: string | null }
-  type Request = { id: string; people: NotePlayer[]; first_introduced_at: string | null; reminded_at: string | null; member: Name | Name[] | null }
+  type Request = { id: string; token: string; people: NotePlayer[]; first_introduced_at: string | null; reminded_at: string | null; member: Name | Name[] | null }
   const request = (Array.isArray(reply.request) ? reply.request[0] : reply.request) as unknown as Request | undefined
   if (!request) return
 
@@ -211,17 +231,17 @@ export async function readIntroReply(admin: Admin, replyId: string): Promise<voi
   }
   const { error } = await admin.from('player_intro_replies').update({ status: 'done', body: null }).eq('id', replyId)
   if (error) throw new Error(error.message)
-  if (read.messageForTeam) await tellOwner(`${name} replied to the introductions email with a question or request for LinkUp.`)
+  if (read.messageForTeam) await tellOwner(`${name} replied to the introductions email with a question or request for LinkUp.`, `If they asked to stop these emails, this link does it as soon as you open it: ${introStopUrl(request.token)}`)
 }
 
 /** Without what they wrote: that's in the info@ inbox, and isn't kept here. */
-async function tellOwner(line: string): Promise<void> {
+async function tellOwner(line: string, extra?: string): Promise<void> {
   const more = 'Their email is in the info@ inbox. Please answer it from there.'
   await sendEmail({
     to: [OWNER_EMAIL],
     subject: 'A member’s reply needs you',
-    text: `${line}\n\n${more}`,
-    html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5"><p>${escapeHtml(line)}</p><p>${more}</p></div>`,
+    text: [line, more, ...(extra ? [extra] : [])].join('\n\n'),
+    html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5"><p>${escapeHtml(line)}</p><p>${more}</p>${extra ? `<p>${escapeHtml(extra)}</p>` : ''}</div>`,
   })
 }
 
@@ -229,7 +249,7 @@ async function tellOwner(line: string): Promise<void> {
 export async function sendIntroReminders(admin: Admin, timezone: string, now: Date): Promise<number> {
   const { data, error } = await admin
     .from('player_intro_requests')
-    .select('id, token, first_introduced_at, member:members(first_name, email), introductions:player_introductions(person_name, body, created_at, position)')
+    .select('id, token, member_id, first_introduced_at, member:members(first_name, email), introductions:player_introductions(person_name, body, created_at, position)')
     .is('reminded_at', null)
     .not('first_introduced_at', 'is', null)
     .order('first_introduced_at')
@@ -253,10 +273,13 @@ export async function sendIntroReminders(admin: Admin, timezone: string, now: Da
     const introductions = [...(r.introductions as { person_name: string; body: string; created_at: string; position: number }[])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.position - b.position)
       .map(i => ({ person: i.person_name, text: i.body }))
-    const result = introductions.length === 0
+    const { data: optOut, error: optOutError } = await admin.from('player_intro_opt_outs').select('member_id').eq('member_id', r.member_id as string).maybeSingle()
+    const result = optOutError
+      ? 'failed'
+      : optOut || introductions.length === 0
       ? 'no address'
-      : await mail(member?.email, PLAYER_REMINDER_SUBJECT, unsubscribe =>
-          playerReminderEmail({ firstName: personName(member?.first_name), introductions, token: r.token as string, unsubscribeUrl: unsubscribe }),
+      : await mail(member?.email, PLAYER_REMINDER_SUBJECT, r.token as string, links =>
+          playerReminderEmail({ firstName: personName(member?.first_name), introductions, token: r.token as string, ...links }),
         )
     if (result === 'failed') {
       await admin.from('player_intro_requests').update({ reminded_at: null }).eq('id', r.id as string)
