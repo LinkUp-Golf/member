@@ -2,11 +2,14 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 // GET /api/cron/host-notes
-// Every 15 minutes (vercel.json). Two jobs (Greg, 2026-12-31):
+// Every 15 minutes (vercel.json). The emails after a round (Greg, 2026-12-31):
 //   1. The evening of a round on the community calendar, ask its host by email
 //      what they learned about the people they played with. One email per host
 //      per venue-day, claimed in host_note_requests before sending.
-//   2. Retry replies that couldn't be sorted by player when they arrived.
+//   2. At the same time, ask every other player who the people they met should
+//      be introduced to, and nothing else; a week after they name some, remind
+//      them once (src/lib/player-introductions).
+//   3. Retry replies that couldn't be read when they arrived.
 // Rules: src/lib/host-notes/rules.ts.
 //
 // Only production writes to hosts. Any other deployment sends to the owner
@@ -28,6 +31,7 @@ import { effectiveTeeTime } from '@/lib/events/rules'
 import { HOST_NOTES_SUBJECT, MAX_ATTEMPTS, hostNotesDue, hostNotesEmail, type NotePlayer } from '@/lib/host-notes/rules'
 import { sortSavedReply, writesToHosts } from '@/lib/host-notes/store'
 import { logger } from '@/lib/logger'
+import { askPlayersForIntroductions, readIntroReply, sendIntroReminders } from '@/lib/player-introductions/store'
 
 type EventRow = ContactEvent & { tee_time: string; actual_tee_time: string | null }
 
@@ -69,6 +73,7 @@ export async function GET(request: NextRequest) {
   )
 
   const report: { venue: string; date: string; host: string; players: number; result: string }[] = []
+  const playerReport: { venue: string; date: string; player: string; people: number; result: string }[] = []
   if (events.length > 0) {
     const { data: regs, error: regError } = await admin
       .from('event_registrations')
@@ -82,10 +87,11 @@ export async function GET(request: NextRequest) {
       const hostIds = [
         ...new Set(events.filter(e => group.eventIds.includes(e.id)).map(e => e.host_member_id).filter((id): id is string => !!id)),
       ]
-      if (hostIds.length === 0) continue
       const [names, { data: hosts, error: hostError }] = await Promise.all([
         memberNames(admin, group.memberIds),
-        admin.from('members').select('id, first_name, email').in('id', hostIds),
+        hostIds.length > 0
+          ? admin.from('members').select('id, first_name, email').in('id', hostIds)
+          : Promise.resolve({ data: [], error: null }),
       ])
       // Unreadable is not "nobody": leave it to the next run.
       if (hostError || names.size === 0) continue
@@ -129,12 +135,20 @@ export async function GET(request: NextRequest) {
         if (sent.sent === 0) await admin.from('host_note_requests').delete().eq('id', claimed.id as string)
         add(sent.sent > 0 ? 'sent' : 'failed')
       }
+
+      const everyone: NotePlayer[] = [
+        ...group.memberIds.filter(id => names.has(id)).map(id => ({ member_id: id, name: names.get(id) as string })),
+        ...group.guestNames.map(name => ({ member_id: null, name })),
+      ]
+      const asked = await askPlayersForIntroductions(admin, { courseId: group.courseId, date: group.date, hostIds, players: everyone }, dry)
+      playerReport.push(...asked.map(a => ({ venue, date: group.date, ...a })))
     }
   }
 
   // Replies still waiting to be sorted, left alone for a few minutes first so
   // one the webhook is working on isn't taken up twice.
   let retried = 0
+  let reminders = 0
   if (!dry) {
     const { data: waiting } = await admin
       .from('host_note_replies')
@@ -152,7 +166,24 @@ export async function GET(request: NextRequest) {
         logger.error('Host notes retry failed', { action: 'cron.host_notes', errorMessage: String(err) })
       }
     }
+    const { data: unread } = await admin
+      .from('player_intro_replies')
+      .select('id')
+      .eq('status', 'pending')
+      .lt('attempts', MAX_ATTEMPTS)
+      .or(`last_attempt_at.is.null,last_attempt_at.lt.${new Date(Date.now() - 5 * 60_000).toISOString()}`)
+      .order('created_at')
+      .limit(5)
+    for (const r of unread ?? []) {
+      try {
+        await readIntroReply(admin, r.id as string)
+        retried++
+      } catch (err) {
+        logger.error('Introductions retry failed', { action: 'cron.host_notes', errorMessage: String(err) })
+      }
+    }
+    reminders = await sendIntroReminders(admin, AVIARA_TIMEZONE, now)
   }
 
-  return NextResponse.json({ ok: true, dry, emails: report, retried })
+  return NextResponse.json({ ok: true, dry, emails: report, players: playerReport, reminders, retried })
 }

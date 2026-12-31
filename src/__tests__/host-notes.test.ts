@@ -29,6 +29,10 @@ describe('hostNotesDue', () => {
     expect(due('2027-01-06T04:59:00Z', ['17:30:00'])).toBe(false)
     expect(due('2027-01-06T05:00:00Z', ['17:30:00'])).toBe(true)
   })
+  it('doesn’t start before the first announced round', () => {
+    expect(hostNotesDue('2027-01-03', ['12:08:00'], TZ, new Date('2027-01-04T02:00:00Z'))).toBe(false)
+    expect(hostNotesDue('2027-01-04', ['12:08:00'], TZ, new Date('2027-01-05T02:00:00Z'))).toBe(true)
+  })
   it('is never due without a tee time', () => expect(due('2027-01-06T05:00:00Z', [])).toBe(false))
 })
 

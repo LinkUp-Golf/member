@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   email: null as Record<string, unknown> | null,
   memberEmail: 'greg@linkup.golf',
   match: vi.fn(),
+  matchIntro: vi.fn(),
+  receiveIntro: vi.fn(),
   receive: vi.fn(),
   ask: vi.fn(),
   send: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock('@/lib/email/client', () => ({ getReceivedEmail: async () => h.email, se
 vi.mock('@/lib/concierge/answer', () => ({ askConcierge: h.ask, conciergeEnabled: () => true }))
 vi.mock('@/lib/concierge/calendar', () => ({ loadCalendarDigest: async () => '' }))
 vi.mock('@/lib/host-notes/store', () => ({ matchHostNotesReply: h.match, receiveHostNotesReply: h.receive }))
+vi.mock('@/lib/player-introductions/store', () => ({ matchIntroReply: h.matchIntro, receiveIntroReply: h.receiveIntro }))
 vi.mock('@/lib/auth/with-auth', () => ({
   withAuth: (handler: (...a: unknown[]) => unknown, options: unknown) => Object.assign(
     (req: unknown) => handler(req, { userId: 'u1' }),
@@ -82,6 +85,25 @@ describe('a host-notes reply to info@', () => {
     await handleReceivedEmail(envelope)
     expect(h.match).not.toHaveBeenCalled()
     expect(h.updates).toContainEqual({ question: 'What time do I play?' })
+  })
+})
+
+describe('a player’s reply about introductions', () => {
+  const INTRO = 'Tom should meet Frank.\n> Ref: LI-0123456789abcdef'
+  it('is kept apart from host notes and from the concierge', async () => {
+    h.matchIntro.mockResolvedValue('q1')
+    h.email = reply(INTRO)
+    expect(await handleReceivedEmail(envelope)).toBe('introductions')
+    expect(h.receiveIntro).toHaveBeenCalledWith(expect.anything(), { requestId: 'q1', emailId: 'e1', body: INTRO })
+    expect(h.receive).not.toHaveBeenCalled()
+    expect(h.ask).not.toHaveBeenCalled()
+    expect(JSON.stringify(h.updates)).not.toContain('Frank')
+  })
+  it('stays private when it can’t be placed', async () => {
+    h.matchIntro.mockResolvedValue(null)
+    h.email = reply(INTRO)
+    expect(await handleReceivedEmail(envelope)).toBe('ignored')
+    expect(JSON.stringify(h.updates)).not.toContain('Frank')
   })
 })
 

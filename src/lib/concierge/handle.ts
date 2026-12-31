@@ -27,6 +27,8 @@ import { conciergeUserMessage } from './prompt'
 import { conciergeFrom } from './from'
 import { matchHostNotesReply, receiveHostNotesReply } from '@/lib/host-notes/store'
 import { isHostNotesSubject, referenceIn, replyText } from '@/lib/host-notes/rules'
+import { introReferenceIn, isPlayerIntroSubject } from '@/lib/player-introductions/rules'
+import { matchIntroReply, receiveIntroReply } from '@/lib/player-introductions/store'
 import {
   DAILY_REPLY_LIMIT,
   ignoreReason,
@@ -66,6 +68,7 @@ export type HandleOutcome =
   | 'ignored'
   | 'failed'
   | 'host-notes'
+  | 'introductions'
 
 interface Envelope {
   email_id: string
@@ -111,12 +114,14 @@ export async function handleReceivedEmail(envelope: Envelope): Promise<HandleOut
   }
 
   // A host's reply about the people they played with is private to the owner:
-  // it's never copied into this table, answered, or shown to staff.
+  // it's never copied into this table, answered, or shown to staff. So is a
+  // player's about introductions, of which only the introductions are kept.
   const fullText = replyText(email)
   const hostNotes = referenceIn(fullText) !== null || isHostNotesSubject(email.subject)
 
   const question = questionText(email)
-  if (!hostNotes) await finish({ question })
+  const introductions = !hostNotes && (introReferenceIn(fullText) !== null || isPlayerIntroSubject(email.subject))
+  if (!hostNotes && !introductions) await finish({ question })
 
   const ignored = ignoreReason({
     from: email.from,
@@ -131,6 +136,24 @@ export async function handleReceivedEmail(envelope: Envelope): Promise<HandleOut
   }
 
   const address = senderAddress(email.from) as string
+
+  if (introductions) {
+    try {
+      const requestId = await matchIntroReply(admin, { body: fullText, from: address })
+      if (!requestId) {
+        await finish({ status: 'ignored', reason: 'introductions: no matching round' })
+        return 'ignored'
+      }
+      await receiveIntroReply(admin, { requestId, emailId: envelope.email_id, body: fullText })
+      await finish({ status: 'ignored', reason: 'introductions' })
+      return 'introductions'
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      log.error('Introductions reply could not be saved', { errorMessage: reason })
+      await finish({ status: 'failed', reason: `introductions: ${reason}` })
+      return 'failed'
+    }
+  }
 
   if (hostNotes) {
     try {
