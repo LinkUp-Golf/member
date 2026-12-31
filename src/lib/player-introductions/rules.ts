@@ -47,16 +47,26 @@ export function isPlayerIntroSubject(subject: string | null | undefined): boolea
 const wrap = (inner: string) =>
   `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1f2a24">\n${inner}\n</div>`
 const para = (inner: string) => `<p style="margin:0 0 14px">${inner}</p>`
-const footerHtml = (token: string, url: string) =>
-  `<p style="margin:0;font-size:12px;color:#7a807c">${refLine(token)} &middot; <a href="${escapeHtml(url)}" style="color:#7a807c">Unsubscribe</a></p>`
-const footerText = (token: string, url: string) => [refLine(token), `Unsubscribe: ${url}`]
+interface Links {
+  /** Stops these emails only. */
+  stopUrl: string
+  /** Stops everything LinkUp sends. */
+  unsubscribeUrl: string
+}
+const footerHtml = (token: string, l: Links) =>
+  `<p style="margin:0 0 8px;font-size:14px"><a href="${escapeHtml(l.stopUrl)}" style="color:#002669">Stop these introduction emails</a></p>
+<p style="margin:0;font-size:12px;color:#7a807c">${refLine(token)} &middot; <a href="${escapeHtml(l.unsubscribeUrl)}" style="color:#7a807c">Unsubscribe from all LinkUp email</a></p>`
+const footerText = (token: string, l: Links) => [
+  `Stop these introduction emails: ${l.stopUrl}`,
+  refLine(token),
+  `Unsubscribe from all LinkUp email: ${l.unsubscribeUrl}`,
+]
 
 export function playerIntroEmail(input: {
   firstName: string
   people: readonly NotePlayer[]
   token: string
-  unsubscribeUrl: string
-}): { html: string; text: string } {
+} & Links): { html: string; text: string } {
   const dear = `Dear ${input.firstName.trim() || 'Member'},`
   const names = input.people.map(p => p.name)
   // More than a foursome's worth: they won't have met everybody.
@@ -68,7 +78,7 @@ export function playerIntroEmail(input: {
   const act =
     "If someone comes to mind, make the introduction. If you'd like a reminder, reply with who you'd introduce to whom, typed or dictated, and we'll send you one in a week. It's entirely up to you."
   return {
-    text: [dear, '', met(listed(names)), '', room, '', think, '', act, '', 'LinkUp Golf', '', ...footerText(input.token, input.unsubscribeUrl)].join('\n'),
+    text: [dear, '', met(listed(names)), '', room, '', think, '', act, '', 'LinkUp Golf', '', ...footerText(input.token, input)].join('\n'),
     html: wrap(
       [
         para(escapeHtml(dear)),
@@ -77,7 +87,7 @@ export function playerIntroEmail(input: {
         para(escapeHtml(think)),
         para(escapeHtml(act)),
         para('LinkUp Golf'),
-        footerHtml(input.token, input.unsubscribeUrl),
+        footerHtml(input.token, input),
       ].join('\n'),
     ),
   }
@@ -87,8 +97,7 @@ export function playerReminderEmail(input: {
   firstName: string
   introductions: readonly { person: string; text: string }[]
   token: string
-  unsubscribeUrl: string
-}): { html: string; text: string } {
+} & Links): { html: string; text: string } {
   const dear = `Dear ${input.firstName.trim() || 'Member'},`
   const lead = 'You thought of these introductions after your round last week:'
   const close =
@@ -97,7 +106,7 @@ export function playerReminderEmail(input: {
   return {
     text: [
       dear, '', lead, ...input.introductions.map(i => `- ${item(i)}`), '', close, '', 'LinkUp Golf', '',
-      ...footerText(input.token, input.unsubscribeUrl),
+      ...footerText(input.token, input),
     ].join('\n'),
     html: wrap(
       [
@@ -108,7 +117,7 @@ export function playerReminderEmail(input: {
           .join('')}</ul>`,
         para(escapeHtml(close)),
         para('LinkUp Golf'),
-        footerHtml(input.token, input.unsubscribeUrl),
+        footerHtml(input.token, input),
       ].join('\n'),
     ),
   }
@@ -119,6 +128,41 @@ export function reminderDue(firstIntroducedAt: string, timezone: string, now: Da
   if (now.getTime() < Date.parse(firstIntroducedAt) + REMINDER_AFTER_DAYS * 864e5) return false
   const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', hourCycle: 'h23' }).format(now)) % 24
   return hour >= REMINDER_HOURS.from && hour < REMINDER_HOURS.to
+}
+
+// ---- Opting out -----------------------------------------------
+
+/** What the link in the email opens. Self-contained: they may not be signed in. */
+export function introOptOutPage(state: 'stopped' | 'started' | 'failed', token: string): string {
+  const [heading, message] = {
+    stopped: [
+      "You won't get these emails any more",
+      "We've stopped the “Members helping members” emails and their reminders. Everything else from LinkUp, such as round confirmations, still comes.",
+    ],
+    started: ['The emails are back on', "You'll get “Members helping members” after rounds where you meet someone new."],
+    failed: ["That didn't work", 'Please try the link again, or reply to any LinkUp email and we will take care of it.'],
+  }[state] as [string, string]
+  const undo = state === 'stopped'
+    ? `<form method="post" action="/api/email/introductions?t=${encodeURIComponent(token)}&amp;undo=1" style="margin:0"><button type="submit" style="background:#fff;color:#002669;border:1px solid #002669;font-size:14px;font-weight:600;padding:11px 20px;border-radius:999px;cursor:pointer">Turn them back on</button></form>`
+    : ''
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>${heading} &middot; LinkUp Golf</title>
+</head>
+<body style="margin:0;background:#F8F8FC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#555355">
+  <div style="max-width:520px;margin:0 auto;padding:64px 24px">
+    <div style="background:#fff;border:1px solid #DDE5F5;border-radius:20px;padding:28px 24px">
+      <h1 style="margin:0 0 10px;font-size:20px;line-height:1.3;color:#001040">${heading}</h1>
+      <p style="margin:0 0 20px;font-size:15px;line-height:23px">${message}</p>
+      ${undo}
+    </div>
+  </div>
+</body>
+</html>`
 }
 
 // ---- The reply ----------------------------------------------

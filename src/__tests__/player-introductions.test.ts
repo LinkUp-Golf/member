@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  introReferenceIn, isPlayerIntroSubject, parseIntroReply, peopleToAskAbout, playerIntroEmail, playerReminderEmail, reminderDue,
+  introOptOutPage, introReferenceIn, isPlayerIntroSubject, parseIntroReply, peopleToAskAbout, playerIntroEmail, playerReminderEmail, reminderDue,
 } from '@/lib/player-introductions/rules'
 import { isHostNotesSubject, referenceIn } from '@/lib/host-notes/rules'
 
@@ -9,7 +9,7 @@ const dana = { member_id: 'd', name: 'Dana Sample' }
 const guest = { member_id: null, name: 'Sam Lee' }
 const TOKEN = '0123456789abcdef'
 const TZ = 'America/Los_Angeles'
-const mail = (people = [greg, dana, guest]) => playerIntroEmail({ firstName: 'Tom', people, token: TOKEN, unsubscribeUrl: 'https://x/u' })
+const mail = (people = [greg, dana, guest]) => playerIntroEmail({ firstName: 'Tom', people, token: TOKEN, stopUrl: 'https://x/stop', unsubscribeUrl: 'https://x/u' })
 
 describe('who a player is asked about', () => {
   it('is everyone else who played', () => expect(peopleToAskAbout('g', [greg, dana, guest], [])).toEqual([dana, guest]))
@@ -36,10 +36,23 @@ describe('the email', () => {
     expect(isHostNotesSubject('Re: Members helping members')).toBe(false)
   })
   it('escapes what a member wrote in the reminder, and says it is the last', () => {
-    const r = playerReminderEmail({ firstName: '', introductions: [{ person: 'Dana', text: '<b>Judy</b>' }, { person: '', text: 'Frank' }], token: TOKEN, unsubscribeUrl: 'u' })
+    const r = playerReminderEmail({ firstName: '', introductions: [{ person: 'Dana', text: '<b>Judy</b>' }, { person: '', text: 'Frank' }], token: TOKEN, stopUrl: 'https://x/stop', unsubscribeUrl: 'u' })
     expect(r.html).toContain('For Dana: &lt;b&gt;Judy')
     expect(r.text).toContain('- Frank')
     expect(r.text).toContain('the last reminder')
+  })
+})
+
+describe('opting out', () => {
+  it('is a link of its own, apart from unsubscribing from everything', () => {
+    const { html, text } = mail()
+    expect(html).toContain('<a href="https://x/stop"')
+    expect(html).toContain('Stop these introduction emails')
+    expect(text).toContain('Unsubscribe from all LinkUp email: https://x/u')
+  })
+  it('says what stopped, and offers it back', () => {
+    expect(introOptOutPage('stopped', TOKEN)).toContain(`/api/email/introductions?t=${TOKEN}&amp;undo=1`)
+    expect(introOptOutPage('failed', '"><script>')).not.toContain('<script>')
   })
 })
 
