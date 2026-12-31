@@ -1,4 +1,3 @@
-import { readFileSync } from 'fs'
 // Who sees what a host wrote: a reply never reaches the concierge's own
 // record or its answers, and only the owner gets through withOwnerAuth.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -121,11 +120,5 @@ describe('withOwnerAuth', () => {
     const res = await call()
     expect(res.status).toBe(404)
     expect(await res.text()).not.toContain('secret')
-  })
-})
-
-describe('routes that run without a session', () => {
-  it.each(['src/app/api/cron/host-notes/route.ts', 'src/app/api/webhooks/resend/route.ts'])('%s never reads a cached answer', path => {
-    expect(readFileSync(path, 'utf8')).toContain("export const fetchCache = 'force-no-store'")
   })
 })

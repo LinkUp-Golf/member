@@ -24,6 +24,7 @@ import { DEVICE_COOKIE, isTrustedDevice } from '@/lib/auth/trusted-device'
 import { checkSignInAccess, signIn } from '@/lib/auth/sign-in'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 
 export async function POST(request: NextRequest) {
   const requestId = randomUUID()

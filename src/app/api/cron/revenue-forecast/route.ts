@@ -14,6 +14,7 @@ import { isLiveKey } from '@/lib/revenue/stripe'
 import { logger } from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 export const maxDuration = 60
 
 export async function GET(request: NextRequest) {

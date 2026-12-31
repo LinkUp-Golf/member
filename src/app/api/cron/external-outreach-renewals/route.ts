@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 
 // GET /api/cron/external-outreach-renewals
 // Daily at 17:00 UTC, 9 or 10 AM in San Diego (vercel.json; public in

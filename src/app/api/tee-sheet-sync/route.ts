@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 
 // The Chrome extension's side of the tee sheet sync (chrome-extension/aviara-sync,
 // src/lib/tee-sheet/sync.ts). Not a member session: `Authorization: Bearer

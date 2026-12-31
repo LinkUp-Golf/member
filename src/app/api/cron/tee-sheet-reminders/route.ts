@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year (CLAUDE.md, gotcha 7)
 
 // GET /api/cron/tee-sheet-reminders
 // Runs hourly (vercel.json: "0 * * * *"); acts at 8, 12, 16 and 20 venue time,
