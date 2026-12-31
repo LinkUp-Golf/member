@@ -15,11 +15,12 @@ function client(): Anthropic {
   return _client
 }
 
-export async function sortReply(
-  players: readonly NotePlayer[],
-  body: string,
-  kept: readonly Kept[] = [],
-): Promise<SortResult> {
+/** One structured-output call; the caller checks the answer. */
+export async function askJson(
+  system: string,
+  user: string,
+  schema: unknown,
+): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, reason: 'ANTHROPIC_API_KEY not set' }
   try {
     const response = await client().beta.messages.create({
@@ -29,10 +30,10 @@ export async function sortReply(
       fallbacks: 'default',
       output_config: {
         effort: 'medium',
-        format: { type: 'json_schema', schema: SORT_SCHEMA as unknown as Record<string, unknown> },
+        format: { type: 'json_schema', schema: schema as Record<string, unknown> },
       },
-      system: SORT_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: sortUserMessage(players, body) }],
+      system,
+      messages: [{ role: 'user', content: user }],
     })
     if (response.stop_reason === 'refusal') return { ok: false, reason: 'refused' }
     if (response.stop_reason === 'max_tokens') return { ok: false, reason: 'too long' }
@@ -40,9 +41,19 @@ export async function sortReply(
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
       .map(b => b.text)
       .join('')
-    const sorted = parseSorted(text, players, body, kept)
-    return sorted ? { ok: true, sorted } : { ok: false, reason: 'unreadable answer' }
+    return { ok: true, text }
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) }
   }
+}
+
+export async function sortReply(
+  players: readonly NotePlayer[],
+  body: string,
+  kept: readonly Kept[] = [],
+): Promise<SortResult> {
+  const answer = await askJson(SORT_SYSTEM_PROMPT, sortUserMessage(players, body), SORT_SCHEMA)
+  if (!answer.ok) return answer
+  const sorted = parseSorted(answer.text, players, body, kept)
+  return sorted ? { ok: true, sorted } : { ok: false, reason: 'unreadable answer' }
 }

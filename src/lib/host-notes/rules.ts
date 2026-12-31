@@ -15,6 +15,12 @@ import { venueInstant } from '@/lib/bookings/reminders'
 import { escapeHtml } from '@/lib/email/template'
 import { htmlToText } from '@/lib/concierge/inbound'
 
+/**
+ * The first round either evening email is about, the host's or the players'
+ * (Greg announces them to members first; rain until then).
+ */
+export const FIRST_ROUND = '2027-01-04'
+
 /** Sent this long after the day's last tee time, when the round is over. */
 export const HOURS_AFTER_TEE = 5
 /** But no later than this at the venue: it says "today". */
@@ -37,7 +43,7 @@ export interface NotePlayer {
 /** Whether the email about a day's rounds is due at `now`: that evening only. */
 export function hostNotesDue(eventDate: string, teeTimes: readonly string[], timezone: string, now: Date): boolean {
   const last = [...teeTimes].sort().at(-1)
-  if (!last || todayAtVenue(timezone, now) !== eventDate) return false
+  if (!last || eventDate < FIRST_ROUND || todayAtVenue(timezone, now) !== eventDate) return false
   const finished = venueInstant(eventDate, last, timezone).getTime() + HOURS_AFTER_TEE * 3_600_000
   const latest = venueInstant(eventDate, LATEST_SEND_TIME, timezone).getTime()
   return now.getTime() >= Math.min(finished, latest)
@@ -59,7 +65,7 @@ const CARE =
   'Please write only what everyone you mention would be comfortable reading. For someone outside LinkUp, "Judy is looking for a physical therapist" is enough.'
 
 /** "A", "A and B", "A, B and C". */
-function listed(names: readonly string[]): string {
+export function listed(names: readonly string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
@@ -248,7 +254,7 @@ export function tidyPassage(text: string): string {
 }
 
 /** Quote marks, curly punctuation, spacing and case don't make words different. */
-function comparable(s: string): string {
+export function comparable(s: string): string {
   return s
     .replace(/^[ \t]*(>[ \t]*)+/gm, ' ')
     .replace(/[‘’]/g, "'")
