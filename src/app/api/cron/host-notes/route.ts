@@ -30,6 +30,7 @@ import { contactGroups, personName, type ContactEvent, type ContactRegistration 
 import { memberNames } from '@/lib/events/manage'
 import { effectiveTeeTime } from '@/lib/events/rules'
 import { HOST_NOTES_SUBJECT, MAX_ATTEMPTS, hostNotesDue, hostNotesEmail, type NotePlayer } from '@/lib/host-notes/rules'
+import { hostEmailHeld } from '@/lib/hosts/email-hold'
 import { sortSavedReply, writesToHosts } from '@/lib/host-notes/store'
 import { logger } from '@/lib/logger'
 import { askPlayersForIntroductions, readIntroReply, sendIntroReminders } from '@/lib/player-introductions/store'
@@ -98,6 +99,7 @@ export async function GET(request: NextRequest) {
       if (hostError || names.size === 0) continue
 
       for (const host of (hosts ?? []) as { id: string; first_name: string | null; email: string | null }[]) {
+        if (hostEmailHeld(host.email)) continue
         const players: NotePlayer[] = [
           ...group.memberIds.filter(id => id !== host.id && names.has(id)).map(id => ({ member_id: id, name: names.get(id) as string })),
           ...group.guestNames.map(name => ({ member_id: null, name })),

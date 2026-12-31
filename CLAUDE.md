@@ -335,6 +335,10 @@ in `docs/decisions.md`; migration `20261231000001`.
   profile (`MemberNotesSection`). Dated notes in `member_notes`, one per person
   per reply. Not sent to GHL.
 
+**Paused (2026-12-31):** the host email here and the hourly new-member notice go to
+nobody but Greg while `HOST_EMAILS_HELD` is true (`src/lib/hosts/email-hold.ts`),
+until he says the host tags are cleaned up.
+
 ### Players' introductions email (2026-12-31)
 
 The evening of a round, from the same cron as the host email, every player but
