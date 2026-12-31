@@ -2,7 +2,7 @@
 // schema and the check on the answer are in ./rules.
 
 import Anthropic from '@anthropic-ai/sdk'
-import { SORT_SCHEMA, SORT_SYSTEM_PROMPT, parseSorted, sortUserMessage, type NotePlayer, type SortedReply } from './rules'
+import { SORT_SCHEMA, SORT_SYSTEM_PROMPT, parseSorted, sortUserMessage, type Kept, type NotePlayer, type SortedReply } from './rules'
 
 export const SORT_MODEL = 'claude-opus-5-5'
 
@@ -15,7 +15,11 @@ function client(): Anthropic {
   return _client
 }
 
-export async function sortReply(players: readonly NotePlayer[], body: string): Promise<SortResult> {
+export async function sortReply(
+  players: readonly NotePlayer[],
+  body: string,
+  kept: readonly Kept[] = [],
+): Promise<SortResult> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, reason: 'ANTHROPIC_API_KEY not set' }
   try {
     const response = await client().beta.messages.create({
@@ -36,7 +40,7 @@ export async function sortReply(players: readonly NotePlayer[], body: string): P
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
       .map(b => b.text)
       .join('')
-    const sorted = parseSorted(text, players, body)
+    const sorted = parseSorted(text, players, body, kept)
     return sorted ? { ok: true, sorted } : { ok: false, reason: 'unreadable answer' }
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) }

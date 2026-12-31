@@ -1,13 +1,14 @@
 'use client'
 
 // Admin → Member Notes (Greg, 2026-12-31): what hosts wrote about the people
-// they played with. The owner's alone; other admins don't see the menu entry
+// they played with, and who they said those people should meet, as a list to
+// follow up. The owner's alone; other admins don't see the menu entry
 // and the API refuses them. Replies that couldn't be sorted come first.
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminPageHeader } from '@/components/admin/AdminUI'
-import { noteDay, type MemberNote } from '@/components/notes/MemberNotesSection'
+import { INTRO_STATUS, noteDay, noteSource, type MemberIntroduction, type MemberNote } from '@/components/notes/MemberNotesSection'
 
 interface Reply {
   id: string
@@ -33,7 +34,7 @@ async function send(url: string, method: string, body?: unknown): Promise<void> 
 }
 
 export default function MemberNotesPage() {
-  const [data, setData] = useState<{ notes: MemberNote[]; replies: Reply[] } | null>(null)
+  const [data, setData] = useState<{ notes: MemberNote[]; introductions: MemberIntroduction[]; replies: Reply[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
 
@@ -66,6 +67,8 @@ export default function MemberNotesPage() {
     return (data?.notes ?? []).filter(n => !q || `${n.person} ${n.body} ${n.author}`.toLowerCase().includes(q))
   }, [data, search])
 
+  const followUps = (data?.introductions ?? []).filter(i => i.status === 'open')
+  const settled = (data?.introductions ?? []).filter(i => i.status !== 'open')
   const open = (data?.replies ?? []).filter(r => r.status !== 'sorted')
   const done = (data?.replies ?? []).filter(r => r.status === 'sorted')
 
@@ -90,6 +93,22 @@ export default function MemberNotesPage() {
           )}
 
           <section className="rounded-2xl border border-gray-100 bg-white p-5">
+            <h2 className="text-sm font-semibold text-gray-800">Introductions to follow up{followUps.length > 0 && ` (${followUps.length})`}</h2>
+            <p className="text-xs text-gray-500 mt-1">Who hosts said each player should meet. The host was thanked and told it&apos;s up to them.</p>
+            {followUps.length === 0 ? (
+              <p className="mt-4 text-sm text-gray-400">Nothing open.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-gray-100">{followUps.map(i => <IntroductionRow key={i.id} intro={i} act={act} />)}</ul>
+            )}
+            {settled.length > 0 && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs text-gray-500">Done and not pursuing ({settled.length})</summary>
+                <ul className="mt-1 divide-y divide-gray-100">{settled.map(i => <IntroductionRow key={i.id} intro={i} act={act} />)}</ul>
+              </details>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-gray-100 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-gray-800">Notes</h2>
               <input
@@ -112,7 +131,7 @@ export default function MemberNotesPage() {
                         {n.member_id
                           ? <Link href={`/members/${n.member_id}`} className="text-sm font-semibold text-gray-900 underline">{n.person}</Link>
                           : <span className="text-sm font-semibold text-gray-900">{n.person} <span className="font-normal text-gray-400">(guest)</span></span>}
-                        <p className="text-xs text-gray-500">{[noteDay(n.date), n.venue, n.author && `from ${n.author}`].filter(Boolean).join(' · ')}</p>
+                        <p className="text-xs text-gray-500">{noteSource(n)}</p>
                       </div>
                       <button
                         type="button"
@@ -148,8 +167,48 @@ export default function MemberNotesPage() {
   )
 }
 
-function ReplyCard({ reply, act }: { reply: Reply; act: (url: string, method: string, body?: unknown) => Promise<boolean> }) {
+type Act = (url: string, method: string, body?: unknown) => Promise<boolean>
+
+function IntroductionRow({ intro, act }: { intro: MemberIntroduction; act: Act }) {
+  const url = `/api/admin/member-notes/introductions/${intro.id}`
+  const lead = intro.kind === 'host_lead' ? 'Possible host' : intro.kind === 'member_lead' ? 'Possible member' : null
+  const name = intro.member_id
+    ? <Link href={`/members/${intro.member_id}`} className="underline">{intro.person}</Link>
+    : intro.person
+  return (
+    <li className="py-3">
+      <p className="text-sm font-semibold text-gray-900">
+        {lead ? <>{intro.who || 'Somebody'} <span className="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800">{lead}</span></>
+          : intro.who ? <>{name} and {intro.who}</> : <>For {name}</>}
+      </p>
+      <p className="mt-1 text-sm text-gray-800 whitespace-pre-line">{intro.body}</p>
+      <p className="mt-0.5 text-xs text-gray-500">
+        {lead && <>Written about {name} · </>}{noteSource(intro)}{intro.status !== 'open' && ` · ${INTRO_STATUS[intro.status]}`}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        {intro.status === 'open' ? (
+          <>
+            <button type="button" className="rounded-xl bg-green-900 px-3 py-1.5 text-xs font-semibold text-white" onClick={() => void act(url, 'PATCH', { status: 'done' })}>Done</button>
+            <button type="button" className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs" onClick={() => void act(url, 'PATCH', { status: 'dropped' })}>Not pursuing</button>
+          </>
+        ) : (
+          <button type="button" className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs" onClick={() => void act(url, 'PATCH', { status: 'open' })}>Open again</button>
+        )}
+        <button
+          type="button"
+          className="text-xs text-red-700 underline"
+          onClick={() => { if (window.confirm("Delete this introduction? This can't be undone.")) void act(url, 'DELETE') }}
+        >
+          Delete
+        </button>
+      </div>
+    </li>
+  )
+}
+
+function ReplyCard({ reply, act }: { reply: Reply; act: Act }) {
   const [player, setPlayer] = useState('')
+  const [kind, setKind] = useState('')
   const [text, setText] = useState(reply.unsorted.join('\n\n'))
   const [busy, setBusy] = useState(false)
   const url = `/api/admin/member-notes/replies/${reply.id}`
@@ -174,8 +233,19 @@ function ReplyCard({ reply, act }: { reply: Reply; act: (url: string, method: st
             aria-label="Who the note is about"
             className="w-full sm:w-72 rounded-xl border border-gray-200 px-3 py-2 text-base sm:text-sm"
           >
-            <option value="">Add a note about…</option>
+            <option value="">Who is it about?</option>
             {reply.players.map((name, i) => <option key={i} value={i}>{name}</option>)}
+          </select>
+          <select
+            value={kind}
+            onChange={e => setKind(e.target.value)}
+            aria-label="What kind of note"
+            className="w-full sm:w-72 sm:ml-2 rounded-xl border border-gray-200 px-3 py-2 text-base sm:text-sm"
+          >
+            <option value="">A note about them</option>
+            <option value="introduction">Somebody they should meet</option>
+            <option value="host_lead">A possible host</option>
+            <option value="member_lead">A possible member</option>
           </select>
           <textarea
             value={text}
@@ -191,12 +261,12 @@ function ReplyCard({ reply, act }: { reply: Reply; act: (url: string, method: st
               disabled={busy || player === '' || !text.trim()}
               className="rounded-xl bg-green-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
               onClick={() => void run(async () => {
-                const ok = await act('/api/admin/member-notes', 'POST', { reply_id: reply.id, player: Number(player), body: text })
+                const ok = await act('/api/admin/member-notes', 'POST', { reply_id: reply.id, player: Number(player), body: text, ...(kind ? { kind } : {}) })
                 if (ok) { setPlayer(''); setText('') }
                 return ok
               })}
             >
-              Save note
+              Save
             </button>
             {reply.status === 'review' && (
               <button type="button" disabled={busy} className="rounded-xl border border-gray-200 px-4 py-2 text-sm" onClick={() => void run(() => act(url, 'PATCH'))}>

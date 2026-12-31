@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   HOST_NOTES_SUBJECT, hostNotesDue, hostNotesEmail, isHostNotesSubject, parseSorted, referenceIn, replyText,
+  thankYouEmail, tidyPassage,
 } from '@/lib/host-notes/rules'
 import { isOwnerEmail } from '@/lib/auth/owner'
 
@@ -33,10 +34,14 @@ describe('hostNotesDue', () => {
 
 describe('hostNotesEmail', () => {
   const email = hostNotesEmail({ hostFirstName: 'Greg', players, token: TOKEN, unsubscribeUrl: 'https://x.test/u?t=1' })
-  it('greets the host and gives every player a row', () => {
-    expect(email.text).toMatch(/^Dear Greg,/)
-    for (const p of players) expect(email.text).toContain(`\n${p.name}:\n`)
-    expect(email.html).toContain('Sam &lt;Guest&gt;:')
+  it('greets the host and names the players first', () => {
+    expect(email.text).toMatch(/^Dear Greg,\n\nYou played with Dana Smith, Tom Jones and Sam <Guest> today\./)
+    expect(email.html).toContain('<strong>Sam &lt;Guest&gt;</strong>')
+  })
+  it('doesn’t claim they played together when it’s more than a foursome', () => {
+    const many = [...players, { member_id: 'd', name: 'Ann Lee' }]
+    expect(hostNotesEmail({ hostFirstName: '', players: many, token: TOKEN, unsubscribeUrl: 'x' }).text)
+      .toMatch(/^Dear Host,\n\nHere is who played today: Dana Smith, Tom Jones, Sam <Guest> and Ann Lee\./)
   })
   it('carries a reference that a reply can be matched by, in text and HTML', () => {
     expect(referenceIn(email.text)).toBe(TOKEN)
@@ -54,13 +59,38 @@ describe('recognising a reply', () => {
   it('leaves an ordinary question alone', () => expect(referenceIn('What time is my tee time?')).toBeNull())
 })
 
+describe('thankYouEmail', () => {
+  const base = { hostFirstName: 'Greg', token: TOKEN, unsubscribeUrl: 'https://x.test/u' }
+  it('lists the introductions and leaves them to the host', () => {
+    const { text, html } = thankYouEmail({ ...base, introductions: [{ person: 'Dana Smith', text: 'Judy <needs> a PT' }] })
+    expect(text).toContain('- For Dana Smith: Judy <needs> a PT')
+    expect(text).toContain('entirely up to you')
+    expect(html).toContain('Judy &lt;needs&gt; a PT')
+    expect(referenceIn(text)).toBe(TOKEN)
+  })
+  it('says nothing about introductions when there are none', () => {
+    expect(thankYouEmail({ ...base, introductions: [] }).text).not.toMatch(/introduc|should meet/)
+  })
+})
+
+describe('tidyPassage', () => {
+  it('joins lines the mail client wrapped and drops quote marks', () => {
+    expect(tidyPassage('Wants to build a global network of business builders who\n> golf. And more')).toBe(
+      'Wants to build a global network of business builders who golf. And more',
+    )
+  })
+  it('joins a short piece broken mid-sentence', () => expect(tidyPassage('Jeff Jones\nwould be a good member')).toBe('Jeff Jones would be a good member'))
+  it('keeps line breaks the host made', () => expect(tidyPassage('Loves sailing\nTwo kids')).toBe('Loves sailing\nTwo kids'))
+})
+
 describe('parseSorted', () => {
-  const body = '> Dana Smith:\nShe’s opening a second\n> office in Reno.\nTom loves sailing. Bob was funny. Dana wants to meet a CPA.'
-  const parse = (o: unknown) => parseSorted(JSON.stringify(o), players, body)
+  const body = '> Dana Smith:\nShe’s opening a second\n> office in Reno.\nTom loves sailing and Judy needs a good broker. Bob was funny. Dana wants to meet a CPA.'
+  const parse = (o: object, kept?: { index: number; text: string }[]) =>
+    parseSorted(JSON.stringify({ notes: [], introductions: [], unsorted: [], not_there: [], ...o }), players, body, kept)
   it('keeps the host’s words, one note per person', () => {
     expect(parse({
       notes: [
-        { player: 2, text: 'loves sailing.' },
+        { player: 2, text: 'loves sailing' },
         { player: 1, text: "She's opening a second office in Reno." },
         { player: 1, text: 'Dana wants to meet a CPA.' },
       ],
@@ -69,21 +99,32 @@ describe('parseSorted', () => {
     })).toEqual({
       notes: [
         { index: 0, text: "She's opening a second office in Reno.\nDana wants to meet a CPA." },
-        { index: 1, text: 'loves sailing.' },
+        { index: 1, text: 'loves sailing' },
       ],
+      introductions: [],
       unsorted: ['Bob was funny.'],
       notThere: [2],
     })
   })
+  it('keeps introductions apart, naming only somebody the host named', () => {
+    const intro = { player: 2, kind: 'introduction', text: 'Judy needs a good broker.' }
+    expect(parse({ introductions: [{ ...intro, who: 'Judy' }] })?.introductions).toEqual([{ index: 1, who: 'Judy', kind: 'introduction', text: intro.text }])
+    expect(parse({ introductions: [{ ...intro, who: 'Judy Garland', kind: 'odd' }] })?.introductions).toEqual([{ index: 1, who: '', kind: 'introduction', text: intro.text }])
+  })
   it('never files words the host didn’t write, or a person not on the list', () => {
     expect(parse({
       notes: [{ player: 1, text: 'Dana is expanding.' }, { player: 7, text: 'Bob was funny.' }],
-      unsorted: [], not_there: [],
-    })).toEqual({ notes: [], unsorted: ['Dana is expanding.', 'Bob was funny.'], notThere: [] })
+      introductions: [{ player: 1, who: 'Al', kind: 'host_lead', text: 'Al would host.' }],
+    })).toEqual({ notes: [], introductions: [], unsorted: ['Dana is expanding.', 'Bob was funny.', 'Al would host.'], notThere: [] })
+  })
+  it('drops what an earlier reply already gave, for that person only', () => {
+    const notes = [{ player: 2, text: 'loves sailing' }]
+    expect(parse({ notes }, [{ index: 1, text: 'Tom loves  sailing.' }])?.notes).toEqual([])
+    expect(parse({ notes }, [{ index: 0, text: 'loves sailing' }])?.notes).toHaveLength(1)
   })
   it('is null when unreadable', () => {
     expect(parseSorted('nope', players, body)).toBeNull()
-    expect(parse({ notes: [] })).toBeNull()
+    expect(parse({ introductions: null })).toBeNull()
   })
 })
 

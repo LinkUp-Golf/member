@@ -322,6 +322,13 @@ in `docs/decisions.md`; migration `20261231000001`.
   about whom; `parseSorted` refuses any passage that isn't the host's own words.
   Failed sorts are retried by the cron, 5 times. Unplaced words and reported
   no-shows are emailed to the owner (without the notes themselves).
+- **Introductions are kept apart** (Greg, 2026-12-31): who the host says a player
+  should meet goes to `member_introductions` (`20261231000002`), with `who`, a
+  `kind` (`introduction`, `host_lead`, `member_lead`) and a status (open, done,
+  dropped), listed to follow up on Admin → Member Notes. A lead from another host
+  is emailed to the owner. The host's first reply gets one thank-you
+  (`thankYouEmail`) listing the introductions, theirs to make or not; it carries
+  the reference, so a reply adds more, and words already kept are dropped (`kept`).
 - **Who reads it**: `withOwnerAuth` (`src/lib/auth/with-owner.ts`,
   `OWNER_EMAIL`), not `withAdminAuth`: other admins get 404, and can't generate a
   login link for the owner. Shown on **Admin → Member Notes** and on a member's
