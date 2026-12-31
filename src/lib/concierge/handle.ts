@@ -24,6 +24,9 @@ import { nameOrEmail } from '@/lib/utils'
 import { loadCalendarDigest } from './calendar'
 import { askConcierge, conciergeEnabled } from './answer'
 import { conciergeUserMessage } from './prompt'
+import { conciergeFrom } from './from'
+import { matchHostNotesReply, receiveHostNotesReply } from '@/lib/host-notes/store'
+import { isHostNotesSubject, referenceIn, replyText } from '@/lib/host-notes/rules'
 import {
   DAILY_REPLY_LIMIT,
   ignoreReason,
@@ -34,8 +37,6 @@ import {
   senderName,
   threadingHeaders,
 } from './inbound'
-
-export const conciergeFrom = (): string => process.env.CONCIERGE_FROM || 'LinkUp Golf <info@linkup.golf>'
 
 export function staffEmails(): string[] {
   return (process.env.CONCIERGE_STAFF_EMAILS ?? '')
@@ -64,6 +65,7 @@ export type HandleOutcome =
   | 'handed-off'
   | 'ignored'
   | 'failed'
+  | 'host-notes'
 
 interface Envelope {
   email_id: string
@@ -108,8 +110,13 @@ export async function handleReceivedEmail(envelope: Envelope): Promise<HandleOut
     return 'failed'
   }
 
+  // A host's reply about the people they played with is private to the owner:
+  // it's never copied into this table, answered, or shown to staff.
+  const fullText = replyText(email)
+  const hostNotes = referenceIn(fullText) !== null || isHostNotesSubject(email.subject)
+
   const question = questionText(email)
-  await finish({ question })
+  if (!hostNotes) await finish({ question })
 
   const ignored = ignoreReason({
     from: email.from,
@@ -124,6 +131,24 @@ export async function handleReceivedEmail(envelope: Envelope): Promise<HandleOut
   }
 
   const address = senderAddress(email.from) as string
+
+  if (hostNotes) {
+    try {
+      const match = await matchHostNotesReply(admin, { subject: email.subject, body: fullText, from: address })
+      if (!match?.requestId) {
+        await finish({ status: 'ignored', reason: 'host notes: no matching round' })
+        return 'ignored'
+      }
+      await receiveHostNotesReply(admin, { requestId: match.requestId, emailId: envelope.email_id, from: address, body: fullText })
+      await finish({ status: 'ignored', reason: 'host notes' })
+      return 'host-notes'
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      log.error('Host notes reply could not be saved', { errorMessage: reason })
+      await finish({ status: 'failed', reason: `host notes: ${reason}` })
+      return 'failed'
+    }
+  }
 
   // Only members are answered. Someone we don't know is left to Greg, who has
   // the email in the info@ inbox already.

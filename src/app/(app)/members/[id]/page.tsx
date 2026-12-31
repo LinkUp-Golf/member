@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/Loading";
 import AppShell from "@/components/layout/AppShell";
 import { RateLimitBanner } from "@/components/ui/RateLimitModal";
 import type { MemberWithProfile, HostedEvent } from "@/types";
+import MemberNotesSection from "@/components/notes/MemberNotesSection";
 import { golferSummaryText } from "@/lib/members/public-profile";
 
 export default function MemberProfilePage() {
@@ -191,6 +192,9 @@ export default function MemberProfilePage() {
 
       {/* Profile sections */}
       <div className="pb-6">
+
+        {/* What hosts wrote about them: drawn for the owner only. */}
+        <MemberNotesSection memberId={member.id} />
 
         {/* Professional profile */}
         <div className="px-5 py-4 border-b border-green-900/08">

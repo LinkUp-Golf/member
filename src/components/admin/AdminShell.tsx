@@ -10,10 +10,11 @@ import { COURSE_SLUGS } from '@/lib/ghl/tags'
 import { cn } from '@/lib/utils'
 import { FullScreenLoader } from '@/components/ui/Loading'
 import { FEATURES } from '@/lib/features'
+import { isOwnerEmail } from '@/lib/auth/owner'
 import { DEFAULT_LANDING_PATH } from '@/lib/constants'
 import SidebarSignOut from '@/components/layout/SidebarSignOut'
 
-const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: string; badge?: boolean }[] }[] = [
+const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: string; badge?: boolean; ownerOnly?: boolean }[] }[] = [
   {
     label: 'Overview',
     items: [
@@ -28,6 +29,8 @@ const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: s
     items: [
       { href: '/admin/communities',      label: 'Communities',        icon: '▪' },
       { href: '/admin/members',          label: 'Members',            icon: '▪' },
+      // What hosts wrote about members: the owner's alone, not every admin's.
+      { href: '/admin/member-notes',     label: 'Member Notes',       icon: '▪', ownerOnly: true },
       { href: '/admin/matching',         label: 'Curated Introductions', icon: '▪' },
       { href: '/admin/events',           label: 'Member Events',      icon: '▪', badge: true },
       { href: '/admin/referrals',        label: 'Referral Partners',  icon: '▪', badge: true },
@@ -114,7 +117,7 @@ function NavContent({
             <p className="text-xs uppercase tracking-widest text-white/25 px-2 mb-2">
               {group.label}
             </p>
-            {group.items.map(item => {
+            {group.items.filter(item => !item.ownerOnly || isOwnerEmail(user.email)).map(item => {
               const active =
                 pathname === item.href ||
                 (item.href !== '/admin' && pathname.startsWith(item.href))

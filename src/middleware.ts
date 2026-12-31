@@ -57,6 +57,7 @@ const PUBLIC_ROUTES = [
   '/api/cron/booking-reminders',          // checks CRON_SECRET itself; opened 2026-11-28 (Greg)
   '/api/cron/ai-visibility',              // checks CRON_SECRET itself; 2026-12-02
   '/api/cron/event-contact-lists',        // checks CRON_SECRET itself; 2026-12-02 (Greg)
+  '/api/cron/host-notes',                 // checks CRON_SECRET itself; Greg, 2026-12-31
   '/api/cron/monthly-schedule',           // checks CRON_SECRET itself; Greg, 2026-12-20
   '/api/cron/revenue-forecast',           // checks CRON_SECRET itself; Greg, 2026-12-23
   '/api/.well-known/vercel/flags', // Vercel toolbar flag discovery (public by design)
