@@ -18,6 +18,7 @@ import { createAdminClient } from '@/lib/supabase-server'
 import { magicLinkSendRateLimit } from '@/lib/rateLimit'
 import { validateEmail } from '@/lib/validation'
 import { getContactByEmail } from '@/lib/ghl/client'
+import { isOwnerEmail } from '@/lib/auth/owner'
 import { adoptChangedEmail } from '@/lib/sync/email-change'
 import { logger } from '@/lib/logger'
 import type { AuthContext } from '@/lib/auth/types'
@@ -55,6 +56,15 @@ export const POST = withAuth(
     }
 
     const admin = createAdminClient()
+
+    // Some things are the owner's alone (src/lib/auth/owner.ts), so another
+    // admin can't sign in as them.
+    if (isOwnerEmail(normalizedEmail)) {
+      const { data: me } = await admin.from('members').select('email').eq('id', ctx.userId).maybeSingle()
+      if (!isOwnerEmail(me?.email as string | undefined)) {
+        return NextResponse.json({ error: 'A login link can’t be generated for this account.' }, { status: 403 })
+      }
+    }
 
     const { data: existing, error: lookupError } = await admin
       .from('members')
