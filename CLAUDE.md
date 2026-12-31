@@ -335,6 +335,26 @@ in `docs/decisions.md`; migration `20261231000001`.
   profile (`MemberNotesSection`). Dated notes in `member_notes`, one per person
   per reply. Not sent to GHL.
 
+### Players' introductions email (2026-12-31)
+
+The evening of a round, from the same cron as the host email, every player but
+the hosts is asked who the people they met should be introduced to. **Greg's rule:
+introductions only; never ask members for information on each other.** Rules in
+`src/lib/player-introductions/rules.ts` (pure, tested in
+`player-introductions.test.ts`), reads/writes in `store.ts`, migration
+`20261231000003` (RLS on, no policies; **no screen reads these tables**).
+
+- Names only people that member hasn't been asked about before
+  (`peopleToAskAbout`); nobody new, no email. A member with
+  `contact_list_excluded` is neither named nor asked.
+- Replies come through info@ (`Ref: LI-<token>`), aren't recorded or answered by
+  the concierge, and only the introductions are kept: the reply's text is cleared
+  once read. A question for LinkUp in it is pointed out to the owner by email.
+- **One reminder**, a week after they first name some, 9 AM to 8 PM; then the
+  introductions are deleted. No reply, no reminder.
+- Neither this nor the host email is sent about a round before `FIRST_ROUND`
+  (2027-01-04, `src/lib/host-notes/rules.ts`).
+
 ### Cancellation Policy (Stripe invoices)
 
 A seat given up late costs a share of its own price: **free** up to 2 days
@@ -911,7 +931,7 @@ export default function Component() {
 4. **VAPID keys are public/private pair**: Public key is `NEXT_PUBLIC_*`; private key is server-only
 5. **GHL webhook secret must match**: Verifying webhook authenticity prevents unauthorized updates
 6. **Service Worker caching**: If API changes structure, cached responses may be stale; consider cache-busting strategies
-7. **Next's data cache keeps Supabase reads in server components** (Next 14.2.3): `export const dynamic = 'force-dynamic'` on a layout or page does *not* stop its `fetch`es being cached, and every Supabase query is a fetch. A server component that reads through `createAdminClient()` (no `cookies()` call first) gets the first answer forever, across deployments. Call `unstable_noStore()` from `next/cache` before the read, as `calendarLive()` does. Route handlers aren't affected
+7. **Next's data cache keeps Supabase reads in server components** (Next 14.2.3): `export const dynamic = 'force-dynamic'` on a layout or page does *not* stop its `fetch`es being cached, and every Supabase query is a fetch. A server component that reads through `createAdminClient()` (no `cookies()` call first) gets the first answer forever, across deployments. Call `unstable_noStore()` from `next/cache` before the read, as `calendarLive()` does. **Route handlers that never call `cookies()` are affected too** (crons, webhooks; found 2026-12-31 when a cron never saw a due reminder): they need `export const fetchCache = 'force-no-store'` beside `dynamic`, as `cron/host-notes` and `webhooks/resend` have. Routes behind `withAuth` read cookies first and are fine
 
 ## Useful File Locations
 

@@ -43,6 +43,7 @@ import { handleReceivedEmail } from '@/lib/concierge/handle'
 
 // The concierge reads the calendar and asks Claude before answering.
 export const maxDuration = 60
+export const fetchCache = 'force-no-store' // else Supabase reads are cached for a year: nothing here calls cookies()
 
 export async function POST(req: NextRequest) {
   const requestId = randomUUID()

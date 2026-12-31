@@ -35,7 +35,7 @@ interface RequestRow {
   players: NotePlayer[]
 }
 
-/** Only production writes to hosts; anywhere else their mail goes to the owner. */
+/** Only production writes to hosts and players; anywhere else their mail goes to the owner. */
 export const writesToHosts = (): boolean =>
   (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/+$/, '') === PRODUCTION_APP_URL
 
