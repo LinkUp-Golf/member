@@ -11,7 +11,7 @@
 import { escapeHtml } from '@/lib/email/template'
 import { comparable, listed, tidyPassage, type NotePlayer } from '@/lib/host-notes/rules'
 
-export const PLAYER_INTRO_SUBJECT = 'Who do you know that they should meet?'
+export const PLAYER_INTRO_SUBJECT = 'Members helping members'
 export const PLAYER_REMINDER_SUBJECT = 'The introductions you thought of last week'
 
 export const REMINDER_AFTER_DAYS = 7

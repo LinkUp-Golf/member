@@ -6,6 +6,8 @@ Each entry gives the date, who decided (**client** means the LinkUp Golf owner; 
 
 ## Host notes
 
+- **2026-12-31 · client. Emails about being a host are paused** (`src/lib/hosts/email-hold.ts`): the hourly new-member notice and the evening email, to everyone but Greg, until he has confirmed or removed host tags (he expects January 7, 2027). Default: it's a switch he lifts, not a date, so nothing goes out if the list isn't done. Mail about an event somebody is hosting still goes: they've committed to that one.
+
 - **2026-12-31 · client. Players are asked for introductions, never for information.** Greg wanted every player's input, but not in a way that feels like members reporting on each other: "you aren't selling to the room, you are selling through the room". So the players' email only prompts them to think of somebody each person they met should meet. What they answer is kept for their own reminder and nowhere else, not on profiles or on Member Notes, then deleted. One reminder, a week later, said to be the last. Default: nobody is asked about the same person twice, or regulars would get the same email every week.
 - **2026-12-31 · client. Both emails start with the round on Monday, January 4, 2027**, after Greg's announcement to members. A date in the code rather than a switch: rounds rained out before then may still be on the calendar.
 

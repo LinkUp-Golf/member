@@ -31,9 +31,9 @@ describe('the email', () => {
     expect(mail([greg, dana, guest, { member_id: 'x', name: 'Ann Fox' }]).text).toContain('Here is who else played today:')
   })
   it('has subjects of its own', () => {
-    expect(isPlayerIntroSubject('Re: Who do you know that they should meet?')).toBe(true)
+    expect(isPlayerIntroSubject('Re: Members helping members')).toBe(true)
     expect(isPlayerIntroSubject('RE: The introductions you thought of last week')).toBe(true)
-    expect(isHostNotesSubject('Re: Who do you know that they should meet?')).toBe(false)
+    expect(isHostNotesSubject('Re: Members helping members')).toBe(false)
   })
   it('escapes what a member wrote in the reminder, and says it is the last', () => {
     const r = playerReminderEmail({ firstName: '', introductions: [{ person: 'Dana', text: '<b>Judy</b>' }, { person: '', text: 'Frank' }], token: TOKEN, unsubscribeUrl: 'u' })
