@@ -148,7 +148,7 @@ export async function sortSavedReply(admin: Admin, replyId: string): Promise<'so
     const gaveUp = attempts >= MAX_ATTEMPTS
     await finish({ reason: result.reason, ...(gaveUp ? { status: 'review' } : {}) })
     if (!gaveUp) return 'pending'
-    await tellOwner(admin, request, ["The app couldn't sort a host's notes by player. Please place them yourself."])
+    await tellOwner(admin, request, ["The app couldn't sort a host's notes by player. Please place them yourself."], toReply(replyId))
     return 'review'
   }
 
@@ -223,25 +223,32 @@ export async function sortSavedReply(admin: Admin, replyId: string): Promise<'so
     if (introductions.some(i => i.kind === 'member_lead')) lines.push('The host suggested somebody who could join LinkUp.')
   }
   if (review) lines.push("Part of the host's reply couldn't be matched to a player. Please place it yourself.")
-  if (lines.length > 0) await tellOwner(admin, request, lines)
+  // Straight to what needs them: the reply, or the follow-up list for a lead alone.
+  if (lines.length > 0) {
+    const link = review || absent.length > 0 ? toReply(replyId) : { label: 'See the introductions', path: '/admin/member-notes?show=introductions' }
+    await tellOwner(admin, request, lines, link)
+  }
   return review ? 'review' : 'sorted'
 }
+
+const toReply = (id: string) => ({ label: "Go to the host's reply", path: `/admin/member-notes?reply=${id}` })
 
 /** To the owner alone, and without the notes themselves. */
 async function tellOwner(
   admin: Admin,
   request: { course_id: string; event_date: string },
   lines: string[],
+  link: { label: string; path: string },
 ): Promise<void> {
   const { data: course } = await admin.from('courses').select('name').eq('id', request.course_id).maybeSingle()
-  const url = absoluteUrl('/admin/member-notes')
+  const url = absoluteUrl(link.path)
   const all = [`Round: ${(course?.name as string) ?? 'LinkUp Golf'}, ${request.event_date}`, ...lines]
   await sendEmail({
     to: [OWNER_EMAIL],
     subject: 'Host notes need a look',
-    text: [...all, `Member Notes: ${url}`].join('\n\n'),
+    text: [...all, `${link.label}: ${url}`].join('\n\n'),
     html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">${all
       .map(l => `<p>${escapeHtml(l)}</p>`)
-      .join('')}<p><a href="${escapeHtml(url)}">Open Member Notes</a></p></div>`,
+      .join('')}<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#002669;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">${escapeHtml(link.label)}</a></p></div>`,
   })
 }
