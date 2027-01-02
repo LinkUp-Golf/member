@@ -26,6 +26,7 @@ const PUBLIC_ROUTES = [
   '/login',
   '/join',                         // also /join/<partner>, a partner's free-month sign-up
   '/api/join/',                   // that sign-up's POST; the code is its only credential
+  '/play',                         // the website's calendar picture: sends each visitor on (src/lib/nav/website-play.ts)
   '/install',
   '/auth/error',
   '/auth/confirm',                // admin-generated copy-paste magic links (token_hash verify)
