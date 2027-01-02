@@ -4,6 +4,10 @@ Why the app works the way it does, where the code alone doesn't say. Most entrie
 
 Each entry gives the date, who decided (**client** means the LinkUp Golf owner; **default** means a developer's call, flagged at the time and never confirmed), and the decision. Newest areas first.
 
+## Public website
+
+- **2027-01-01 · client. The website's Play page shows a picture of the booking calendar; clicking it takes a member into the app and anyone else to the sign-up page.** The website can't tell who is signed in to the app, so the picture links to `/play` here and the app decides (`src/lib/nav/website-play.ts`). Default: a signed-out member on a device that has used a sign-in code goes to the sign-in page; on a new device they look like anyone else, which is why the page has its own Member sign-in link. The picture is the real calendar screen with invented players, since members' names and faces don't belong on a public page.
+
 ## Host notes
 
 - **2026-12-31 · client. The introduction emails have an opt-out of their own.** Greg promised it in his announcement, and the only ways out were unsubscribing from everything or being left off the contact list. The link acts as soon as it's opened, like Unsubscribe, with a button to undo it.
